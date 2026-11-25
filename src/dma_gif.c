@@ -1476,8 +1476,6 @@ void func_00344A28(Unk344A28 *o) {
 
 void func_00344BE0(void);
 
-/* NON_MATCHING: 21 lines: the loop counter and the 0x60 stride constant are in swapped registers (a1/a2). */
-#if 0
 /* The two fighters' entries of D_00440940 (0x60 bytes each). */
 typedef struct {
     /* 0x00 */ s32 unk0;
@@ -1499,7 +1497,6 @@ void Fx_UpdateStageAmbient(void);
  * marks records 12-13, then rebuilds the packets (func_00344318) and adds the object Fx_UpdateStageAmbient. */
 void func_00344BE0(void) {
     u32 mask;
-    s32 i;
     s32 t;
     s32 n;
     s32 k;
@@ -1508,16 +1505,16 @@ void func_00344BE0(void) {
     D_008BF350[9].unk4 = 0;
     if (func_003BB4D8() == 0 && func_003ABCC0() == 0 && (u32)(D_0043B7F8[0] - 5) >= 2) {
         mask = 0;
-        for (i = 0; i < 2; i++) {
-            t = D_00440940[i].unk0;
-            if ((t == 0x13 || t == 0xF || t == 0x21) && D_00440940[i].unk30 == 0x1D && D_00440940[i].unk34 != 4
-                && gFighters[i].unk402 == 0) {
-                mask |= (1 << (i * 2)) | (1 << (i * 2 + 1));
+        for (k = 0; k < 2; k++) {
+            t = D_00440940[k].unk0;
+            if ((t == 0x13 || t == 0xF || t == 0x21) && D_00440940[k].unk30 == 0x1D && D_00440940[k].unk34 != 4
+                && gFighters[k].unk402 == 0) {
+                mask |= (1 << (k * 2)) | (1 << (k * 2 + 1));
             }
-            t = D_00440940[i].unk30;
-            if ((t == 0x13 || t == 0xF || t == 0x21) && D_00440940[i].unk0 == 0x1D && D_00440940[i].unk4 != 4
-                && gFighters[i].unk402 == 0) {
-                mask |= 1 << (i * 2);
+            t = D_00440940[k].unk30;
+            if ((t == 0x13 || t == 0xF || t == 0x21) && D_00440940[k].unk0 == 0x1D && D_00440940[k].unk4 != 4
+                && gFighters[k].unk402 == 0) {
+                mask |= 1 << (k * 2);
             }
         }
         if (mask & 1) {
@@ -1552,9 +1549,6 @@ void func_00344BE0(void) {
     func_00344318();
     func_003464F8(Fx_UpdateStageAmbient);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/dma_gif", func_00344BE0);
-#endif
 
 /* As func_00344A28 for one slot only, chosen by the two low bits of unk22. */
 void func_00344EA8(Unk344A28 *o) {
