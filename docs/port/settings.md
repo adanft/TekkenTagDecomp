@@ -80,6 +80,7 @@ know are kept as they are, in place; a changed key's line is replaced, a new key
 |---|---|---|---|
 | `video.renderer` | `gl` / `sw` | `gl` | `TTT_RENDERER` |
 | `video.vsync` | 0 / 1 | 1 | `TTT_VSYNC` |
+| `video.vsync_adaptive` | 0 / 1 | 1 | `TTT_VSYNC_ADAPTIVE` |
 | `video.scale` | 1-6 (window 640x448 times it) | 2 | `TTT_SCALE` |
 | `video.fullscreen` | 0 / 1 | 0 | `TTT_FULLSCREEN` |
 | `video.fps_meter` | 0 / 1 | 0 | `TTT_FPS_METER` |

@@ -750,6 +750,26 @@ static int64_t now_ns(void) {
 /* ---- the live settings (window thread) ---- */
 static int sApplied[4] = {-1, -1, -1, -1}; /* vsync, scale, fullscreen, widescreen margin as last applied */
 
+/* V-sync: 0 off, 1 wait for the refresh, 2 adaptive (video.vsync_adaptive, the default): a picture that is late goes out
+   at once instead of waiting for the next refresh (it may tear for that picture). A window thread that cannot keep up
+   (a 2-core PC) lost a refresh at many presents. Without the driver's support for it (swap control tear), plain v-sync. */
+static void apply_vsync(int want) {
+    int interval = want == 2 ? -1 : want, ok = 0;
+    if (sGlContext != NULL) {
+        ok = sdl.GL_SetSwapInterval(interval);
+        if (!ok && interval < 0) {
+            sdl.GL_SetSwapInterval(1);
+        }
+    } else if (sRenderer != NULL) {
+        ok = sdl.SetRenderVSync(sRenderer, interval);
+        if (!ok && interval < 0) {
+            sdl.SetRenderVSync(sRenderer, 1);
+        }
+    }
+    printf("ttt: window: v-sync %s\n", want == 0 ? "off" : want == 1 ? "on" : ok ? "adaptive" : "on (adaptive not supported here)");
+    fflush(stdout);
+}
+
 /* The window's width for a scale: 640 x 448 pictures, widened by the GL back end's widescreen margins (T37,
    video.aspect; the software renderer shows 4:3 only). */
 static int win_margin(int gl) {
@@ -771,6 +791,7 @@ static void apply_speed(void) {
 void Port_WindowApply(void) {
     int vsync = Settings_GetInt("video.vsync"), scale = Settings_GetInt("video.scale");
     int fs = Settings_GetInt("video.fullscreen"), marg = win_margin(sGlMode);
+    int want = vsync ? (Settings_GetInt("video.vsync_adaptive") ? 2 : 1) : 0;
     int dz = Settings_GetInt("input.deadzone"), dpad = Settings_GetInt("input.stick_dpad");
     pthread_mutex_lock(&sPadLock);
     sInputBlocked = Overlay_Open();
@@ -786,12 +807,8 @@ void Port_WindowApply(void) {
     if (sWindow == NULL) {
         return;
     }
-    if (vsync != sApplied[0]) {
-        if (sGlContext != NULL) {
-            sdl.GL_SetSwapInterval(vsync);
-        } else if (sRenderer != NULL) {
-            sdl.SetRenderVSync(sRenderer, vsync);
-        }
+    if (want != sApplied[0]) {
+        apply_vsync(want);
     }
     if (sHaveOverlayFuncs && fs != sApplied[2]) {
         sdl.SetWindowFullscreen(sWindow, fs != 0);
@@ -799,7 +816,7 @@ void Port_WindowApply(void) {
     if (sHaveOverlayFuncs && (scale != sApplied[1] || marg != sApplied[3]) && sApplied[1] >= 0 && !fs) {
         sdl.SetWindowSize(sWindow, (640 + 2 * marg) * scale, 448 * scale);
     }
-    sApplied[0] = vsync;
+    sApplied[0] = want;
     sApplied[1] = scale;
     sApplied[2] = fs;
     sApplied[3] = marg;
@@ -955,7 +972,7 @@ static void *window_main(void *arg) {
     if (sGlMode) {
         printf("ttt: window: SDL %d.%d.%d, OpenGL renderer (TTT_RENDERER=gl)\n", v / 1000000, v / 1000 % 1000, v % 1000);
         fflush(stdout);
-        sApplied[0] = vsync;
+        sApplied[0] = -1; /* the first apply sets and reports v-sync */
         Port_WindowApply();
         set_state(2);
         for (;;) { /* the events every 4 ms or so: SDL's event pump is not free, the GS commands come first */
@@ -1003,7 +1020,7 @@ static void *window_main(void *arg) {
             printf("ttt: window: no settings overlay (F1)\n");
         }
     }
-    sApplied[0] = vsync;
+    sApplied[0] = -1; /* the first apply sets and reports v-sync */
     Port_WindowApply();
     set_state(2);
     for (;;) {

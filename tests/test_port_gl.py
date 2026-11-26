@@ -236,6 +236,22 @@ class Video(unittest.TestCase):
         for name in ("frame_00150.png", "frame_00300.png"):
             self.assertEqual((d1 / name).read_bytes(), (d0 / name).read_bytes(), name)
 
+    def test_vsync_adaptive_by_default(self):
+        """V-sync is adaptive by default (a late picture does not wait for the next refresh), plain v-sync where the
+        driver cannot (or with TTT_VSYNC_ADAPTIVE=0), off with TTT_VSYNC=0; the game is the same."""
+        env = dict(TTT_FRAMES="120", TTT_SEED="1", TTT_WINDOW="1", TTT_WINDOW_HIDDEN="1", TTT_RENDERER="gl",
+                   TTT_AUDIO="0", SDL_VIDEO_DRIVER="offscreen")
+        runs = {k: run_ttt(timeout=300, **env, **v) for k, v in (("adaptive", {}), ("plain", {"TTT_VSYNC_ADAPTIVE": "0"}),
+                                                                ("off", {"TTT_VSYNC": "0"}))}
+        for r in runs.values():
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+        if "OpenGL renderer" not in runs["off"].stdout:
+            self.skipTest("no OpenGL 3.3 context here")
+        self.assertRegex(runs["adaptive"].stdout, r"ttt: window: v-sync (adaptive|on \(adaptive not supported here\))\n")
+        self.assertIn("ttt: window: v-sync on\n", runs["plain"].stdout)
+        self.assertIn("ttt: window: v-sync off\n", runs["off"].stdout)
+        self.assertEqual(state(runs["adaptive"]), state(runs["off"]))
+
     def test_one_gs_thread_by_default(self):
         """With the GL back end the GS path runs on one GS thread by default (VIF1, the VU1 programs, the GIF and the
         GS front end): no GIF thread time; TTT_GS_ASYNC=2 still splits it."""

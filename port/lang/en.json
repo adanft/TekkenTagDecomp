@@ -221,6 +221,7 @@
   "overlay.video.texture_packs": "Texture packs",
   "overlay.video.texture_replace": "Use replacement textures",
   "overlay.video.vsync": "V-sync",
+  "overlay.video.vsync_adaptive": "Adaptive (a late picture does not wait)",
   "overlay.window": "Settings (F1)",
   "setup.browse": "Browse...",
   "setup.browse_title": "Browse",

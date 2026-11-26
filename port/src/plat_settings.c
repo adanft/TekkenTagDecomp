@@ -41,6 +41,7 @@ typedef struct {
 static const Def kDefs[] = {
     {"video.renderer", "TTT_RENDERER", 0, 0, 0, "gl", 1},
     {"video.vsync", "TTT_VSYNC", 0, 1, 1, NULL, 0},
+    {"video.vsync_adaptive", "TTT_VSYNC_ADAPTIVE", 0, 1, 1, NULL, 0},
     {"video.scale", "TTT_SCALE", 1, 6, 2, NULL, 0},
     {"video.fullscreen", "TTT_FULLSCREEN", 0, 1, 0, NULL, 0},
     {"video.fps_meter", "TTT_FPS_METER", 0, 1, 0, NULL, 0},

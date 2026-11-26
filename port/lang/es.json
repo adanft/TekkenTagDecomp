@@ -221,6 +221,7 @@
   "overlay.video.texture_packs": "Paquetes de texturas",
   "overlay.video.texture_replace": "Usar texturas de reemplazo",
   "overlay.video.vsync": "Sincronización vertical",
+  "overlay.video.vsync_adaptive": "Adaptativa (una imagen que llega tarde no espera)",
   "overlay.window": "Configuración (F1)",
   "setup.browse": "Examinar...",
   "setup.browse_title": "Examinar",

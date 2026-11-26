@@ -421,6 +421,7 @@ Switches:
 | `TTT_TIME_FROM=<vblank>` | Measurements: the GS path is drained at that VBlank and the report says `ttt: time: vblanks <from>-<end> in <n> ms` (drained again at the end). Nothing else changes. |
 | `TTT_WINDOW=0/1` | The window ([Window](#window)): default on in real time, off headless and for self-tests. `1` with `TTT_FRAMES` shows a headless run as it goes. |
 | `TTT_VSYNC=0` | The window presents without the renderer's vsync. |
+| `TTT_VSYNC_ADAPTIVE=0` | V-sync waits for the refresh even for a late picture. By default it is adaptive: a picture that misses its refresh goes out at once (it may tear for that picture) instead of making the window thread wait up to a refresh, which a weak PC paid at many presents. Plain v-sync where the driver has no swap control tear; the run says which (`ttt: window: v-sync ...`). |
 | `TTT_PACE_FROM=<vblank>` | The GL back end's frame-pacing report (`ttt: gl: pacing` lines, [video.md](video.md#frame-pacing)) starts at that VBlank's picture (default 600). |
 | `TTT_CONFIG=<file>` | The settings file (default `settings.ini` beside a portable program, else `$XDG_CONFIG_HOME/ttt/settings.ini` or `~/.config/ttt/settings.ini`). Its values are the defaults of the variables of [settings.md](settings.md) (`TTT_RENDERER`, `TTT_VSYNC`, `TTT_MOVIES`, `TTT_SCALE`, `TTT_VOLUME`...); a variable set in the environment wins. `TTT_SELFTEST=settings` checks the file's round trip. |
 | `TTT_NO_QUIT_CONFIRM=1` | Close / Escape quit at once instead of asking "Quit?". |

@@ -729,6 +729,9 @@ static void page_video(void) {
     ImGui::EndDisabled();
     setting_note("video.renderer");
     check(Tr("overlay.video.vsync", "V-sync"), "video.vsync");
+    ImGui::BeginDisabled(Settings_GetInt("video.vsync") == 0);
+    check(Tr("overlay.video.vsync_adaptive", "Adaptive (a late picture does not wait)"), "video.vsync_adaptive");
+    ImGui::EndDisabled();
     slider(Tr("overlay.video.scale", "Window scale"), "video.scale", 1, 6, TrFmt("overlay.video.scale_fmt", "%dx (640x448 each)"));
     check(Tr("overlay.video.fullscreen", "Fullscreen"), "video.fullscreen");
     check(Tr("overlay.video.fps_meter", "Frame-time meter"), "video.fps_meter");
