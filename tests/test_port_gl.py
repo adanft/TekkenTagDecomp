@@ -45,7 +45,7 @@ class GlSelfTest(unittest.TestCase):
 @unittest.skipUnless(disc() is not None, "no disc data (TTT_DISC or iso/TEKKEN.BIN)")
 class GsThreads(unittest.TestCase):
     def test_two_gs_threads_change_nothing(self):
-        """VIF1 / VU1 and the GIF / GS front end on two threads (TTT_GS_ASYNC=2, the default with the GL back end) give the same state and
+        """VIF1 / VU1 and the GIF / GS front end on two threads (TTT_GS_ASYNC=2) give the same state and
         the same pictures as one GS thread (1) and none (0), through the title, the menu and the attract cycle's
         loading."""
         with tempfile.TemporaryDirectory() as d:
@@ -215,6 +215,19 @@ class Video(unittest.TestCase):
                       r"mean \d+\.\d\d ms, max \d+\.\d\d ms, \d+ over 16\.7 ms", timed.stdout)
         self.assertIsNotNone(g, timed.stdout[-2000:])
         self.assertGreater(int(g.group(1)), 0)
+
+    def test_one_gs_thread_by_default(self):
+        """With the GL back end the GS path runs on one GS thread by default (VIF1, the VU1 programs, the GIF and the
+        GS front end): no GIF thread time; TTT_GS_ASYNC=2 still splits it."""
+        one, _ = self.run_gl("one", TTT_GS_STATS="1", TTT_TIME_FROM="100")
+        two, _ = self.run_gl("two", TTT_GS_STATS="1", TTT_TIME_FROM="100", TTT_GS_ASYNC="2")
+        cpu = r"ttt: time: CPU over those VBlanks: game thread \d+ ms, GS thread (\d+) ms, GIF thread (\d+) ms"
+        a, b = re.search(cpu, one.stdout), re.search(cpu, two.stdout)
+        self.assertTrue(a and b, one.stdout[-2000:])
+        self.assertGreater(int(a.group(1)), 0)
+        self.assertEqual(a.group(2), "0", a.group(0))
+        self.assertGreater(int(b.group(2)), 0, b.group(0))
+        self.assertEqual(state(one), state(two))
 
     def test_a_window_thread_behind_still_shows_pictures(self):
         """The scripted fight on the headless clock: the game queues VBlank pictures faster than the window thread

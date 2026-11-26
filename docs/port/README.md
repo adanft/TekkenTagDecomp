@@ -436,7 +436,7 @@ Switches:
 | `TTT_GL_TIMER=1` | The GL back end measures the GPU time of each VBlank picture from `TTT_PACE_FROM` on (timer queries, never waited for; `ttt: gl: GPU time per VBlank picture` line). The report always says what started the batches, what ended the flushes and the time spent in them. |
 | `TTT_GS_TEXCHECK=1` | The GL back end counts, per batch, the pixels whose cached texels differ from GS memory's (`ttt: gl: texture cache:` line; slow: one blocking query per batch). |
 | `TTT_WINDOW_HIDDEN=1` | The window stays hidden (tests, measurements; with `SDL_VIDEO_DRIVER=offscreen` no display is needed). |
-| `TTT_GS_ASYNC=0 / 1 / 2` | The GS threads ([Speed](#speed)): 1 one GS thread, 2 two (VIF1 / VU1, then the GIF / GS front end). Default 2 with GL, 1 with raster threads, 0 for traces and self-tests. The same results in every mode (`tests/test_port_gl.py`). |
+| `TTT_GS_ASYNC=0 / 1 / 2` | The GS threads ([Speed](#speed)): 1 one GS thread, 2 two (VIF1 / VU1, then the GIF / GS front end). Default 1 (with GL or raster threads; 2 was the default with GL until the VU1 programs ran as C, now slower on a 2-core PC), 0 for traces and self-tests. The same results in every mode (`tests/test_port_gl.py`). |
 | `TTT_SELFTEST=gl` | The GL back end's rules on made-up primitives, no GL context: the alpha test's outcome over a primitive's alpha range, the shared depth write, the texels a UV primitive reads, the CLUT halves of a load (`tests/test_port_gl.py`). |
 | `TTT_SELFTEST=window` | The keyboard's default mapping and the quit keys on made-up SDL events (no SDL, no window). |
 | `TTT_SDL_LIB=<path>` | The SDL3 library to load (default `libSDL3.so.0`). |
@@ -607,7 +607,7 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
   - Texture hazards: a UV primitive's texels are taken from its UV as the shader samples them (no margin for nearest
     filtering, the sprite's right edge left out, CLAMP clamped): the HUD font in the frame buffer's top byte no longer
     resolved the depth buffer at every glyph, nor a strip copy its destination; resolves fell from 47 to 16.
-  - The GS path on two threads (`TTT_GS_ASYNC=2`, the default with GL): VIF1 and the VU1 programs on one, the GIF
+  - The GS path on two threads (`TTT_GS_ASYNC=2`, the default with GL until the VU1 programs ran as C; one GS thread since, see the env table): VIF1 and the VU1 programs on one, the GIF
     and the GS front end on the other, through a second 32 MB queue (XGKICK writes its packet straight into it). The
     VU1 thread, about 12 ms per fight VBlank (VU1 itself 10), is now the limit. With the software rasteriser the
     default stays one GS thread: its eight raster workers want the processors, and a third GS thread slowed it.

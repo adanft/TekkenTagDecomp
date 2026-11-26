@@ -19,7 +19,8 @@
  * On by default when the GS has raster threads or the GL back end; TTT_GS_ASYNC=0 turns it off, the GS traces and the
  * self-tests do too (they print from the GS path in order with the game's output).
  *
- * Two GS threads (T30 batch 4, TTT_GS_ASYNC=2, the default with the GL back end): the GS thread runs VIF1 and the VU1
+ * Two GS threads (T30 batch 4, TTT_GS_ASYNC=2; the default with the GL back end until the VU1 programs ran as C): the
+ * GS thread runs VIF1 and the VU1
  * programs and hands the GIF data of PATH1 (XGKICK, written in place), PATH2 (DIRECT) and PATH3 and the VBlanks, in
  * order, to the GIF thread through a second queue; the GIF thread runs the GIF and the GS front end. Nothing in VIF1 or
  * VU1 reads the GIF's or the GS's state, so the order of everything the GS sees is unchanged. A drain waits for both
@@ -279,12 +280,14 @@ static void *gif_main(void *arg) {
 }
 
 /* Whether the GS path runs on its own thread (decided once, at the first transfer). TTT_GS_ASYNC: 0 off, 1 one GS
-   thread, 2 two: VIF1 / VU1, and the GIF / GS front end. The default: 2 with the GL back end, 1 with raster threads
-   (the software rasteriser's eight workers are its limit and want the processors: a third GS thread slowed it). */
+   thread, 2 two: VIF1 / VU1, and the GIF / GS front end. The default: 1 with the GL back end or raster threads (the
+   software rasteriser's eight workers are its limit and want the processors: a third GS thread slowed it). With the
+   VU1 programs in C the GL window thread is the limit and one GS thread keeps up: on a 2-core i3 (4 threads) the fight
+   ran at 87% of real time on one, 63% on two (a fourth busy thread on two cores); on 24 threads the same speed. */
 int Gs_AsyncOn(void) {
     if (sOn < 0) {
         const char *e = getenv("TTT_GS_ASYNC");
-        int want = e != NULL ? atoi(e) : Gs_ThreadsWanted() ? (Port_WindowGl() ? 2 : 1) : 0;
+        int want = e != NULL ? atoi(e) : Gs_ThreadsWanted() ? 1 : 0;
         pthread_t t;
         if (getenv("TTT_SELFTEST") != NULL || getenv("TTT_GS_TRACE") != NULL || getenv("TTT_GS_TRACE_PRIMS") != NULL) {
             want = 0;
