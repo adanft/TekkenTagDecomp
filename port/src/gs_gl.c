@@ -826,6 +826,7 @@ static int sEarlyShown;    /* low latency: the picture of the next VBlank is on 
 static DispRegs sLastRegs;
 static int sLastRegsValid;
 static uint64_t sShowNs[2]; /* when the last two window pictures' VBlanks were queued (host ns) */
+static uint64_t sBlitNs;    /* when the window last got a picture (host ns, window_blit) */
 static struct { uint32_t presents, early, skipped, n[2]; uint64_t latSum[2], latMax[2]; } sPres; /* [1]: early presents */
 /* T38: frame pacing (docs/port/video.md), from the window picture of VBlank TTT_PACE_FROM (default 600) on: the
    intervals between presents (swap returned) and between the VBlank pictures' queueing on the game's side, as
@@ -3422,6 +3423,7 @@ static void window_blit(int w, int h, uint64_t since) {
             gl.Finish();
         }
         t1 = now_ns();
+        sBlitNs = t1;
         if (sPaceOn && since != 0) {
             pace_add(&sPacePres, t1);
             sSwapSum += t1 - t0;
@@ -3659,6 +3661,10 @@ static void show(const Cmd *c) {
 
     sField.fresh = 1; /* the next copy's field starts afresh, as the front end's at each VBlank */
     if (c->u.show.window) {
+        /* A newer picture queued: this one is drawn but not shown, so a window thread behind catches up. Not when
+           the window got nothing for 1.5 VBlanks: a window thread always behind (a weak PC once the VU1 programs ran
+           as C) skipped every picture and the screen stood still. */
+        int skip = gGsGlSkip && sBlitNs != 0 && now_ns() - sBlitNs < 25000000ull;
         apply_settings();
         if (sPaceFrom == 0) {
             const char *e = getenv("TTT_PACE_FROM");
@@ -3669,7 +3675,7 @@ static void show(const Cmd *c) {
         if (sPaceOn) {
             uint16_t f = gGsFrameAtVb[c->u.show.vblank & 255];
             pace_add(&sPaceQueue, c->u.show.ns);
-            sPaceDropped += gGsGlSkip != 0;
+            sPaceDropped += skip;
             sPaceRepeats += sPaceShows != 0 && f == sPaceLastFrame;
             sPaceLastFrame = f;
             sPaceShows++;
@@ -3690,8 +3696,8 @@ static void show(const Cmd *c) {
         sShowNs[1] = sShowNs[0];
         sShowNs[0] = c->u.show.ns;
         sFrame++;
-        if (gGsGlSkip) {
-            return; /* a newer picture is queued */
+        if (skip) {
+            return;
         }
         sShownW = w;
         sShownH = h;

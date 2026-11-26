@@ -216,6 +216,27 @@ class Video(unittest.TestCase):
         self.assertIsNotNone(g, timed.stdout[-2000:])
         self.assertGreater(int(g.group(1)), 0)
 
+    def test_a_window_thread_behind_still_shows_pictures(self):
+        """The scripted fight on the headless clock: the game queues VBlank pictures faster than the window thread
+        draws them, so a newer one is always queued. Pictures are still shown, at least one per 50 ms (a window
+        picture is skipped only within 1.5 VBlanks of the last one shown), and the state is the same."""
+        from test_port_input import IN_THE_FIGHT, TO_THE_FIGHT, stream
+        inp = Path(self.d) / "in.txt"
+        inp.write_text(stream(*TO_THE_FIGHT, *IN_THE_FIGHT))
+        r = run_ttt(timeout=600, TTT_FRAMES="1451", TTT_SEED="1", TTT_INPUT_PLAY=str(inp), TTT_TIME_FROM="1101",
+                    TTT_PACE_FROM="1101", TTT_WINDOW="1", TTT_WINDOW_HIDDEN="1", TTT_RENDERER="gl", TTT_AUDIO="0",
+                    TTT_VSYNC="0", TTT_GS_ASYNC="2", SDL_VIDEO_DRIVER="offscreen")
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+        if "OpenGL renderer" not in r.stdout:
+            self.skipTest("no OpenGL 3.3 context here: " + r.stdout[-500:])
+        p = re.search(r"ttt: gl: pacing: (\d+) VBlank pictures, \d+ without a new game frame, (\d+) not shown", r.stdout)
+        t = re.search(r"ttt: time: vblanks 1101-1451 in (\d+) ms", r.stdout)
+        self.assertTrue(p and t, r.stdout[-2000:])
+        shown = int(p.group(1)) - int(p.group(2))
+        self.assertGreaterEqual(shown, int(t.group(1)) // 50, p.group(0) + " / " + t.group(0))
+        plain = run_ttt(timeout=600, TTT_FRAMES="1451", TTT_SEED="1", TTT_INPUT_PLAY=str(inp))
+        self.assertEqual(state(r), state(plain))
+
     @unittest.skipUnless(os.environ.get("TTT_SLOW_TESTS") == "1", "slow (about a minute): TTT_SLOW_TESTS=1")
     def test_aspect_and_scale_change_no_state_over_the_fight(self):
         """The scripted fight (test_port_input.py) with 4:3 at 1x, 16:9 at 2x and 21:9 without the flicker filter:
