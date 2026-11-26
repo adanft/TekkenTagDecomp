@@ -67,11 +67,16 @@ class GsThreads(unittest.TestCase):
 
     def test_time_from(self):
         """TTT_TIME_FROM=<vblank> reports the host time from that VBlank to the end of the run, the GS path drained at
-        both ends, and changes nothing else."""
+        both ends (with TTT_GS_STATS also each thread's CPU time over it), and changes nothing else."""
         timed = run_ttt(TTT_FRAMES="200", TTT_SEED="1", TTT_TIME_FROM="100")
+        stats = run_ttt(TTT_FRAMES="200", TTT_SEED="1", TTT_TIME_FROM="100", TTT_GS_STATS="1")
         plain = run_ttt(TTT_FRAMES="200", TTT_SEED="1")
         self.assertEqual(timed.returncode, 0, timed.stdout[-2000:] + timed.stderr[-2000:])
         self.assertRegex(timed.stdout, r"ttt: time: vblanks 100-200 in \d+ ms")
+        self.assertNotIn("ttt: time: CPU", timed.stdout)
+        self.assertRegex(stats.stdout, r"ttt: time: CPU over those VBlanks: game thread \d+ ms, GS thread \d+ ms, "
+                                       r"GIF thread \d+ ms, window thread \d+ ms")
+        self.assertEqual(state(stats), state(plain))
         self.assertNotIn("ttt: time:", plain.stdout)
         self.assertEqual(state(timed), state(plain))
 

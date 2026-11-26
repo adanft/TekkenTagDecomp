@@ -59,6 +59,19 @@ static uint32_t sFrameLimit;   /* TTT_FRAMES */
    the run (the GS path drained again) is reported. */
 static uint32_t sTimeFrom;
 static uint64_t sTimeT0;
+static uint32_t sTimeCpu0[4]; /* at that VBlank: the game's thread's, the GS, GIF and window threads' CPU time (ms) */
+uint32_t Gs_AsyncCpuMs(int k); /* gs_async.c, gs_core.c (TTT_GS_STATS) */
+uint32_t Gs_GlCpuMs(void);
+
+/* The CPU time of the game's thread and the GS threads (ms; the GS threads' as of their last command, TTT_GS_STATS). */
+static void thread_cpu(uint32_t ms[4]) {
+    struct timespec ts;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    ms[0] = (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+    ms[1] = Gs_AsyncCpuMs(0);
+    ms[2] = Gs_AsyncCpuMs(1);
+    ms[3] = Gs_GlCpuMs();
+}
 static int sInPoll, sInHandler;
 
 #define MAX_HANDLERS 8
@@ -505,6 +518,7 @@ static void vblank(void) {
     if (sTimeFrom != 0 && sVBlanks == sTimeFrom) {
         Gs_Finish();
         sTimeT0 = host_ns();
+        thread_cpu(sTimeCpu0);
     }
     REG(0x12001000u) = (REG(0x12001000u) | 0x8u) ^ 0x2000u; /* CSR: VSINT, FIELD flips */
     sIntcPend |= 1u << 2;                                   /* INTC VBLANK_START */
@@ -726,7 +740,13 @@ static void report_and_exit(void) {
     Gs_Report();
     if (sTimeT0 != 0) {
         uint64_t ms = (host_ns() - sTimeT0) / 1000000;
+        uint32_t c[4];
+        thread_cpu(c);
         printf("ttt: time: vblanks %u-%u in %llu ms\n", (unsigned)sTimeFrom, (unsigned)sVBlanks, (unsigned long long)ms);
+        if (getenv("TTT_GS_STATS") != NULL) { /* old hardware: which thread the time went to */
+            printf("ttt: time: CPU over those VBlanks: game thread %u ms, GS thread %u ms, GIF thread %u ms, window thread %u ms\n",
+                   c[0] - sTimeCpu0[0], c[1] - sTimeCpu0[1], c[2] - sTimeCpu0[2], c[3] - sTimeCpu0[3]);
+        }
     }
     Port_PadReport();
     Port_SndEnd();
