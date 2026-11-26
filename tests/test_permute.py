@@ -236,6 +236,35 @@ class FullContext(unittest.TestCase):
         self.assertIs(self.ast_util.extract_fn, self.pm.extract_fn_keep_context)
 
 
+class ProtectForPermuter(unittest.TestCase):
+    """base.c keeps what the permuter's C parser would lose: `__attribute__((mode(...)))` typedefs (u128 would turn
+    into a plain int) and `__asm__` statements (dropped), through PERM_PRETEND / PERM_IGNORE."""
+
+    def test_mode_typedef(self):
+        out = permute.protect_for_permuter("typedef unsigned int u128 __attribute__((mode(TI)));\nint x;\n")
+        self.assertEqual(out, "PERM_PRETEND(typedef unsigned int u128;) "
+                              "PERM_IGNORE(typedef unsigned int u128 __attribute__((mode(TI)));)\nint x;\n")
+
+    def test_asm_statement(self):
+        text = ('void f(int *p) {\n    __asm__ volatile(\n        "lqc2 $vf8, 0x0(%0)\\n"\n'
+                '        : : "r"(p));\n    g();\n}\n')
+        out = permute.protect_for_permuter(text)
+        self.assertIn('    PERM_IGNORE(__asm__ volatile(\n        "lqc2 $vf8, 0x0(%0)\\n"\n        : : "r"(p));)\n'
+                      '    g();\n', out)
+
+    def test_parentheses_inside_strings(self):
+        out = permute.protect_for_permuter('void f(void) {\n    __asm__ volatile("1: (\\n\\tbc0f 1b");\n}\n')
+        self.assertIn('PERM_IGNORE(__asm__ volatile("1: (\\n\\tbc0f 1b");)\n}', out)
+
+    def test_register_asm_declaration_unchanged(self):
+        text = 'void f(int *s) {\n    register int *p __asm__("$5") = s;\n}\n'
+        self.assertEqual(permute.protect_for_permuter(text), text)
+
+    def test_plain_c_unchanged(self):
+        text = "typedef int s32;\nstruct a { int b; } __attribute__((aligned(8)));\nint f(void) { return 1; }\n"
+        self.assertEqual(permute.protect_for_permuter(text), text)
+
+
 class RunnerChoice(unittest.TestCase):
     """--run keeps the file context (scripts/permuter_main.py) only when the permuter's own rewrite of base.c (its C
     parser drops `__asm__` statements) compiles to the same score as base.c; else it runs the permuter alone."""

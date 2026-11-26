@@ -8,7 +8,9 @@ names; anything else stops with a message before a file is written. Writes permu
 re-split or a clean rebuild does not take it away from a running permuter):
   base.c         the C file preprocessed with -DPERMUTER (INCLUDE_ASM expands to nothing), with the attempt of
                  <Func> enabled when it sits in an `#if 0` (the usual form of an attempt:
-                 `#if 0` C `#else` INCLUDE_ASM(...) `#endif`);
+                 `#if 0` C `#else` INCLUDE_ASM(...) `#endif`) `__attribute__((mode(..)))` typedefs (u128) and
+                 `__asm__` statements wrapped in the permuter's PERM_PRETEND / PERM_IGNORE, which its C parser
+                 would otherwise lose (protect_for_permuter);
   target.o       the original function: asm/nonmatchings/<file>/<Func>.s assembled like the build does (but with
                  jump-table labels local, so branches to them are resolved, not R_MIPS_PC16 relocations); for a
                  function that is already C (no .s), the compiled C, once fdiff.py has confirmed it matches;
@@ -55,6 +57,50 @@ _spec.loader.exec_module(configure)
 
 def die(msg):
     sys.exit("permute.py: " + msg)
+
+
+def _asm_statement_end(text, i):
+    """The index just after the `;` closing the `__asm__` statement starting at text[i], or None. Parentheses inside
+    string literals are skipped."""
+    depth, j, n = 0, text.index("(", i), len(text)
+    while j < n:
+        c = text[j]
+        if c == '"':
+            j += 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                k = j + 1
+                while k < n and text[k] in " \t\n":
+                    k += 1
+                return k + 1 if k < n and text[k] == ";" else None
+        j += 1
+    return None
+
+
+def protect_for_permuter(text):
+    """text (preprocessed C) with what decomp-permuter's C parser would lose kept through its macros: a typedef with
+    `__attribute__((mode(M)))` (u128 would become a plain int: other stack frames, word copies) becomes
+    PERM_PRETEND(the typedef without the attribute) PERM_IGNORE(the typedef), and each `__asm__` statement (the
+    parser drops them) is wrapped in PERM_IGNORE. `register ... __asm__("$n")` declarations are left alone."""
+    text = re.sub(r"^typedef ([^;\n]*?)\s+__attribute__\(\(mode\(\w+\)\)\);",
+                  lambda m: f"PERM_PRETEND(typedef {m.group(1)};) PERM_IGNORE({m.group(0)})", text, flags=re.M)
+    out, pos = [], 0
+    for m in re.finditer(r"^[ \t]*(__asm__|asm)\b(\s+(volatile|__volatile__))?\s*\(", text, re.M):
+        if m.start() < pos:
+            continue
+        start = m.start(1)
+        end = _asm_statement_end(text, start)
+        if end is None:
+            continue
+        out.append(text[pos:start] + "PERM_IGNORE(" + text[start:end] + ")")
+        pos = end
+    out.append(text[pos:])
+    return "".join(out)
 
 
 def enable_attempt(text, func):
@@ -208,8 +254,8 @@ def score(work, obj):
 
 def full_context_score(work, func):
     """The score of base.c as the permuter rewrites it with every definition kept (scripts/permuter_main.py), or None
-    when it does not compile. Its C parser drops `__asm__` statements, so a file with inline asm can compile to other
-    code than base.c."""
+    when it does not compile. Its C parser drops `__asm__` statements and type attributes, so a file can compile to
+    other code than base.c where protect_for_permuter does not cover it."""
     import permuter_main
     au = permuter_main.permuter_module("src.ast_util")
     pre = permuter_main.permuter_module("src.preprocess").preprocess(str(work / "base.c"))
@@ -290,6 +336,7 @@ def main():
     enabled.unlink()
     if r.returncode:
         die("preprocessing failed:\n" + r.stderr)
+    (work / "base.c").write_text(protect_for_permuter((work / "base.c").read_text()))
 
     origin = make_target(work, src, func)
     r = run(["bash", work / "compile.sh", work / "base.c", "-o", work / "base.o"])
