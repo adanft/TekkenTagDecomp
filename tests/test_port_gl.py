@@ -216,6 +216,22 @@ class Video(unittest.TestCase):
         self.assertIsNotNone(g, timed.stdout[-2000:])
         self.assertGreater(int(g.group(1)), 0)
 
+    def test_texture_uploads_through_the_pixel_buffer_ring(self):
+        """Texture uploads go through the pixel buffer ring by default (TTT_GL_PBO=0: from the CPU's memory, as
+        before): the report counts them, and the pictures and the state are the same either way."""
+        ring, d1 = self.run_gl("ring")
+        plain, d0 = self.run_gl("plain", TTT_GL_PBO="0")
+        up = r"ttt: gl: texture uploads: (\d+) through the pixel buffer ring, (\d+) from memory \(TTT_GL_PBO (on|off)\)"
+        a, b = re.search(up, ring.stdout), re.search(up, plain.stdout)
+        self.assertTrue(a and b, ring.stdout[-2000:])
+        self.assertEqual((a.group(3), b.group(3)), ("on", "off"))
+        self.assertGreater(int(a.group(1)), 0)
+        self.assertEqual(a.group(2), "0")
+        self.assertEqual((b.group(1), b.group(2)), ("0", a.group(1)))
+        self.assertEqual(state(ring), state(plain))
+        for name in ("frame_00150.png", "frame_00300.png"):
+            self.assertEqual((d1 / name).read_bytes(), (d0 / name).read_bytes(), name)
+
     def test_one_gs_thread_by_default(self):
         """With the GL back end the GS path runs on one GS thread by default (VIF1, the VU1 programs, the GIF and the
         GS front end): no GIF thread time; TTT_GS_ASYNC=2 still splits it."""

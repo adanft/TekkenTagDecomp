@@ -145,6 +145,7 @@ typedef char GLchar;
 #define GL_BACK 0x0405
 #define GL_ARRAY_BUFFER 0x8892
 #define GL_STREAM_DRAW 0x88E0
+#define GL_PIXEL_UNPACK_BUFFER 0x88EC
 #define GL_VERTEX_SHADER 0x8B31
 #define GL_FRAGMENT_SHADER 0x8B30
 #define GL_COMPILE_STATUS 0x8B81
@@ -1177,6 +1178,36 @@ static uint32_t page_height(uint32_t psm) {
 
 /* ------------------------------------------------------------------------------------------------ GS memory */
 
+/* Old hardware (TTT_GL_PBO, on by default): texture uploads go through a 32 MB pixel buffer ring, so the GPU copies
+   them in order after the draws already queued. A plain upload into a texture those draws still read made the driver
+   wait for them (the mirror's pages are uploaded at most flushes; Mesa copies aside, other drivers may stall the window
+   thread). TTT_GL_PBO=0: uploads from the CPU's memory as before. */
+#define PBO_RING (32 << 20)
+static GLuint sPbo;
+static GLintptr sPboAt;
+static int sPboOn;
+static uint32_t sTexUploads[2]; /* texture uploads: from the CPU's memory, through the ring */
+static void ring_write(GLenum target, int fresh, GLintptr at, GLsizeiptr bytes, const void *data);
+
+/* Rows y..y + h - 1 (w RGBA8UI texels each, packed) of the texture bound to the active unit. */
+static void tex_rows(GLint y, GLsizei w, GLsizei h, const void *data) {
+    GLsizeiptr bytes = (GLsizeiptr)w * h * 4;
+    if (!sPboOn || bytes > PBO_RING) {
+        gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, y, w, h, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, data);
+        sTexUploads[0]++;
+        return;
+    }
+    sTexUploads[1]++;
+    if (sPboAt + bytes > PBO_RING) {
+        sPboAt = 0; /* wrapped: new storage (the driver keeps the old one until the GPU has copied from it) */
+    }
+    gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sPbo);
+    ring_write(GL_PIXEL_UNPACK_BUFFER, sPboAt == 0, sPboAt, bytes, data);
+    gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, y, w, h, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, (const void *)(uintptr_t)sPboAt);
+    gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    sPboAt += (bytes + 255) & ~(GLintptr)255;
+}
+
 /* The pages the CPU wrote into the mirror: whole words with a texture upload, some bytes with a staged masked copy. */
 static void push(void) {
     uint32_t *vram = Gs_Vram();
@@ -1194,11 +1225,11 @@ static void push(void) {
         if (m == 0xF) {
             gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
             gl.BindTexture(GL_TEXTURE_2D, sVramTex);
-            gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, p * 2, 1024, (q - p) * 2, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, vram + p * 2048);
+            tex_rows(p * 2, 1024, (q - p) * 2, vram + p * 2048);
         } else {
             gl.ActiveTexture(GL_TEXTURE0 + U_STAGE);
             gl.BindTexture(GL_TEXTURE_2D, sStageTex);
-            gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, p * 2, 1024, (q - p) * 2, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, vram + p * 2048);
+            tex_rows(p * 2, 1024, (q - p) * 2, vram + p * 2048);
             if (!staged) {
                 staged = 1;
                 gl.BindFramebuffer(GL_FRAMEBUFFER, sVramFbo);
@@ -1231,10 +1262,10 @@ static void push(void) {
             }
             gl.ActiveTexture(GL_TEXTURE0 + U_STAGE);
             gl.BindTexture(GL_TEXTURE_2D, sStageTex);
-            gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, p * 2, 1024, (q - p) * 2, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, vram + p * 2048);
+            tex_rows(p * 2, 1024, (q - p) * 2, vram + p * 2048);
             gl.ActiveTexture(GL_TEXTURE0 + U_BITS);
             gl.BindTexture(GL_TEXTURE_2D, sBitsTex);
-            gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, p * 2, 1024, (q - p) * 2, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, sCpuBits + p * 2048);
+            tex_rows(p * 2, 1024, (q - p) * 2, sCpuBits + p * 2048);
             gl.LogicOp(GL_AND);
             gl.Uniform1i(uBits.pass, 0);
             rect_pass(uBits.rect, uBits.target, 0, p * 2, 1024, q * 2, 1024, 1024);
@@ -1538,7 +1569,7 @@ static void set_masks(int cmask, int dwrite, int *curC, int *curD) {
 static void pal_upload(void) {
     if (sPalNext > sPalUp) {
         gl.ActiveTexture(GL_TEXTURE0 + U_PAL);
-        gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, (GLint)sPalUp, 256, (GLsizei)(sPalNext - sPalUp), GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, sPal[sPalUp]);
+        tex_rows((GLint)sPalUp, 256, (GLsizei)(sPalNext - sPalUp), sPal[sPalUp]);
         gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
         sPalUp = sPalNext;
     }
@@ -4020,6 +4051,17 @@ int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen) {
         }
     }
     {
+        const char *e = getenv("TTT_GL_PBO");
+        sPboOn = e == NULL || strcmp(e, "0") != 0;
+        sPboAt = 0;
+        if (sPboOn) {
+            gl.GenBuffers(1, &sPbo);
+            gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sPbo);
+            gl.BufferData(GL_PIXEL_UNPACK_BUFFER, PBO_RING, NULL, GL_STREAM_DRAW);
+            gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+        }
+    }
+    {
         const char *e = getenv("TTT_GL_TIMER");
         memset(&sGpu, 0, sizeof sGpu);
         sGpu.on = e != NULL && atoi(e) > 0;
@@ -4135,7 +4177,10 @@ void Gl_Report(void) {
                 printf("%s %s %u", i ? "," : "", kSplitWhy[i], sSplitBy[i]);
             }
             printf("; %u merged (TTT_GS_MERGE %s)\n", sMerged, sMerge ? "on" : "off");
-            printf("ttt: gl: between batches: %u program changes, %u blend changes\nttt: gl: %u flushes:", sSwitch[0], sSwitch[1], sFlushes);
+            printf("ttt: gl: between batches: %u program changes, %u blend changes\n", sSwitch[0], sSwitch[1]);
+            printf("ttt: gl: texture uploads: %u through the pixel buffer ring, %u from memory (TTT_GL_PBO %s)\n", sTexUploads[1],
+                   sTexUploads[0], sPboOn ? "on" : "off");
+            printf("ttt: gl: %u flushes:", sFlushes);
             for (i = 0; i < FL_N; i++) {
                 printf("%s %s %u", i ? "," : "", kFlushWhy[i], sFlushBy[i]);
             }
