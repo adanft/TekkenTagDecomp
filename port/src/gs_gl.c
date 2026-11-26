@@ -131,6 +131,8 @@ typedef char GLchar;
 #define GL_MAX_TEXTURE_SIZE 0x0D33
 #define GL_SAMPLES_PASSED 0x8914
 #define GL_QUERY_RESULT 0x8866
+#define GL_QUERY_RESULT_AVAILABLE 0x8867
+#define GL_TIME_ELAPSED 0x88BF
 #define GL_FRAMEBUFFER 0x8D40
 #define GL_READ_FRAMEBUFFER 0x8CA8
 #define GL_DRAW_FRAMEBUFFER 0x8CA9
@@ -227,6 +229,7 @@ static struct {
     void (*BeginQuery)(GLenum, GLuint);
     void (*EndQuery)(GLenum);
     void (*GetQueryObjectuiv)(GLuint, GLenum, GLuint *);
+    void (*GetQueryObjectui64v)(GLuint, GLenum, uint64_t *);
 } gl;
 
 static const struct {
@@ -244,7 +247,7 @@ static const struct {
     F(LinkProgram), F(GetProgramiv), F(GetProgramInfoLog), F(UseProgram), F(GetUniformLocation), F(Uniform1i),
     F(Uniform2i), F(Uniform4i), F(Uniform1ui), F(Uniform4iv), F(Uniform4uiv), F(DrawArrays), F(Finish),
     F(MapBufferRange), F(UnmapBuffer), F(GetIntegerv), F(GenerateMipmap), F(GenQueries), F(BeginQuery), F(EndQuery),
-    F(GetQueryObjectuiv),
+    F(GetQueryObjectuiv), F(GetQueryObjectui64v),
 #undef F
 };
 
@@ -786,6 +789,27 @@ typedef struct Key {
     GLuint repl;            /* a texture pack's replacement the primitives sample instead (T39), 0 none */
 } Key;
 
+/* What started each batch (sSplitBy): the first after a flush, the first field of the key that differs from the last
+   batch's (in struct Key's order), or a two-pass batch's primitive with a new state record meeting its pixels. */
+static const char *const kSplitWhy[] = {"after a flush", "target", "depth target", "snapshot", "kind", "blend",
+                                        "depth test", "depth write", "program", "colour mask", "alpha pass", "failing masks",
+                                        "replacement", "two-pass overlap"};
+static uint32_t sSplitBy[sizeof kSplitWhy / sizeof kSplitWhy[0]];
+
+static int key_diff(const Key *a, const Key *b) {
+    const int f[12][2] = {{a->rt, b->rt}, {a->zrt, b->zrt}, {a->src, b->src}, {a->kind, b->kind}, {a->blend, b->blend},
+                          {a->dfunc, b->dfunc}, {a->dwrite, b->dwrite}, {a->prog, b->prog}, {a->cmask, b->cmask},
+                          {a->pass, b->pass}, {a->fmask != b->fmask || a->fdwrite != b->fdwrite, 0},
+                          {a->repl != b->repl, 0}};
+    int i;
+    for (i = 0; i < 12; i++) {
+        if (f[i][0] != f[i][1]) {
+            return 1 + i;
+        }
+    }
+    return 13;
+}
+
 static int sReady;
 /* The video options (T37, docs/port/video.md), applied at the window's pictures. */
 static int sScale = 1;     /* internal resolution: a GS pixel of a target is sScale x sScale GL pixels */
@@ -934,8 +958,22 @@ typedef struct Geo {
     int32_t xyz[3][3];
     int sc[4];
 } Geo;
-/* The last primitive that wrote depth wherever it passed its depth test (see same_depth()). */
-static struct { int valid, zrt; Geo g; } sLastZ;
+/* The last primitives that wrote depth wherever they passed their depth test, since the last one with ALWAYS: depth
+   only grew since, so each one's pixels hold its depth or more (see same_depth()). valid: how many (up to ZSET, the
+   newest at head - 1); h: their vertices' hash. */
+#define ZSET 64
+static struct { int valid, zrt, head; uint32_t h[ZSET]; Geo g[ZSET]; } sLastZ;
+static int sZSet = -1;      /* how many it keeps: TTT_GS_ZSET (1: only the last one, as before) */
+
+static uint32_t geo_hash(const Geo *g) {
+    const uint8_t *b = (const uint8_t *)g->xyz;
+    uint32_t h = 2166136261u ^ (uint32_t)g->type;
+    size_t i;
+    for (i = 0; i < sizeof g->xyz; i++) {
+        h = (h ^ b[i]) * 16777619u;
+    }
+    return h;
+}
 static struct { uint32_t batches, draws, resolves, loads, pushes, readbacks, rts, date, ad, fbmsk, colclamp, pabe, overlapZ, shows, clutGpu, uploadBits, bitPushes; } sGlStat;
 /* T39: texture packs (gs_texpack.c, docs/port/textures.md). A texture's name is computed once per its fields, its CLUT
    row and its pages' contents: a slot keeps the name until one of its pages changes (sPageGen, set from sGenClock when
@@ -1256,7 +1294,15 @@ static void readback(const uint32_t *set, uint32_t mask) {
     }
 }
 
-static void flush(void);
+/* What ended a run of queued primitives (flush's argument, counted in sFlushBy). */
+enum { FL_FULL, FL_RESOLVE, FL_TARGET, FL_CLUT, FL_SNAP, FL_PACK, FL_TCRESET, FL_TCREDECODE, FL_UPLOAD, FL_COPY, FL_DISPLAY,
+       FL_STATE, FL_N };
+static const char *const kFlushWhy[FL_N] = {"full", "resolve", "target", "CLUT rows", "snapshot", "texture pack",
+                                             "atlas reset", "texture re-decoded", "upload", "copy", "display", "state"};
+static uint32_t sFlushBy[FL_N];
+static uint64_t sFlushNs[2]; /* time in flush() from the pacing VBlank on: all of it, its uploads */
+static void flush(int why);
+static uint64_t now_ns(void);
 static void rt_drop(int i);
 
 /* Writes target i back into GS memory (the mirror) if it was drawn since its last resolve. */
@@ -1267,7 +1313,7 @@ static void resolve(int i) {
     if (!r->dirty) {
         return;
     }
-    flush();
+    flush(FL_RESOLVE);
     push();
     r->dirty = 0;
     /* the page rows drawn since the last resolve */
@@ -1334,7 +1380,7 @@ static void resolve_over(const uint32_t *set, uint32_t mask) {
 /* Loads rows y0..y1 - 1 of target i from GS memory. */
 static void rt_load(int i, uint32_t y0, uint32_t y1) {
     Rt *r = &sRt[i];
-    flush();
+    flush(FL_TARGET);
     push();
     gl.BindFramebuffer(GL_FRAMEBUFFER, fbo(r->depth ? -1 : i, r->depth ? i : -1));
     gl.Viewport(0, 0, r->tw, r->th);
@@ -1363,7 +1409,7 @@ static void rt_drop(int i) {
     }
     sLastZ.valid = 0;
     resolve(i);
-    flush();
+    flush(FL_TARGET);
     for (k = 0; k < sizeof sFbo / sizeof sFbo[0]; k++) {
         if (sFbo[k].fbo != 0 && (sFbo[k].c == i || sFbo[k].z == i)) {
             gl.DeleteFramebuffers(1, &sFbo[k].fbo);
@@ -1428,7 +1474,7 @@ static int rt_get(int depth, uint32_t bp, uint32_t bw, uint32_t psm, uint32_t ro
         rt_drop(0);
         slot = 0;
     }
-    flush();
+    flush(FL_TARGET);
     {
         Rt *r = &sRt[slot];
         memset(r, 0, sizeof *r);
@@ -1540,9 +1586,50 @@ static void ring_write(GLenum target, int fresh, GLintptr at, GLsizeiptr bytes, 
     gl.UnmapBuffer(target);
 }
 
+/* Old hardware (TTT_GS_MERGE, on by default): neighbouring batches that differ only in an adding blend's destination
+   weight (no blending, or 0 / 1 / As / 1 - As read by GL, or the shader's second output) become one batch through the
+   shader's second output (blend 1, no SINGLE): the fighters' opaque, As and add passes alternate on every strip, a
+   draw call each, which costs a weak driver more than the two-output program's slower pixels. The same weights, the
+   same order: the same pixels. */
+static int sMerge = -1;
+static uint32_t sMerged, sSwitch[2]; /* draw program and blend changes between batches */
+
+static int mergeable(const Key *k) {
+    return k->pass != 2 && (k->blend == 0 || (k->blend & 15) == 1);
+}
+
+static void merge_batches(void) {
+    uint32_t i, j = 0;
+    if (sMerge < 0) {
+        const char *e = getenv("TTT_GS_MERGE");
+        sMerge = e == NULL || strcmp(e, "0") != 0;
+    }
+    if (!sMerge || sNb < 2) {
+        return;
+    }
+    for (i = 1; i < sNb; i++) {
+        Batch *a = &sB[j], *b = &sB[i];
+        if (mergeable(&a->k) && mergeable(&b->k) && a->first + a->count == b->first) {
+            Key x = a->k, y = b->k;
+            x.blend = y.blend = 1;
+            x.prog &= ~PROG_SINGLE;
+            y.prog &= ~PROG_SINGLE;
+            if (memcmp(&x, &y, sizeof x) == 0) {
+                a->k = x;
+                a->count += b->count;
+                sMerged++;
+                continue;
+            }
+        }
+        sB[++j] = *b;
+    }
+    sNb = j + 1;
+}
+
 /* Carries out the queued primitives: their vertices and state records go to the GPU in one upload, then one draw call
    per batch (two with an alpha test that writes on failure), setting only the GL state that changes between them. */
-static void flush(void) {
+static void flush(int why) {
+    uint64_t t0, t1;
     uint32_t i;
     int curFbo = -1, curRt = -1, curZ = -1, curDf = -1, curBlend = -1, curPass = -1, curCmask = -1, curDmask = -1, curSrc = -1, curProg = -1;
     GLuint curRepl = 0;
@@ -1552,6 +1639,8 @@ static void flush(void) {
         return;
     }
     sFlushes++;
+    sFlushBy[why]++;
+    t0 = sPaceOn ? now_ns() : 0;
     push();
     pal_upload();
     /* Both go after what earlier flushes wrote, unsynchronised (the GPU still reads those parts, never these); a ring
@@ -1568,6 +1657,8 @@ static void flush(void) {
         sVbBase = 0;
     }
     ring_write(GL_ARRAY_BUFFER, sVbBase == 0, (GLintptr)sVbBase * (GLintptr)sizeof(GlVtx), (GLsizeiptr)sNv * (GLsizeiptr)sizeof(GlVtx), sV);
+    t1 = t0 != 0 ? now_ns() : 0;
+    merge_batches();
     gl.BindVertexArray(sVao);
     for (i = 0; i < sNb; i++) {
         const Key *k = &sB[i].k;
@@ -1616,6 +1707,7 @@ static void flush(void) {
             u = &uDraw[curProg];
             gl.UseProgram(sProgDraw[curProg]);
             gl.Uniform1i(u->scale, sScale);
+            sSwitch[0]++;
             curRt = curZ = curPass = -1;
         }
         if (k->rt != curRt) {
@@ -1647,6 +1739,7 @@ static void flush(void) {
         if (k->blend != curBlend) {
             blend_state(k->blend);
             curBlend = k->blend;
+            sSwitch[1]++;
         }
         if (k->pass == 2 && sB[i].disjoint && k->fmask == curCmask && (k->fdwrite != 0) == curDmask) {
             /* A pixel of the batch's primitives either passes or fails, and they cover different pixels: either order
@@ -1678,6 +1771,10 @@ static void flush(void) {
     }
     sVbBase += sNv;
     plain_state();
+    if (sPaceOn && t0 != 0) {
+        sFlushNs[0] += now_ns() - t0;
+        sFlushNs[1] += t1 - t0;
+    }
     sGlStat.batches += sNb;
     sNv = 0;
     sNs = 0;
@@ -1715,7 +1812,7 @@ static int pal_row(const Draw *d) {
                 }
             }
             if (sPalNext == PAL_ROWS) {
-                flush();
+                flush(FL_CLUT);
                 sPalNext = sPalUp = 0;
                 sPalEpoch++;
                 for (i = 0; i < 32; i++) {
@@ -1769,7 +1866,7 @@ static int pal_row(const Draw *d) {
         }
     }
     if (sPalNext == PAL_ROWS) {
-        flush();
+        flush(FL_CLUT);
         sPalNext = sPalUp = 0;
         sPalEpoch++;
         for (i = 0; i < 32; i++) {
@@ -2010,18 +2107,38 @@ static void same_depth(const Cmd *c, Key *k) {
     }
     if (!k->dwrite) {
         if (sLastZ.valid && sLastZ.zrt == k->zrt && k->pass != 2 && (k->dfunc == GL_GEQUAL || k->dfunc == GL_GREATER)) {
+            uint32_t h;
+            int i, j;
             geo_of(c, &g);
-            if (g.type == sLastZ.g.type && memcmp(g.xyz, sLastZ.g.xyz, sizeof g.xyz) == 0 && g.sc[0] >= sLastZ.g.sc[0] &&
-                g.sc[1] <= sLastZ.g.sc[1] && g.sc[2] >= sLastZ.g.sc[2] && g.sc[3] <= sLastZ.g.sc[3]) {
-                k->dwrite = 1;
+            h = geo_hash(&g);
+            for (i = 0; i < sLastZ.valid; i++) { /* newest first: a later pass of the same strip */
+                const Geo *z;
+                j = (sLastZ.head - 1 - i) & (ZSET - 1);
+                z = &sLastZ.g[j];
+                if (sLastZ.h[j] == h && g.type == z->type && memcmp(g.xyz, z->xyz, sizeof g.xyz) == 0 && g.sc[0] >= z->sc[0] &&
+                    g.sc[1] <= z->sc[1] && g.sc[2] >= z->sc[2] && g.sc[3] <= z->sc[3]) {
+                    k->dwrite = 1; /* where it passes, the depth there is its own: writing it changes nothing */
+                    break;
+                }
             }
         }
         return;
     }
     if (k->pass == 0 && (k->dfunc == GL_ALWAYS || k->dfunc == GL_GEQUAL || k->dfunc == GL_GREATER)) {
-        sLastZ.valid = 1;
+        int j;
+        if (k->dfunc == GL_ALWAYS || sLastZ.zrt != k->zrt) {
+            sLastZ.valid = 0; /* may have lowered the depth under the earlier ones */
+        }
+        j = sLastZ.head;
+        sLastZ.head = (j + 1) & (ZSET - 1);
+        if (sZSet < 0) {
+            const char *e = getenv("TTT_GS_ZSET");
+            sZSet = e != NULL && atoi(e) >= 1 && atoi(e) <= ZSET ? atoi(e) : ZSET;
+        }
+        sLastZ.valid += sLastZ.valid < sZSet;
         sLastZ.zrt = k->zrt;
-        geo_of(c, &sLastZ.g);
+        geo_of(c, &sLastZ.g[j]);
+        sLastZ.h[j] = geo_hash(&sLastZ.g[j]);
     } else if (sLastZ.zrt == k->zrt) {
         sLastZ.valid = 0;
     }
@@ -2177,7 +2294,7 @@ static void snap_update(int i) {
     if (r->snap != 0 && !r->snapDirty) {
         return;
     }
-    flush();
+    flush(FL_SNAP);
     if (r->snap == 0) {
         gl.ActiveTexture(GL_TEXTURE0 + U_SRC);
         r->snap = texture(GL_RGBA16F, r->tw, r->th, GL_RGBA, GL_FLOAT, NULL);
@@ -2357,7 +2474,7 @@ static GLuint tp_texture(int i) {
     if (r <= 0) {
         return 0;
     }
-    flush(); /* the unit and the binding change */
+    flush(FL_PACK); /* the unit and the binding change */
     gl.ActiveTexture(GL_TEXTURE0 + U_REPL);
     gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
     sTpTex[i] = texture(GL_RGBA8, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
@@ -2499,7 +2616,7 @@ static void tc_axis(uint32_t wm, uint32_t l, uint32_t mn, uint32_t mx, uint32_t 
 /* Every entry dropped and the atlas empty again, after the queued draws that read it. */
 static void tc_reset(void) {
     int c;
-    flush();
+    flush(FL_TCRESET);
     memset(sTcSlot, 0, sizeof sTcSlot);
     for (c = 0; c < 11; c++) {
         sTcShelf[c].y = -1;
@@ -2595,7 +2712,7 @@ static uint32_t tc_lookup(const Draw *d, int palRow) {
             }
             if (!t->direct) {
                 if (t->flushes == sFlushes && sNv != 0) {
-                    flush();
+                    flush(FL_TCREDECODE);
                 }
                 push();
                 pal_upload();
@@ -2857,7 +2974,7 @@ static void prim(const Cmd *c) {
         return; /* writes nothing (every pixel fails, KEEP) */
     }
     if (sNv + (uint32_t)need > MAX_VERTS || sNs >= MAX_STATES || sNb >= MAX_BATCHES) {
-        flush();
+        flush(FL_FULL);
     }
     if (tc != 0) {
         sTcDrawn->flushes = sFlushes; /* after the last flush: the primitive waits in this window */
@@ -2907,6 +3024,7 @@ static void prim(const Cmd *c) {
             }
         }
         if (b == NULL || memcmp(&k, &b->k, sizeof k) != 0 || (k.pass == 2 && newState && !apart)) {
+            sSplitBy[b == NULL ? 0 : key_diff(&k, &b->k)]++;
             b = &sB[sNb++];
             b->k = k;
             b->first = sNv;
@@ -2990,7 +3108,7 @@ static void upload(const Cmd *c) {
     uint32_t touched[16], full[16], over[16] = {0}, w;
     int p, anyOver = 0;
 
-    flush();
+    flush(FL_UPLOAD);
     if (c->u.upload.tw == 0 || c->u.upload.th == 0) {
         Gs_CpuUpload(c);
         return;
@@ -3055,7 +3173,7 @@ static void copy(const Cmd *c) {
     uint32_t sx = tp & 0x7FF, sy = (tp >> 16) & 0x7FF, src[16] = {0}, dst[16] = {0}, mask = psm_bytes(dpsm);
     int p;
 
-    flush();
+    flush(FL_COPY);
     if (c->u.copy.tw == 0 || c->u.copy.th == 0) {
         return;
     }
@@ -3353,7 +3471,7 @@ static void display(const DispRegs *regs, int *pw, int *ph) {
     GLint cb[8], ut[8] = {0, 0, 0, 1, 0, 0, 0, 1};
     int w, h, W, H, z = (regs->smode2 & 3) == 3 ? 2 : 1;
 
-    flush();
+    flush(FL_DISPLAY);
     Gs_Circuit(regs, 0, &ci[0]);
     Gs_Circuit(regs, 1, &ci[1]);
     main = !en1 && en2 ? &ci[1] : &ci[0];
@@ -3491,6 +3609,50 @@ static void early_present(int t) {
     sPres.early++;
 }
 
+/* TTT_GL_TIMER=1: the GPU time of each VBlank picture's work (from one window picture to the next), one GL_TIME_ELAPSED
+   query each in a ring of 4, read once available and never waited for (a picture whose query is still unread is not
+   measured: dropped). */
+static struct { int on, running, next, busy[4]; GLuint q[4]; uint32_t n, dropped, over; uint64_t sum, max; } sGpu;
+
+static void gpu_tick(void) {
+    int i;
+    if (!sGpu.on) {
+        return;
+    }
+    if (sGpu.running) {
+        gl.EndQuery(GL_TIME_ELAPSED);
+        sGpu.running = 0;
+    }
+    for (i = 0; i < 4; i++) {
+        GLuint avail = 0;
+        uint64_t ns = 0;
+        if (!sGpu.busy[i]) {
+            continue;
+        }
+        gl.GetQueryObjectuiv(sGpu.q[i], GL_QUERY_RESULT_AVAILABLE, &avail);
+        if (avail) {
+            gl.GetQueryObjectui64v(sGpu.q[i], GL_QUERY_RESULT, &ns);
+            sGpu.busy[i] = 0;
+            sGpu.n++;
+            sGpu.sum += ns;
+            sGpu.max = ns > sGpu.max ? ns : sGpu.max;
+            sGpu.over += ns > 16700000;
+        }
+    }
+    if (!sPaceOn) {
+        return;
+    }
+    i = sGpu.next;
+    if (sGpu.busy[i]) {
+        sGpu.dropped++;
+        return;
+    }
+    gl.BeginQuery(GL_TIME_ELAPSED, sGpu.q[i]);
+    sGpu.busy[i] = 1;
+    sGpu.running = 1;
+    sGpu.next = (i + 1) & 3;
+}
+
 static void show(const Cmd *c) {
     const DispRegs *regs = &c->u.show.regs;
     int w, h;
@@ -3503,6 +3665,7 @@ static void show(const Cmd *c) {
             sPaceFrom = e != NULL && strtoul(e, NULL, 0) != 0 ? (uint32_t)strtoul(e, NULL, 0) : 600;
         }
         sPaceOn |= c->u.show.vblank >= sPaceFrom;
+        gpu_tick();
         if (sPaceOn) {
             uint16_t f = gGsFrameAtVb[c->u.show.vblank & 255];
             pace_add(&sPaceQueue, c->u.show.ns);
@@ -3598,7 +3761,7 @@ static void state_reset(void) {
 
 static void state_cmd(const Cmd *c) {
     int i;
-    flush();
+    flush(FL_STATE);
     if (c->u.state.load) {
         for (i = 0; i < MAX_RT; i++) {
             sRt[i].dirty = 0; /* (not written back: the loaded memory replaces it) */
@@ -3850,6 +4013,14 @@ int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen) {
             gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
         }
     }
+    {
+        const char *e = getenv("TTT_GL_TIMER");
+        memset(&sGpu, 0, sizeof sGpu);
+        sGpu.on = e != NULL && atoi(e) > 0;
+        if (sGpu.on) {
+            gl.GenQueries(4, sGpu.q);
+        }
+    }
 
     gl.GenVertexArrays(1, &sEmptyVao);
     gl.GenVertexArrays(1, &sVao);
@@ -3951,6 +4122,27 @@ void Gl_Report(void) {
         printf("ttt: gl: pacing: %u VBlank pictures, %u without a new game frame, %u not shown (a newer one queued), swap mean %u.%02u ms, max %u.%02u ms\n", sPaceShows, sPaceRepeats, sPaceDropped,
                hundredths(sPacePres.n ? sSwapSum / sPacePres.n : 0) / 100, hundredths(sPacePres.n ? sSwapSum / sPacePres.n : 0) % 100,
                hundredths(sSwapMax) / 100, hundredths(sSwapMax) % 100);
+        { /* what started the batches and ended the flushes, the time in flushes and on the GPU (old hardware) */
+            uint32_t i, shows = sPaceShows ? sPaceShows : 1;
+            printf("ttt: gl: batches started:");
+            for (i = 0; i < sizeof sSplitBy / sizeof sSplitBy[0]; i++) {
+                printf("%s %s %u", i ? "," : "", kSplitWhy[i], sSplitBy[i]);
+            }
+            printf("; %u merged (TTT_GS_MERGE %s)\n", sMerged, sMerge ? "on" : "off");
+            printf("ttt: gl: between batches: %u program changes, %u blend changes\nttt: gl: %u flushes:", sSwitch[0], sSwitch[1], sFlushes);
+            for (i = 0; i < FL_N; i++) {
+                printf("%s %s %u", i ? "," : "", kFlushWhy[i], sFlushBy[i]);
+            }
+            printf("; from VBlank %u: %u.%02u ms in flushes per VBlank picture (%u.%02u uploading)\n", (unsigned)sPaceFrom,
+                   hundredths(sFlushNs[0] / shows) / 100, hundredths(sFlushNs[0] / shows) % 100,
+                   hundredths(sFlushNs[1] / shows) / 100, hundredths(sFlushNs[1] / shows) % 100);
+            if (sGpu.on) {
+                uint64_t mean = sGpu.n ? sGpu.sum / sGpu.n : 0;
+                printf("ttt: gl: GPU time per VBlank picture from VBlank %u: %u measured, %u dropped, mean %u.%02u ms, max %u.%02u ms, "
+                       "%u over 16.7 ms\n", (unsigned)sPaceFrom, sGpu.n, sGpu.dropped, hundredths(mean) / 100, hundredths(mean) % 100,
+                       hundredths(sGpu.max) / 100, hundredths(sGpu.max) % 100, sGpu.over);
+            }
+        }
         if (sTpSlot != NULL) {
             printf("ttt: gl: texture packs: %u namings, not named: %u in drawn pages, %u CLUT from the GPU, %u other (format, size, region)\n",
                    sTpStat.named, sTpStat.drawn, sTpStat.gpuClut, sTpStat.other);

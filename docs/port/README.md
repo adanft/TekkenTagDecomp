@@ -429,6 +429,8 @@ Switches:
 | `TTT_TEXTURE_DUMP=1`, `TTT_TEXTURE_REPLACE=1`, `TTT_TEXTURES=<folder>` | Texture packs (T39, [textures.md](textures.md)), GL only: write each new texture as `<folder>/SLUS-20001/dumps/<name>.png`, draw `replacements/<name>.png` instead, PCSX2's names (XXH3 of the texture's data and CLUT, format bits). Presentation only (the state is the same). `TTT_SELFTEST=texpack` checks the names. |
 | `TTT_RENDERER=gl / sw` | In a window: the GS draws on the GPU (`gl`, default; falls back to `sw` when no OpenGL 3.3 core context can be made) or with the software rasteriser (`sw`). Headless runs and dumps without a window are always `sw`. |
 | `TTT_GS_TEXCACHE=0` | The GL back end reads every texture from GS memory instead of its texture cache. Only the cache: the program variants and the blend weights read from the source alpha stay ([GL back end](#gl-back-end)). |
+| `TTT_GS_MERGE=0`, `TTT_GS_ZSET=1` | The GL back end's batching for old hardware off: neighbouring batches that differ only in an adding blend's weight stay apart; only the last depth writer lets a primitive with the same vertices keep the depth mask ([GL back end](#gl-back-end)). Same pictures, more draw calls. |
+| `TTT_GL_TIMER=1` | The GL back end measures the GPU time of each VBlank picture from `TTT_PACE_FROM` on (timer queries, never waited for; `ttt: gl: GPU time per VBlank picture` line). The report always says what started the batches, what ended the flushes and the time spent in them. |
 | `TTT_GS_TEXCHECK=1` | The GL back end counts, per batch, the pixels whose cached texels differ from GS memory's (`ttt: gl: texture cache:` line; slow: one blocking query per batch). |
 | `TTT_WINDOW_HIDDEN=1` | The window stays hidden (tests, measurements; with `SDL_VIDEO_DRIVER=offscreen` no display is needed). |
 | `TTT_GS_ASYNC=0 / 1 / 2` | The GS threads ([Speed](#speed)): 1 one GS thread, 2 two (VIF1 / VU1, then the GIF / GS front end). Default 2 with GL, 1 with raster threads, 0 for traces and self-tests. The same results in every mode (`tests/test_port_gl.py`). |
@@ -764,10 +766,11 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
   between its texels), so the primitive is drawn in one pass with the passing masks, or the failing ones (FB_ONLY:
   colour only), and joins the batch of any state record. Most FB_ONLY surfaces of the fight are 4 / 8-bit CLUT textures
   with alpha 0x80 against GEQUAL 0x80 (always pass) or below it (always fail). A primitive that should not write depth
-  may when its vertices (positions and Z, in order: the GPU makes the same fragments and depths) are those of the last
-  primitive that wrote depth wherever it passed its test, its scissor inside that one's and its test GEQUAL / GREATER:
-  the depth there is already its own, so the multi-pass surfaces keep one depth mask. Draw calls per fight VBlank fell
-  from 5300 to 2000; the pictures are the same.
+  may when its vertices (positions and Z, in order: the GPU makes the same fragments and depths) are those of one of
+  the last 64 primitives that wrote depth wherever they passed their test since one with ALWAYS (depth only grew
+  since, so each one's pixels hold its depth or more), its scissor inside that one's and its test GEQUAL / GREATER:
+  where it passes, the depth there is already its own, so the multi-pass surfaces keep one depth mask. Draw calls per
+  fight VBlank fell from 5300 to 2000; the pictures are the same.
 - **CLUT loads from GPU-drawn pages (T30 batch 4).** In the fight a CLUT load reads the frame buffer once per VBlank
   (a 4-bit CLUT at block 0x20, inside the frame). Instead of reading those pages back (which made the window thread
   wait for the GPU), the load runs on the GPU: the CLUT buffer is a row of a 512-wide R16UI texture, made from the
@@ -795,6 +798,22 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
     stays at or below 0x80 (`dst_weight`): above it the GS's weight is negative and the GS clamps the sum, which one
     output into a float target cannot give (the source term is clamped first, a negative sum would be stored), so
     those draws keep two outputs as before.
+- **Old hardware.** A Windows i3-10110U with Intel UHD (1x) drew 24 new frames per second of the scripted fight, its
+  GL window thread busy 29 of 37.5 s with about 1700 draw calls per VBlank (each one costs that driver far more than
+  Mesa). The fighters draw each strip in four passes over the same vertices: opaque, then add As without depth writes
+  (its last triangle with them: the rule above), add As, add 1. The blend weight and the depth mask changed four
+  times per strip, a draw call each.
+  - *Depth writers.* The rule above keeps the last 64 depth writers instead of one, so every triangle of the second
+    pass keeps the depth mask (`TTT_GS_ZSET=1`: one, as before).
+  - *Merged blends.* At a flush, neighbouring batches that differ only in an adding blend's destination weight (no
+    blending, or 0 / 1 / As / 1 - As read by GL, or the shader's second output) become one batch through the shader's
+    second output: the same weights in the same order (`TTT_GS_MERGE=0` keeps them apart).
+  - Scripted fight, 1x, UHD 770 under Mesa: 3,655,806 draw calls in 3,377,274 batches -> 613,877 in 335,345; GPU
+    time per VBlank picture 10.8 -> 8.4 ms (`TTT_GL_TIMER=1`), time in flushes 0.99 -> 0.51 ms; the pictures (every
+    10 VBlanks at 1x, every 25 at 2x 16:9, every 100 of 9000 VBlanks of title and attract demos) are the same. The
+    merged blends alone (one depth writer) halved the draw calls but changed the draw program between most batches
+    (1,083,813 changes against 53,260): no faster. What started the batches and ended the flushes is in the report
+    (`ttt: gl: batches started:`, `between batches:`, `flushes:`).
 - **Video options (T37, [video.md](video.md)).** Internal resolution 1x-8x (GS memory stays 1x: resolves read each
   pixel's first sample; textures that are colour targets in the same format sample a full-resolution snapshot),
   widescreen 16:9 / 21:9 (margins on 640-wide targets: the 3D scene the VU1 programs already clip at the guard band,

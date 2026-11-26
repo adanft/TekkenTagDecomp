@@ -64,7 +64,7 @@ static void alpha_batches(void) {
     d->scx1 = 63; d->scy1 = 31; d->colclamp = 1; d->zmax = UINT32_MAX;
     d->zbp = 96; d->zpsm = 0x30; d->zwrite = 1; d->ztest = 1; d->ztst = 1;
     tri(&c, 0, 0, 64, 0, 0, 32);                  /* makes the colour and depth targets (their loads draw too) */
-    flush();
+    flush(FL_STATE);
     d->atest = 1; d->atst = 5; d->afail = 1;
     draw_log = 1;
     alpha_tri(&c, 0x80, 0, 0, 10, 0, 0, 10);      /* A */
@@ -72,7 +72,7 @@ static void alpha_batches(void) {
     alpha_tri(&c, 0x80, 40, 0, 30, 10, 40, 10);   /* C: shares B's edge only: joins */
     alpha_tri(&c, 0x81, 2, 2, 8, 2, 2, 8);        /* D: inside A: a batch of its own */
     alpha_tri(&c, 0x80, 31, 1, 33, 1, 31, 3);     /* E: on top of B (drawn already), apart from D: joins D */
-    flush();
+    flush(FL_STATE);
     draw_log = 0;
 }
 static void cache_line(void) {

@@ -175,6 +175,42 @@ class Video(unittest.TestCase):
         for name in ("frame_00150.png", "frame_00300.png"):
             self.assertEqual((dl / name).read_bytes(), (d1 / name).read_bytes(), name)
 
+    def test_submission_report(self):
+        """The report says what started each batch (their sum less the merged ones is the batch count) and ended each
+        flush, and the time spent in flushes; TTT_GL_TIMER=1 adds the GPU time per VBlank picture. Neither it nor the
+        batching of old hardware (merged blends, TTT_GS_MERGE; depth kept by the last 64 depth writers, TTT_GS_ZSET)
+        changes a picture or the state; the batching makes fewer batches."""
+        plain, d0 = self.run_gl("plain", TTT_PACE_FROM="100")
+        timed, d1 = self.run_gl("timed", TTT_PACE_FROM="100", TTT_GL_TIMER="1")
+        old, d2 = self.run_gl("old", TTT_PACE_FROM="100", TTT_GS_MERGE="0", TTT_GS_ZSET="1")
+        self.assertEqual(state(timed), state(plain))
+        self.assertEqual(state(old), state(plain))
+        for name in ("frame_00150.png", "frame_00300.png"):
+            self.assertEqual((d1 / name).read_bytes(), (d0 / name).read_bytes(), name)
+            self.assertEqual((d2 / name).read_bytes(), (d0 / name).read_bytes(), name)
+        counts = {}
+        for r in (plain, timed, old):
+            batches = int(re.search(r"ttt: gl: \d+ draw calls in (\d+) batches", r.stdout).group(1))
+            m = re.search(r"ttt: gl: batches started: (.*); (\d+) merged \(TTT_GS_MERGE (on|off)\)", r.stdout)
+            self.assertIsNotNone(m, r.stdout[-2000:])
+            started = sum(int(n) for n in re.findall(r" (\d+)", m.group(1)))
+            self.assertEqual(started - int(m.group(2)), batches, m.group(0))
+            self.assertEqual(m.group(3), "off" if r is old else "on")
+            self.assertRegex(r.stdout, r"ttt: gl: between batches: \d+ program changes, \d+ blend changes")
+            counts[id(r)] = batches
+        self.assertLess(counts[id(plain)], counts[id(old)])
+        for r in (plain, timed):
+            f = re.search(r"ttt: gl: (\d+) flushes: (.*); from VBlank 100: \d+\.\d\d ms in flushes per VBlank picture "
+                          r"\(\d+\.\d\d uploading\)", r.stdout)
+            self.assertIsNotNone(f, r.stdout[-2000:])
+            self.assertEqual(sum(int(n) for n in re.findall(r" (\d+)", f.group(2))), int(f.group(1)), f.group(0))
+            self.assertGreater(int(f.group(1)), 0)
+        self.assertNotIn("GPU time", plain.stdout)
+        g = re.search(r"ttt: gl: GPU time per VBlank picture from VBlank 100: (\d+) measured, (\d+) dropped, "
+                      r"mean \d+\.\d\d ms, max \d+\.\d\d ms, \d+ over 16\.7 ms", timed.stdout)
+        self.assertIsNotNone(g, timed.stdout[-2000:])
+        self.assertGreater(int(g.group(1)), 0)
+
     @unittest.skipUnless(os.environ.get("TTT_SLOW_TESTS") == "1", "slow (about a minute): TTT_SLOW_TESTS=1")
     def test_aspect_and_scale_change_no_state_over_the_fight(self):
         """The scripted fight (test_port_input.py) with 4:3 at 1x, 16:9 at 2x and 21:9 without the flicker filter:
