@@ -3823,8 +3823,6 @@ s32 func_00393898(void) {
 INCLUDE_ASM("asm/nonmatchings/stage", func_00393898);
 #endif
 
-/* NON_MATCHING: 1 line: the side == 0 case of the unkA0 flag is movz v1, s1, s1 here, movz v1, zero, s1 in the original (on = fl; if (!side) on = 0 gives move zero / movn; on = andi; fl = on gives the movz but swaps v1 / a0) */
-#if 0
 /* Picks the camera reaction of a move kind (D_00434C78[kind], weighted list): random by rand() & 0xFFF, or by
  * func_003800D8 (the CPU's generator) with the list's own range on stages of camera style 1 / 2 (D_00433330.unkB4,
  * from D_00507FE0) [V code]. */
@@ -3834,7 +3832,7 @@ s32 Cam_PickReaction(u32 kind, s32 side, s32 *idx) {
     s32 i;
     s32 fl;
     s16 v;
-    s32 on;
+    s32 on = 0;
 
     if (kind >= 0x134) {
         kind = 0;
@@ -3859,8 +3857,7 @@ s32 Cam_PickReaction(u32 kind, s32 side, s32 *idx) {
     *idx = i;
     v = e->unk4[side != 0];
     fl = e->unk0 & 3;
-    on = side;
-    if (on != 0) {
+    if (side) {
         on = fl;
     }
     if (fl != 1) {
@@ -3871,9 +3868,6 @@ s32 Cam_PickReaction(u32 kind, s32 side, s32 *idx) {
     D_00433330.unkA0 = on;
     return v;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/stage", Cam_PickReaction);
-#endif
 
 /* NON_MATCHING: 8 lines: &D_00433330 and unk34 take t1 / t0 the other way round, and the unk34 == 0 select is movz v1, t0, t0 (zero in the original, as Cam_PickReaction) */
 #if 0
