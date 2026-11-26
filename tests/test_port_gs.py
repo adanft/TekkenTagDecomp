@@ -128,6 +128,23 @@ class Vu1Check(unittest.TestCase):
         self.assertTrue(all(state), plain.stdout[-2000:])
         self.assertEqual(state[0].group(0), state[1].group(0))
 
+    def test_calls_report_runs_and_time_per_entry(self):
+        """TTT_VU1_CALLS=1 lists the runs per entry and the time spent in the programs by entry (their sum), and
+        changes nothing else."""
+        r = run_ttt(timeout=300, TTT_FRAMES=str(self.FRAMES), TTT_SEED="1", TTT_VU1_CALLS="1")
+        plain = run_ttt(timeout=300, TTT_FRAMES=str(self.FRAMES), TTT_SEED="1")
+        self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
+        entries = re.findall(r"ttt: vu1: entry 0x([0-9A-F]{3}): (\d+) runs$", r.stdout, re.M)
+        self.assertIn("050", [e for e, _ in entries])
+        m = re.search(r"ttt: vu1: (\d+) ms in programs:((?: 0x[0-9A-F]{3} \d+ ms)+)$", r.stdout, re.M)
+        self.assertTrue(m, r.stdout[-2000:])
+        times = re.findall(r"0x([0-9A-F]{3}) (\d+) ms", m.group(2))
+        self.assertEqual([e for e, _ in times], [e for e, _ in entries])
+        self.assertLessEqual(sum(int(t) for _, t in times), int(m.group(1)))
+        self.assertNotIn("ms in programs", plain.stdout)
+        state = [re.search(r"ttt: state: .*", x.stdout) for x in (r, plain)]
+        self.assertEqual(state[0].group(0), state[1].group(0))
+
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")
 @unittest.skipUnless(disc() is not None, "no disc data (TTT_DISC or iso/TEKKEN.BIN)")

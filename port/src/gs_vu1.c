@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #define memcpy __builtin_memcpy /* -fno-builtin: inline the small copies of the hot paths */
 #include "port_addr.h"
 #include "gs.h"
@@ -35,6 +36,8 @@ static VuOp sOps[0x800]; /* the predecoded program cache (vu_fast.c) */
 static VuCore sVu = { .ops = sOps }; /* (ops is not part of a state: set here for a process that starts from one) */
 static uint32_t sRuns, sKicks, sEndless;
 static uint32_t sEntry[0x800], sLastEntry; /* runs per entry address (MSCNT counts for the program it continues) */
+static uint64_t sEntryNs[0x800]; /* TTT_VU1_CALLS: their time (ns) */
+static int sTimed = -1;
 
 static void kick(uint32_t qw);
 
@@ -167,6 +170,7 @@ static int run_checked(uint32_t pc) {
    ITOP as the VIF latched them. */
 void Gs_Vu1Run(int addr, uint32_t top, uint32_t itop) {
     uint32_t pc;
+    int rc;
 
     if (sVu.vf == NULL) {
         Gs_Vu1Reset();
@@ -182,7 +186,19 @@ void Gs_Vu1Run(int addr, uint32_t top, uint32_t itop) {
         sCheck = getenv("TTT_VU_CHECK") != NULL;
     }
     pc = addr >= 0 ? (uint32_t)addr : sVu.pc;
-    if ((sCheck ? run_checked(pc) : Vu_Run(&sVu, pc)) != 0 && sEndless++ == 0) {
+    if (sTimed < 0) {
+        sTimed = getenv("TTT_VU1_CALLS") != NULL;
+    }
+    if (sTimed) {
+        struct timespec t0, t1;
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        rc = sCheck ? run_checked(pc) : Vu_Run(&sVu, pc);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        sEntryNs[sLastEntry] += (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
+    } else {
+        rc = sCheck ? run_checked(pc) : Vu_Run(&sVu, pc);
+    }
+    if (rc != 0 && sEndless++ == 0) {
         fprintf(stderr, "ttt: vu1: program at 0x%03X did not end (stopped at 0x%03X)\n", addr, sVu.pc);
     }
 }
@@ -201,11 +217,21 @@ void Gs_Vu1Report(void) {
         printf("ttt: vu1 check: %u runs, %u differ\n", sCheckRuns, sCheckBad);
     }
     if (getenv("TTT_VU1_CALLS") != NULL) { /* which programs ran, by the entry the last MSCAL / MSCALF named */
+        uint64_t all = 0;
         for (k = 0; k < 0x800; k++) {
             if (sEntry[k] != 0) {
                 printf("ttt: vu1: entry 0x%03X: %u runs\n", k, sEntry[k]);
+                all += sEntryNs[k];
             }
         }
+        /* the time in the programs (host clock, their XGKICKs included), by entry: how much of the GS thread VU1 is */
+        printf("ttt: vu1: %llu ms in programs:", (unsigned long long)(all / 1000000));
+        for (k = 0; k < 0x800; k++) {
+            if (sEntry[k] != 0) {
+                printf(" 0x%03X %llu ms", k, (unsigned long long)(sEntryNs[k] / 1000000));
+            }
+        }
+        printf("\n");
     }
 }
 
