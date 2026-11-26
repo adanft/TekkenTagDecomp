@@ -73,4 +73,29 @@ int Vu_FastSelfTest(void);
 /* Instructions decoded but not implemented so far (each counted once per occurrence). */
 unsigned Vu_Unknown(const VuCore *u);
 
+/* The game's VU1 programs in C (old-hw-perf T5; vu1_native_inl.h, written by port/tools/vu1gen.py from
+   src/vu1/vu1.vsm). A program: its first micro-memory slot, its length, where its words start in gVu1NativeWords, the
+   FNV-1a hash of its micro-memory bytes, its listing. An entry: a slot a run may start at (the program's first, and
+   after each of its E bits: MSCNT), its program and its number there. */
+typedef struct Vu1NativeProg {
+    uint16_t slot, len, word;
+    uint64_t hash;
+    const char *name;
+} Vu1NativeProg;
+typedef struct Vu1NativeEntry {
+    uint16_t pc;
+    uint8_t prog, entry;
+} Vu1NativeEntry;
+extern const int gVu1NativeProgs, gVu1NativeEntries;
+extern const Vu1NativeProg gVu1NativeProg[];
+extern const Vu1NativeEntry gVu1NativeEntry[];
+extern const uint32_t gVu1NativeWords[]; /* (lower, upper) per slot, program after program */
+/* Runs entry k of gVu1NativeEntry on the unit, the caller having checked that micro memory holds its program's words;
+   returns what Vu_Run returns, and leaves the same state. vf0 / vi0 out of place, or a unit not VU1's, run on the
+   interpreter. */
+int Vu1_RunNative(VuCore *u, int k);
+extern uint32_t gVu1NativeCap;  /* steps after which a program hands over at a jump backward (lowered by the self-test) */
+extern uint32_t gVu1NativeBail; /* runs handed over to the interpreter part way */
+extern uint32_t gVu1NativeVf0;  /* runs left to the interpreter by Vu1_RunNative (vf0 / vi0 out of place) */
+
 #endif

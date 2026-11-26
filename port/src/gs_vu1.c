@@ -10,9 +10,17 @@
  * its end at the VIF code that starts it, XGKICK hands the GIF one packet (its tags up to EOP, read across the end of
  * VU memory) at once.
  *
+ * old-hw-perf T5: the game's own programs (src/vu1/vu1.vsm) run as C instead (vu1_native_inl.h, which
+ * port/tools/vu1gen.py writes from the listings; Vu1_RunNative in vu_fast.c) while micro memory holds their words: each
+ * program's FNV-1a hash is checked again when micro memory may have changed (an MPG, a reset, a state load), and the
+ * first word of an entry at every run. Other programs, other start slots and vf0 / vi0 out of place run on the
+ * interpreter. TTT_VU1_NATIVE=0 runs everything on the interpreter; TTT_VU_CHECK=1 compares the reference with what
+ * runs (the C program where there is one).
+ *
  * TTT_SELFTEST=vu1 runs small hand-assembled programs (scripts/vuasm.py) through VIF1 and checks their results
  * against the VU's rules: pairing, branches and their delay slots, the E bit, Q / P latency, the MAC and clipping
- * flags' delay, integer and EFU instructions, XTOP / XITOP with the double buffer, XGKICK.
+ * flags' delay, integer and EFU instructions, XTOP / XITOP with the double buffer, XGKICK; then the programs in C
+ * against the reference interpreter from random states (native_selftest).
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -38,8 +46,81 @@ static uint32_t sRuns, sKicks, sEndless;
 static uint32_t sEntry[0x800], sLastEntry; /* runs per entry address (MSCNT counts for the program it continues) */
 static uint64_t sEntryNs[0x800]; /* TTT_VU1_CALLS: their time (ns) */
 static int sTimed = -1;
+/* the programs in C: TTT_VU1_NATIVE (default on), the runs that started in C */
+static int sNative = -1;
+static uint32_t sNativeRuns;
+/* micro memory as last identified: gGsVu1Mpg and sMicroGen (resets, state loads, writes of the self-tests) then, and
+   the gVu1NativeEntry starting at each slot (-1: none, or its program's words are not there) */
+static uint32_t sMicroGen = 1, sIdMpg, sIdGen;
+static int16_t sNativeAt[0x800];
 
 static void kick(uint32_t qw);
+
+void Gs_Vu1MicroWritten(void) { sMicroGen++; }
+
+static uint64_t micro_hash(uint32_t slot, uint32_t len) {
+    const uint8_t *m = VU1_MICRO;
+    uint64_t h = 0xCBF29CE484222325ull;
+    uint32_t k;
+
+    for (k = slot * 8; k < (slot + len) * 8; k++) {
+        h = (h ^ m[k & 0x3FFF]) * 0x100000001B3ull;
+    }
+    return h;
+}
+
+static void identify(void) {
+    uint8_t ok[256];
+    int k;
+
+    for (k = 0; k < gVu1NativeProgs && k < 256; k++) {
+        ok[k] = micro_hash(gVu1NativeProg[k].slot, gVu1NativeProg[k].len) == gVu1NativeProg[k].hash;
+    }
+    for (k = 0; k < 0x800; k++) {
+        sNativeAt[k] = -1;
+    }
+    for (k = 0; k < gVu1NativeEntries; k++) {
+        if (ok[gVu1NativeEntry[k].prog]) {
+            sNativeAt[gVu1NativeEntry[k].pc] = (int16_t)k;
+        }
+    }
+    sIdMpg = gGsVu1Mpg;
+    sIdGen = sMicroGen;
+}
+
+/* The gVu1NativeEntry for a run from slot pc, or -1 (the interpreter). */
+static int native_entry(uint32_t pc) {
+    const Vu1NativeProg *g;
+    int k;
+
+    if (sNative <= 0) {
+        if (sNative == 0) {
+            return -1;
+        }
+        {
+            const char *e = getenv("TTT_VU1_NATIVE");
+            sNative = !(e != NULL && e[0] == '0' && e[1] == 0);
+        }
+        if (!sNative) {
+            return -1;
+        }
+    }
+    if (sIdMpg != gGsVu1Mpg || sIdGen != sMicroGen) {
+        identify();
+    }
+    k = sNativeAt[pc & 0x7FF];
+    if (k < 0) {
+        return -1;
+    }
+    /* the entry's own word too (cheap: the EE's own writes to micro memory, Gfx_Init's clearing, bump no counter) */
+    g = &gVu1NativeProg[gVu1NativeEntry[k].prog];
+    if (memcmp(VU1_MICRO + (pc & 0x7FF) * 8, &gVu1NativeWords[(g->word + (pc & 0x7FF) - g->slot) * 2], 8) != 0) {
+        return -1;
+    }
+    return k;
+}
+
+static int run(uint32_t pc, int k) { return k >= 0 ? Vu1_RunNative(&sVu, k) : Vu_Run(&sVu, pc); }
 
 void Gs_Vu1Reset(void) {
     memset(sVf, 0, sizeof sVf);
@@ -60,6 +141,7 @@ void Gs_Vu1Reset(void) {
     sVu.kick = kick;
     sVu.settle = 1;
     sVu.ops = sOps;
+    sMicroGen++;
 }
 
 /* XGKICK: the GIF packet at quadword `qw` of VU1 memory, tag by tag up to the one with EOP. */
@@ -98,14 +180,15 @@ static void kick(uint32_t qw) {
 }
 
 /* TTT_VU_CHECK=1: each program also runs on the reference interpreter, from a copy of the unit (registers, data
-   memory, pipeline) whose XGKICKs only hash their packets; both must end in the same state with the same packets. */
+   memory, pipeline) whose XGKICKs only hash their packets; both must end in the same state with the same packets. The
+   unit itself runs what it runs without the check: the program in C where there is one (k >= 0). */
 static int sCheck = -1;
 static uint32_t sCheckRuns, sCheckBad;
 static uint32_t sRefVf[32][4] __attribute__((aligned(16)));
 static uint16_t sRefVi[16];
 static uint32_t sRefAcc[4], sRefQ;
 static uint8_t sRefData[0x4000];
-static uint64_t sHash[2];
+static uint64_t sHash[3];
 
 static void hash_packet(int which, const uint8_t *data, uint32_t qw) {
     uint32_t a = qw & 0x3FF, n = 0;
@@ -136,7 +219,7 @@ static void fast_kick(uint32_t qw) {
     kick(qw);
 }
 
-static int run_checked(uint32_t pc) {
+static int run_checked(uint32_t pc, int k) {
     VuCore ref = sVu;
     int r0, r1;
 
@@ -155,12 +238,13 @@ static int run_checked(uint32_t pc) {
     sHash[0] = sHash[1] = 0;
     r0 = Vu_RunRef(&ref, pc);
     sVu.kick = fast_kick;
-    r1 = Vu_Run(&sVu, pc);
+    r1 = run(pc, k);
     sVu.kick = kick;
     sCheckRuns++;
     if (r0 != r1 || sHash[0] != sHash[1] || !Vu_SameState(&ref, &sVu)) {
         if (sCheckBad++ < 5) {
-            fprintf(stderr, "ttt: vu1 check: run %u (entry 0x%03X) differs from the reference\n", sRuns, pc);
+            fprintf(stderr, "ttt: vu1 check: run %u (entry 0x%03X, %s) differs from the reference\n", sRuns, pc,
+                    k >= 0 ? "in C" : "interpreter");
         }
     }
     return r1;
@@ -170,7 +254,7 @@ static int run_checked(uint32_t pc) {
    ITOP as the VIF latched them. */
 void Gs_Vu1Run(int addr, uint32_t top, uint32_t itop) {
     uint32_t pc;
-    int rc;
+    int rc, k;
 
     if (sVu.vf == NULL) {
         Gs_Vu1Reset();
@@ -186,17 +270,19 @@ void Gs_Vu1Run(int addr, uint32_t top, uint32_t itop) {
         sCheck = getenv("TTT_VU_CHECK") != NULL;
     }
     pc = addr >= 0 ? (uint32_t)addr : sVu.pc;
+    k = native_entry(pc);
+    sNativeRuns += k >= 0;
     if (sTimed < 0) {
         sTimed = getenv("TTT_VU1_CALLS") != NULL;
     }
     if (sTimed) {
         struct timespec t0, t1;
         clock_gettime(CLOCK_MONOTONIC, &t0);
-        rc = sCheck ? run_checked(pc) : Vu_Run(&sVu, pc);
+        rc = sCheck ? run_checked(pc, k) : run(pc, k);
         clock_gettime(CLOCK_MONOTONIC, &t1);
         sEntryNs[sLastEntry] += (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec));
     } else {
-        rc = sCheck ? run_checked(pc) : Vu_Run(&sVu, pc);
+        rc = sCheck ? run_checked(pc, k) : run(pc, k);
     }
     if (rc != 0 && sEndless++ == 0) {
         fprintf(stderr, "ttt: vu1: program at 0x%03X did not end (stopped at 0x%03X)\n", addr, sVu.pc);
@@ -213,6 +299,10 @@ void Gs_Vu1Report(void) {
         }
     }
     printf("\n");
+    /* (the runs Vu1_RunNative left to the interpreter, vf0 / vi0 out of place, count as the interpreter's) */
+    printf("ttt: vu1: %u program runs in C (%s), %u on the interpreter, %u handed over part way\n",
+           sNativeRuns - gVu1NativeVf0, sNative == 0 ? "off" : "on", sRuns - (sNativeRuns - gVu1NativeVf0),
+           gVu1NativeBail);
     if (sCheck > 0) {
         printf("ttt: vu1 check: %u runs, %u differ\n", sCheckRuns, sCheckBad);
     }
@@ -406,6 +496,316 @@ static void label_packet(uint32_t qw, uint32_t id) {
     put((qw + 1) & 0x3FF, id, 0xFFFFFFFFu, 0x62u, 0);
 }
 
+/* The programs in C against the interpreters (old-hw-perf T5). The programs' words go to micro memory through VIF1
+   MPG, and each program must be recognised (mesh no more after one changed word, again after it is put back). Then
+   every entry of every program runs from random states on three units: the reference interpreter (Vu_RunRef: the same
+   state by Vu_SameState and the same kicked packets), the predecoded one (Vu_Run: the same bytes, the whole unit) and
+   the C program. The states: registers and VU memory of ordinary floats, now and then edge ones (exponent 0 and 255,
+   the largest); the x fields of VU memory often small integers with the programs' flag bits and EOP (segments, vertex
+   counts, mesh's variants), with vi12 (the count mask) small mostly so that the runs stay short; results in flight in
+   the pipeline (Q, P, MAC and clipping queues at any position), settling on or off, vf0 / vi0 out of place (the
+   interpreter runs it); and in a quarter of the runs a lowered step-count check, so that the C program hands over to
+   the interpreter part way. */
+static uint32_t sSeed = 0x2545F491u, sEdge;
+static uint32_t rnd(void) {
+    sSeed ^= sSeed << 13;
+    sSeed ^= sSeed >> 17;
+    sSeed ^= sSeed << 5;
+    return sSeed;
+}
+/* a float near the game's (about 2^-7 .. 2^4), or with probability 1 / sEdge an edge one */
+static uint32_t rfloat(void) {
+    uint32_t r = rnd();
+    if (sEdge != 0 && rnd() % sEdge == 0) {
+        switch (rnd() & 3) {
+        case 0: return r | 0x7F800000u;                  /* exponent 255 */
+        case 1: return r & 0x807FFFFFu;                  /* exponent 0 */
+        case 2: return (r & 0x807FFFFFu) | (254u << 23); /* the largest */
+        default: return r & 0x80000000u;                 /* zero */
+        }
+    }
+    return (r & 0x807FFFFFu) | ((120 + rnd() % 12) << 23);
+}
+
+typedef struct TestUnit {
+    uint32_t vf[32][4] __attribute__((aligned(16)));
+    uint32_t acc[4], q;
+    uint16_t vi[16];
+    uint8_t data[0x4000];
+    VuCore c;
+} TestUnit;
+static TestUnit sTu[3]; /* reference, C, predecoded */
+static VuOp sTestOps[0x800];
+static void tu_kick0(uint32_t qw) { hash_packet(0, sTu[0].data, qw); }
+static void tu_kick1(uint32_t qw) { hash_packet(1, sTu[1].data, qw); }
+static void tu_kick2(uint32_t qw) { hash_packet(2, sTu[2].data, qw); }
+
+static void unit_bind(int w) {
+    static void (*const kicks[3])(uint32_t) = {tu_kick0, tu_kick1, tu_kick2};
+    TestUnit *x = &sTu[w];
+    x->c.vf = x->vf;
+    x->c.vi = x->vi;
+    x->c.acc = x->acc;
+    x->c.q = &x->q;
+    x->c.micro = VU1_MICRO;
+    x->c.data = x->data;
+    x->c.microMask = 0x7FF;
+    x->c.dataMask = 0x3FF;
+    x->c.vu1 = 1;
+    x->c.kick = kicks[w];
+    x->c.ops = w == 0 ? NULL : sTestOps; /* (one cache: it follows micro memory, shared by both units) */
+    x->c.opsInit = w != 0;
+}
+
+static void random_state(TestUnit *a) {
+    uint32_t k, c, cyc, wide = rnd() % 8 == 0;
+
+    for (k = 0; k < 32; k++) {
+        for (c = 0; c < 4; c++) {
+            a->vf[k][c] = rfloat();
+        }
+    }
+    a->vf[0][0] = a->vf[0][1] = a->vf[0][2] = 0;
+    a->vf[0][3] = 0x3F800000u;
+    for (c = 0; c < 4; c++) {
+        a->acc[c] = rfloat();
+    }
+    a->q = rfloat();
+    for (k = 0; k < 16; k++) {
+        a->vi[k] = (uint16_t)rnd();
+    }
+    a->vi[0] = 0;
+    a->vi[12] = (uint16_t)(wide ? 0x7FFF : (2u << (1 + rnd() % 4)) - 1); /* init's count mask, or a small one */
+    if (rnd() & 1) {
+        a->vi[13] = 0x8000; /* init's ADC bit */
+    }
+    if (rnd() % 64 == 0) { /* out of place: the interpreter runs it */
+        if (rnd() & 1) {
+            a->vi[0] = (uint16_t)rnd();
+        } else {
+            c = rnd() & 3;
+            a->vf[0][c] = rfloat();
+        }
+    }
+    for (k = 0; k < 0x400; k++) {
+        for (c = 0; c < 4; c++) {
+            uint32_t w = rfloat();
+            if (c == 0 && (wide || (rnd() & 1))) { /* a count, flags, EOP (the draws in sequence: the same in every
+                                                      build) */
+                w = rnd() % 16;
+                w |= rnd() & 1 ? 1u << (4 + rnd() % 7) : 0;
+                w |= rnd() % 4 ? 0x8000u : 0;
+            }
+            memcpy(a->data + k * 16 + c * 4, &w, 4);
+        }
+    }
+    memset(&a->c, 0, sizeof a->c);
+    a->c.top = rnd() & 0x3FF;
+    a->c.itop = rnd() & 0x3FF;
+    a->c.i = rnd();
+    a->c.p = rnd();
+    cyc = (rnd() & 0x0FFFFFFFu) | 0x100;
+    a->c.cycle = cyc;
+    a->c.qPending = rfloat();
+    a->c.qReady = rnd() & 1 ? cyc + 1 + rnd() % 14 : 0;
+    a->c.pPending = rfloat();
+    a->c.pReady = rnd() & 1 ? cyc + 1 + rnd() % 60 : 0;
+    a->c.clip = rnd() & 0xFFFFFF;
+    a->c.clipLatest = rnd() & 0xFFFFFF;
+    a->c.mac = rnd() & 0xFF;
+    for (k = 0; k < 8; k++) { /* old entries */
+        a->c.clipQueue[k].cycle = rnd();
+        a->c.clipQueue[k].value = rnd() & 0xFFFFFF;
+        a->c.macQueue[k].cycle = rnd();
+        a->c.macQueue[k].mask = rnd() & 15;
+        for (c = 0; c < 4; c++) {
+            a->c.macQueue[k].res[c] = rfloat();
+        }
+    }
+    a->c.macNow = a->c.macQueue[rnd() & 7];
+    a->c.macLazy = (int)(rnd() & 1);
+    a->c.clipHead = (int)(rnd() & 7);
+    a->c.clipCount = (int)(rnd() % 4);
+    a->c.macHead = (int)(rnd() & 7);
+    a->c.macCount = (int)(rnd() % 4);
+    for (k = 0; k < (uint32_t)a->c.clipCount; k++) { /* in flight: in order, arriving in the next steps */
+        a->c.clipQueue[(a->c.clipHead + (int)k) & 7].cycle = cyc + 1 + k;
+    }
+    for (k = 0; k < (uint32_t)a->c.macCount; k++) {
+        a->c.macQueue[(a->c.macHead + (int)k) & 7].cycle = cyc + 1 + k;
+    }
+    a->c.settle = rnd() % 8 != 0;
+    a->c.pc = rnd() & 0x7FF;
+    a->c.instr = rnd();
+}
+
+/* the same bytes: registers, VU memory, I / P and the whole pipeline with the queues' old entries */
+static int same_bytes(const TestUnit *a, const TestUnit *b) {
+    return memcmp(a->vf, b->vf, sizeof a->vf) == 0 && memcmp(a->vi, b->vi, sizeof a->vi) == 0 &&
+           memcmp(a->acc, b->acc, sizeof a->acc) == 0 && a->q == b->q && memcmp(a->data, b->data, 0x4000) == 0 &&
+           a->c.i == b->c.i && a->c.p == b->c.p &&
+           memcmp(&a->c.cycle, &b->c.cycle, offsetof(VuCore, ops) - offsetof(VuCore, cycle)) == 0;
+}
+
+/* what differs between two units' bytes (the first differences), for the report of a failed trial */
+static void bytes_diff(const TestUnit *a, const TestUnit *b) {
+    const uint32_t *x = &a->c.cycle, *y = &b->c.cycle;
+    int j, n = 0;
+
+    for (j = 0; j < 32 * 4; j++) {
+        if (a->vf[j >> 2][j & 3] != b->vf[j >> 2][j & 3] && n++ < 6) {
+            printf("  vf%d.%c %08X / %08X\n", j >> 2, "xyzw"[j & 3], a->vf[j >> 2][j & 3], b->vf[j >> 2][j & 3]);
+        }
+    }
+    for (j = 0; j < 16; j++) {
+        if (a->vi[j] != b->vi[j] && n++ < 8) {
+            printf("  vi%d %04X / %04X\n", j, a->vi[j], b->vi[j]);
+        }
+    }
+    for (j = 0; j < 0x1000; j++) {
+        uint32_t u, v;
+        memcpy(&u, a->data + j * 4, 4);
+        memcpy(&v, b->data + j * 4, 4);
+        if (u != v && n++ < 10) {
+            printf("  memory %03X.%c %08X / %08X\n", j >> 2, "xyzw"[j & 3], u, v);
+        }
+    }
+    if (memcmp(a->acc, b->acc, 16) != 0 || a->q != b->q || a->c.i != b->c.i || a->c.p != b->c.p) {
+        printf("  acc / q / i / p differ\n");
+    }
+    for (j = 0; j < (int)((offsetof(VuCore, ops) - offsetof(VuCore, cycle)) / 4); j++) {
+        if (x[j] != y[j] && n++ < 14) {
+            printf("  pipeline word %d %08X / %08X\n", j, x[j], y[j]);
+        }
+    }
+}
+
+/* MPG of n instructions at slot from (lower, upper) words, through VIF1 */
+static void mpg_words(uint32_t slot, const uint32_t *w, uint32_t n) {
+    static uint32_t buf[1 + 512];
+    while (n != 0) {
+        uint32_t m = n > 256 ? 256 : n;
+        buf[0] = 0x4A000000u | (m & 0xFF) << 16 | slot;
+        memcpy(&buf[1], w, m * 8);
+        Gs_Vif1(buf, 1 + m * 2);
+        slot += m;
+        w += m * 2;
+        n -= m;
+    }
+}
+
+static uint64_t now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
+
+static int native_selftest(void) {
+    const uint32_t cap = gVu1NativeCap, bail0 = gVu1NativeBail, vf00 = gVu1NativeVf0;
+    uint32_t runs = 0, bad = 0, seen[8] = {0}, word[2], t[2] = {0, 0}, steps = 0;
+    int k, i, progs = 0, entries = 0, fails = 0, mesh = -1, me, moved;
+
+    Gs_Vu1Reset();
+    memset(VU1_MICRO, 0, 0x4000);
+    for (k = 0; k < gVu1NativeProgs; k++) {
+        mpg_words(gVu1NativeProg[k].slot, &gVu1NativeWords[gVu1NativeProg[k].word * 2], gVu1NativeProg[k].len);
+        mesh = strcmp(gVu1NativeProg[k].name, "mesh") == 0 ? k : mesh;
+    }
+    sNative = 1;
+    for (k = 0; k < gVu1NativeEntries; k++) {
+        int g = gVu1NativeEntry[k].prog;
+        if (native_entry(gVu1NativeEntry[k].pc) == k) {
+            entries++;
+            if (g < 256 && !(seen[g >> 5] >> (g & 31) & 1)) {
+                seen[g >> 5] |= 1u << (g & 31);
+                progs++;
+            }
+        }
+    }
+    if (mesh < 0) {
+        printf("ttt: vu1 native: no mesh program in vu1_native_inl.h\n");
+        return 1;
+    }
+    /* one changed word in mesh's second MPG block (slot 0x100): mesh is not recognised, the others are; then back */
+    memcpy(word, &gVu1NativeWords[(gVu1NativeProg[mesh].word + 0xB0) * 2], 8);
+    word[0] ^= 1;
+    mpg_words(gVu1NativeProg[mesh].slot + 0xB0, word, 1);
+    moved = native_entry(gVu1NativeProg[mesh].slot) < 0 && native_entry(0x004) >= 0;
+    word[0] ^= 1;
+    mpg_words(gVu1NativeProg[mesh].slot + 0xB0, word, 1);
+    if (!moved || native_entry(gVu1NativeProg[mesh].slot) < 0) {
+        printf("ttt: vu1 native: mesh recognised after one changed word, or not after it was put back\n");
+        fails++;
+    }
+    for (k = 0; k < gVu1NativeEntries; k++) {
+        const uint32_t pc = gVu1NativeEntry[k].pc;
+        for (i = 0; i < 700; i++) {
+            int r0, r1, r2, sb, ss;
+            sEdge = i % 4 == 0 ? 8 + rnd() % 200 : 0;
+            random_state(&sTu[0]);
+            sTu[1] = sTu[0];
+            sTu[2] = sTu[0];
+            unit_bind(0);
+            unit_bind(1);
+            unit_bind(2);
+            gVu1NativeCap = i % 4 == 1 ? rnd() % 400 : cap;
+            sHash[0] = sHash[1] = sHash[2] = 0;
+            r0 = Vu_RunRef(&sTu[0].c, pc);
+            r1 = Vu1_RunNative(&sTu[1].c, k);
+            r2 = Vu_Run(&sTu[2].c, pc);
+            runs++;
+            sb = same_bytes(&sTu[1], &sTu[2]); /* (first: Vu_SameState works the MAC flags out) */
+            if (!sb && bad < 3) {
+                bytes_diff(&sTu[1], &sTu[2]);
+            }
+            ss = Vu_SameState(&sTu[0].c, &sTu[1].c);
+            if (r0 != r1 || r1 != r2 || sHash[0] != sHash[1] || sHash[1] != sHash[2] || !ss || !sb) {
+                if (bad++ < 3) {
+                    printf("ttt: vu1 native: entry 0x%03X (%s), trial %u differs: rc %d / %d / %d, packets %s, "
+                           "reference state %s, predecoded bytes %s\n", pc,
+                           gVu1NativeProg[gVu1NativeEntry[k].prog].name, i, r0, r1, r2,
+                           sHash[0] == sHash[1] && sHash[1] == sHash[2] ? "same" : "differ", ss ? "same" : "differs",
+                           sb ? "same" : "differ");
+                }
+            }
+        }
+    }
+    gVu1NativeCap = cap;
+    if (progs != gVu1NativeProgs || entries != gVu1NativeEntries || gVu1NativeBail == bail0 || gVu1NativeVf0 == vf00) {
+        fails++;
+    }
+    printf("ttt: vu1 native: %d programs (%d entries) recognised; %u random runs, %u handed over to the interpreter, "
+           "%u on it (vf0 / vi0), %u differ\n", progs, entries, runs, gVu1NativeBail - bail0, gVu1NativeVf0 - vf00,
+           bad);
+    /* CPU time per run of mesh, predecoded interpreter / C, from one state without edge operands (informative) */
+    sEdge = 0;
+    do {
+        random_state(&sTu[1]);
+    } while (sTu[1].vi[0] != 0 || sTu[1].vf[0][3] != 0x3F800000u || sTu[1].vf[0][0] != 0 || sTu[1].vf[0][1] != 0 ||
+             sTu[1].vf[0][2] != 0);
+    sTu[2] = sTu[1];
+    unit_bind(1);
+    unit_bind(2);
+    sTu[1].c.kick = sTu[2].c.kick = NULL;
+    for (me = 0; gVu1NativeEntry[me].pc != gVu1NativeProg[mesh].slot; me++) {
+    }
+    for (i = 0; i < 2; i++) {
+        uint64_t t0 = now_ns(), n0 = sTu[2 - i].c.instr;
+        for (k = 0; k < 2000; k++) {
+            if (i == 0) {
+                Vu_Run(&sTu[2].c, gVu1NativeProg[mesh].slot);
+            } else {
+                Vu1_RunNative(&sTu[1].c, me);
+            }
+        }
+        t[i] = (uint32_t)((now_ns() - t0) / 2000);
+        steps = (uint32_t)((sTu[2 - i].c.instr - n0) / 2000);
+    }
+    printf("ttt: vu1 native: mesh ns per run interpreter / C: %u / %u (%u instructions per run)\n", t[0], t[1], steps);
+    sNative = -1;
+    return fails + (int)bad;
+}
+
 int Port_Vu1SelfTest(void) {
     uint32_t s[16];
 
@@ -491,6 +891,11 @@ int Port_Vu1SelfTest(void) {
     memset(VU1_DATA, 0, 0x4000);
     memset(VU1_MICRO, 0, 0x4000);
     sFails += Vu_FastSelfTest();
+    sFails += native_selftest();
+    Gs_Vif1Reset();
+    Gs_Vu1Reset();
+    memset(VU1_DATA, 0, 0x4000);
+    memset(VU1_MICRO, 0, 0x4000);
     return sFails;
 }
 
@@ -502,4 +907,5 @@ __attribute__((constructor(101))) static void vu1_state(void) {
     Port_StateAdd("vu1.acc", sAcc, sizeof sAcc, PS_GSSIDE);
     Port_StateAdd("vu1.q", &sQ, sizeof sQ, PS_GSSIDE);
     Port_StateAdd("vu1.core", &sVu, (uint32_t)offsetof(VuCore, ops), PS_GSSIDE);
+    Port_StateHooks(NULL, NULL, Gs_Vu1MicroWritten); /* (a load may bring other micro memory: vu1.mem) */
 }

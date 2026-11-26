@@ -5,12 +5,14 @@ written to a temporary directory and removed: they are pictures of the game and 
 
 import re
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 import zlib
 from pathlib import Path
 
-from test_port_platform import EXE, disc, run_ttt
+from test_port_platform import EXE, ROOT, disc, run_ttt
 
 
 def read_png(path):
@@ -80,6 +82,25 @@ class Vu1SelfTest(unittest.TestCase):
         self.assertGreaterEqual(int(m.group(4)), 1000000)
         self.assertEqual(m.group(5), "0")
 
+    def test_programs_in_c_agree_with_the_interpreter_on_random_states(self):
+        """old-hw-perf T5: every VU1 program of src/vu1/vu1.vsm in C (port/tools/vu1gen.py) is recognised in micro
+        memory (and no more after one changed word), then runs from random states (registers, VU memory, results in
+        flight, vf0 / vi0 out of place, settling on or off) from each of its entries, also handing over to the
+        interpreter part way (a lowered step-count check), and leaves the same registers, memory, pipeline state and
+        kicked packets as the reference interpreter."""
+        r = run_ttt(timeout=300, TTT_SELFTEST="vu1")
+        self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
+        m = re.search(r"ttt: vu1 native: (\d+) programs \((\d+) entries\) recognised; (\d+) random runs, (\d+) handed "
+                      r"over to the interpreter, (\d+) on it \(vf0 / vi0\), (\d+) differ", r.stdout)
+        self.assertTrue(m, r.stdout[-2000:])
+        self.assertEqual(m.group(1), "15")
+        self.assertEqual(m.group(2), "32")
+        self.assertGreaterEqual(int(m.group(3)), 20000)
+        self.assertGreater(int(m.group(4)), 0)
+        self.assertGreater(int(m.group(5)), 0)
+        self.assertEqual(m.group(6), "0")
+        self.assertIn("ttt: vu1 self-test OK", r.stdout)
+
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")
 @unittest.skipUnless(disc() is not None, "no disc data (TTT_DISC or iso/TEKKEN.BIN)")
@@ -123,9 +144,27 @@ class Vu1Check(unittest.TestCase):
         self.assertTrue(m, r.stdout[-2000:])
         self.assertGreater(int(m.group(1)), 10000)
         self.assertEqual(m.group(2), "0")
+        native = re.search(r"ttt: vu1: (\d+) program runs in C \(on\), (\d+) on the interpreter", r.stdout)
+        self.assertTrue(native, r.stdout[-2000:])
+        self.assertGreater(int(native.group(1)), 10000)  # (the check compared those with the reference too)
         plain = run_ttt(timeout=300, TTT_FRAMES=str(self.FRAMES), TTT_SEED="1")
         state = [re.search(r"ttt: state: .*", x.stdout) for x in (r, plain)]
         self.assertTrue(all(state), plain.stdout[-2000:])
+        self.assertEqual(state[0].group(0), state[1].group(0))
+
+    def test_programs_in_c_by_default_and_the_same_game_without_them(self):
+        """old-hw-perf T5: the VU1 programs run in C by default (reported), TTT_VU1_NATIVE=0 runs every program on the
+        interpreter, and the game's state is the same both ways."""
+        on = run_ttt(timeout=300, TTT_FRAMES=str(self.FRAMES), TTT_SEED="1")
+        off = run_ttt(timeout=300, TTT_FRAMES=str(self.FRAMES), TTT_SEED="1", TTT_VU1_NATIVE="0")
+        self.assertEqual(on.returncode, 0, on.stdout[-3000:] + on.stderr[-3000:])
+        self.assertEqual(off.returncode, 0, off.stdout[-3000:] + off.stderr[-3000:])
+        m = re.search(r"ttt: vu1: (\d+) program runs in C \(on\), (\d+) on the interpreter", on.stdout)
+        self.assertTrue(m, on.stdout[-2000:])
+        self.assertGreater(int(m.group(1)), 10000)
+        self.assertRegex(off.stdout, r"ttt: vu1: 0 program runs in C \(off\), \d+ on the interpreter")
+        state = [re.search(r"ttt: state: .*", x.stdout) for x in (on, off)]
+        self.assertTrue(all(state), off.stdout[-2000:])
         self.assertEqual(state[0].group(0), state[1].group(0))
 
     def test_calls_report_runs_and_time_per_entry(self):
@@ -144,6 +183,20 @@ class Vu1Check(unittest.TestCase):
         self.assertNotIn("ms in programs", plain.stdout)
         state = [re.search(r"ttt: state: .*", x.stdout) for x in (r, plain)]
         self.assertEqual(state[0].group(0), state[1].group(0))
+
+
+class Vu1Generator(unittest.TestCase):
+    def test_generated_programs_are_current_and_deterministic(self):
+        """port/src/vu1_native_inl.h is what port/tools/vu1gen.py makes from src/vu1/vu1.vsm (the build writes it when
+        the listings change), every program translated, and generating twice gives the same bytes."""
+        tool = [sys.executable, str(ROOT / "port/tools/vu1gen.py")]
+        r = subprocess.run(tool + ["--check"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        a, b = (subprocess.run(tool + ["--stdout"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+                for _ in range(2))
+        self.assertEqual(a, b)
+        self.assertNotIn("left to the interpreter", a)
+        self.assertEqual(len(re.findall(r"^static __attribute__\(\(noinline\)\) int n1_\w+\(", a, re.M)), 15)
 
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")

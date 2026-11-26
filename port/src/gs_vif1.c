@@ -297,6 +297,7 @@ int Port_GsVifSelfTest(void) {
     memset(VU1_DATA, 0, 0x4000);
     memset(VU1_MICRO, 0, 0x4000);
     memcpy(VU1_MICRO, "\x3C\x03\x00\x80\xFF\x02\x00\x40", 8); /* the MSCALs below run nop | nop [E] */
+    Gs_Vu1MicroWritten();
     /* STCYCL 1,1; UNPACK V4-32, 2 vectors at 0 */
     s[0] = 0x01000101u;
     s[1] = 0x6C020000u;
@@ -353,6 +354,7 @@ int Port_GsVifSelfTest(void) {
     Gs_Vif1Reset();
     memset(VU1_DATA, 0, 0x4000);
     memset(VU1_MICRO, 0, 0x4000);
+    Gs_Vu1MicroWritten();
     return sFails;
 }
 

@@ -41,6 +41,8 @@ extern uint32_t gGsVu1Mpg;   /* MPG uploads */
    MSCNT), with TOP / ITOP as the VIF latched them; XGKICK feeds PATH1. */
 void Gs_Vu1Run(int addr, uint32_t top, uint32_t itop);
 void Gs_Vu1Reset(void);
+/* VU1 micro memory was written other than by MPG (a self-test): its programs in C are identified again (gs_vu1.c) */
+void Gs_Vu1MicroWritten(void);
 void Gs_Vu1Report(void);
 
 #define GS_PRIV(off) (*(volatile uint64_t *)(uintptr_t)(0x12000000u + (off)))
