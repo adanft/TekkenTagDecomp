@@ -3869,23 +3869,21 @@ s32 Cam_PickReaction(u32 kind, s32 side, s32 *idx) {
     return v;
 }
 
-/* NON_MATCHING: 8 lines: &D_00433330 and unk34 take t1 / t0 the other way round, and the unk34 == 0 select is movz v1, t0, t0 (zero in the original, as Cam_PickReaction) */
-#if 0
 s32 func_00393BF0(Fighter *f) {
     u32 k = f->unkC0->unk24 >> 23;
     Unk434C78Entry *e;
     s32 flags;
     s32 r;
-    s32 on;
+    s32 on = 0;
+    s32 i = D_00433330.unk5C;
 
     if (k >= 0x134) {
         k = 0;
     }
-    e = &D_00434C78[k].unk0[D_00433330.unk5C];
+    e = &D_00434C78[k].unk0[i];
     flags = e->unk0 & 3;
     r = e->unk4[D_00433330.unk34 != 0];
-    on = D_00433330.unk34;
-    if (on != 0) {
+    if (D_00433330.unk34) {
         on = flags;
     }
     if (flags != 1) {
@@ -3896,9 +3894,6 @@ s32 func_00393BF0(Fighter *f) {
     D_005F6198 = r;
     return r;
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/stage", func_00393BF0);
-#endif
 
 INCLUDE_RODATA("asm/nonmatchings/stage", D_00508908);
 INCLUDE_RODATA("asm/nonmatchings/stage", D_00508B60);
