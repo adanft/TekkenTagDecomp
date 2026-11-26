@@ -1325,6 +1325,7 @@ static int has_room(void *a) {
 static int room_at(uint32_t tail) { return sRingN - (ld(&sHead) - tail) >= __atomic_load_n(&sRoomWant, __ATOMIC_RELAXED); }
 
 static uint32_t sGlShows; /* window pictures queued for the GL back end and not yet drawn */
+static uint64_t sGlWaitNs; /* the window thread's time waiting for commands (host clock) */
 static uint32_t sGlCpuMs; /* the window thread's CPU time in ms as of its last commands (TTT_GS_STATS); 32 bits: 64-bit
                              atomics would call libatomic through new PLT entries (gotcha 20) */
 int gGsGlSkip;
@@ -1338,8 +1339,9 @@ int Gs_GlPump(int ms) {
     int n = 0;
 
     if (next == head) {
-        struct timespec ts;
+        struct timespec ts, w0, w1;
         int spin;
+        clock_gettime(CLOCK_MONOTONIC, &w0);
         wake(&sIdle);
         for (spin = 0; spin < 100 && ld(&sHead) == next; spin++) {
             __builtin_ia32_pause();
@@ -1359,6 +1361,8 @@ int Gs_GlPump(int ms) {
             pthread_mutex_unlock(&sLock);
         }
         head = ld(&sHead);
+        clock_gettime(CLOCK_MONOTONIC, &w1);
+        sGlWaitNs += (uint64_t)((w1.tv_sec - w0.tv_sec) * 1000000000ll + (w1.tv_nsec - w0.tv_nsec));
     }
     while (next != head && sRing != NULL) {
         const Cmd *c = &sRing[next & (sRingN - 1)];
@@ -1393,6 +1397,7 @@ int Gs_GlPump(int ms) {
 }
 
 uint32_t Gs_GlCpuMs(void) { return __atomic_load_n(&sGlCpuMs, __ATOMIC_RELAXED); }
+uint64_t Gs_GlWaitNs(void) { return sGlWaitNs; } /* window thread only */
 
 static int64_t sWaitNs; /* the front end's CPU time spent waiting for room in the ring (TTT_GS_STATS) */
 

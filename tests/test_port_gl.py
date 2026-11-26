@@ -202,6 +202,10 @@ class Video(unittest.TestCase):
             self.assertEqual(started - int(m.group(2)), batches, m.group(0))
             self.assertEqual(m.group(3), "off" if r is old else "on")
             self.assertRegex(r.stdout, r"ttt: gl: between batches: \d+ program changes, \d+ blend changes")
+            self.assertRegex(r.stdout, r"ttt: gl: window thread per VBlank picture from VBlank 100: CPU \d+\.\d\d ms; flushes "
+                                       r"\d+\.\d\d, resolves \d+\.\d\d, uploads \d+\.\d\d, copies \d+\.\d\d, CLUT loads "
+                                       r"\d+\.\d\d, pictures \d+\.\d\d ms \(swap \d+\.\d\d\); primitives and the rest "
+                                       r"\d+\.\d\d ms; waiting for commands \d+\.\d\d ms")
             counts[id(r)] = batches
         self.assertLess(counts[id(plain)], counts[id(old)])
         for r in (plain, timed):

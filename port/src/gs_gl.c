@@ -1333,12 +1333,32 @@ static const char *const kFlushWhy[FL_N] = {"full", "resolve", "target", "CLUT r
                                              "atlas reset", "texture re-decoded", "upload", "copy", "display", "state"};
 static uint32_t sFlushBy[FL_N];
 static uint64_t sFlushNs[2]; /* time in flush() from the pacing VBlank on: all of it, its uploads */
+/* Old hardware: the window thread's time by kind of work from the pacing VBlank on (host clock, the time of the work
+   nested inside each left out: sInner holds the whole time of the timed work so far). */
+enum { T_RESOLVE, T_UPLOAD, T_COPY, T_CLUT, T_SHOW, T_N };
+static uint64_t sPassNs[T_N], sInner;
+static uint32_t sGlCpu0; /* the window thread's CPU time (ms) at the pacing VBlank */
+static uint64_t sGlWait0; /* its time waiting for commands then (ns) */
+#define TIMED(cat, call) do { \
+        uint64_t t0_ = now_ns(), i0_ = sInner, e_; \
+        call; \
+        e_ = now_ns() - t0_; \
+        if (sPaceOn) { sPassNs[cat] += e_ - (sInner - i0_); } \
+        sInner = i0_ + e_; \
+    } while (0)
 static void flush(int why);
 static uint64_t now_ns(void);
 static void rt_drop(int i);
 
 /* Writes target i back into GS memory (the mirror) if it was drawn since its last resolve. */
+static void resolve_pass(int i);
 static void resolve(int i) {
+    if (sRt[i].dirty) {
+        TIMED(T_RESOLVE, resolve_pass(i));
+    }
+}
+
+static void resolve_pass(int i) {
     Rt *r = &sRt[i];
     uint32_t ph = page_height(r->psm), p0, pages, p;
 
@@ -1672,7 +1692,7 @@ static void flush(int why) {
     }
     sFlushes++;
     sFlushBy[why]++;
-    t0 = sPaceOn ? now_ns() : 0;
+    t0 = now_ns();
     push();
     pal_upload();
     /* Both go after what earlier flushes wrote, unsynchronised (the GPU still reads those parts, never these); a ring
@@ -1803,9 +1823,13 @@ static void flush(int why) {
     }
     sVbBase += sNv;
     plain_state();
-    if (sPaceOn && t0 != 0) {
-        sFlushNs[0] += now_ns() - t0;
-        sFlushNs[1] += t1 - t0;
+    {
+        uint64_t e = now_ns() - t0;
+        sInner += e;
+        if (sPaceOn) {
+            sFlushNs[0] += e;
+            sFlushNs[1] += t1 - t0;
+        }
     }
     sGlStat.batches += sNb;
     sNv = 0;
@@ -3701,7 +3725,11 @@ static void show(const Cmd *c) {
             const char *e = getenv("TTT_PACE_FROM");
             sPaceFrom = e != NULL && strtoul(e, NULL, 0) != 0 ? (uint32_t)strtoul(e, NULL, 0) : 600;
         }
-        sPaceOn |= c->u.show.vblank >= sPaceFrom;
+        if (!sPaceOn && c->u.show.vblank >= sPaceFrom) {
+            sPaceOn = 1;
+            sGlCpu0 = Gs_GlCpuMs();
+            sGlWait0 = Gs_GlWaitNs();
+        }
         gpu_tick();
         if (sPaceOn) {
             uint16_t f = gGsFrameAtVb[c->u.show.vblank & 255];
@@ -3844,10 +3872,10 @@ void Gl_Exec(const Cmd *c) {
     case CMD_SPRITE:
         prim(c);
         return;
-    case CMD_UPLOAD: upload(c); break;
-    case CMD_COPY: copy(c); break;
-    case CMD_CLUT: clut(c); break;
-    case CMD_SHOW: show(c); break;
+    case CMD_UPLOAD: TIMED(T_UPLOAD, upload(c)); break;
+    case CMD_COPY: TIMED(T_COPY, copy(c)); break;
+    case CMD_CLUT: TIMED(T_CLUT, clut(c)); break;
+    case CMD_SHOW: TIMED(T_SHOW, show(c)); break;
     case CMD_STATE: state_cmd(c); break;
     default: break;
     }
@@ -4180,6 +4208,21 @@ void Gl_Report(void) {
             printf("ttt: gl: between batches: %u program changes, %u blend changes\n", sSwitch[0], sSwitch[1]);
             printf("ttt: gl: texture uploads: %u through the pixel buffer ring, %u from memory (TTT_GL_PBO %s)\n", sTexUploads[1],
                    sTexUploads[0], sPboOn ? "on" : "off");
+            {
+                uint64_t done = sFlushNs[0], cpu = (uint64_t)(Gs_GlCpuMs() - sGlCpu0) * 1000000ull;
+                printf("ttt: gl: window thread per VBlank picture from VBlank %u: CPU %u.%02u ms; flushes %u.%02u,", (unsigned)sPaceFrom,
+                       hundredths(cpu / shows) / 100, hundredths(cpu / shows) % 100, hundredths(done / shows) / 100, hundredths(done / shows) % 100);
+                for (i = 0; i < T_N; i++) {
+                    static const char *const names[T_N] = {"resolves", "uploads", "copies", "CLUT loads", "pictures"};
+                    printf(" %s %u.%02u%s", names[i], hundredths(sPassNs[i] / shows) / 100, hundredths(sPassNs[i] / shows) % 100,
+                           i + 1 < T_N ? "," : "");
+                    done += sPassNs[i];
+                }
+                printf(" ms (swap %u.%02u); primitives and the rest %u.%02u ms; waiting for commands %u.%02u ms\n",
+                       hundredths(sSwapSum / shows) / 100, hundredths(sSwapSum / shows) % 100,
+                       hundredths(cpu > done ? (cpu - done) / shows : 0) / 100, hundredths(cpu > done ? (cpu - done) / shows : 0) % 100,
+                       hundredths((Gs_GlWaitNs() - sGlWait0) / shows) / 100, hundredths((Gs_GlWaitNs() - sGlWait0) / shows) % 100);
+            }
             printf("ttt: gl: %u flushes:", sFlushes);
             for (i = 0; i < FL_N; i++) {
                 printf("%s %s %u", i ? "," : "", kFlushWhy[i], sFlushBy[i]);

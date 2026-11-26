@@ -118,6 +118,7 @@ void Gs_AsyncRegs(void);
 uint64_t Gs_AsyncWaitNs(void);
 uint32_t Gs_AsyncCpuMs(int k); /* the GS (0) / GIF (1) thread's CPU time in ms (TTT_GS_STATS) */
 uint32_t Gs_GlCpuMs(void);    /* the window thread's, with the GL back end */
+uint64_t Gs_GlWaitNs(void);   /* the window thread's time waiting for commands (ns) */
 int Gs_ThreadsWanted(void);
 
 /* ---- gs_gl.c ---- */
