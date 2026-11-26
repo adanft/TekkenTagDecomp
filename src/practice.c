@@ -1006,14 +1006,13 @@ void func_0037A5C8(PracMenu *m, Fighter *a, Fighter *b) {
 
 
 
-/* NON_MATCHING: 2 lines: the wrap's movn picks the other operand (move a1, s0 / movn a1, zero in the original) */
-#if 0
 void func_0037A6D0(PracMenu *m, Fighter *a, Fighter *b) {
     u32 item = D_00506BC0[func_003794A0(0)].items[m->unk9C];
     s32 max = D_005069F8[item] - 1;
     s32 cur = func_003794A0(item);
     s32 v = cur;
     s32 k;
+    s32 min = 0;
 
     switch (item) {
     case 0:
@@ -1022,7 +1021,7 @@ void func_0037A6D0(PracMenu *m, Fighter *a, Fighter *b) {
         } else if (m->pressed & 0x2040) {
             v = cur + 1;
         }
-        v = v < 0 ? max : (v > max ? 0 : v);
+        v = v < min ? max : (v > max ? min : v);
         break;
     case 9:
         if (m->unk6 & 0x8000) {
@@ -1030,7 +1029,7 @@ void func_0037A6D0(PracMenu *m, Fighter *a, Fighter *b) {
         } else if (m->pressed & 0x2040) {
             v = cur + 1;
         }
-        v = v < 0 ? max : (v > max ? 0 : v);
+        v = v < min ? max : (v > max ? min : v);
         break;
     case 10:
         if (func_003794A0(9) == 0) {
@@ -1047,7 +1046,7 @@ void func_0037A6D0(PracMenu *m, Fighter *a, Fighter *b) {
         } else if (m->pressed & 0x2040) {
             v = cur + 1;
         }
-        v = v < 0 ? max : (v > max ? 0 : v);
+        v = v < min ? max : (v > max ? min : v);
         break;
     case 2:
     case 3:
@@ -1057,7 +1056,7 @@ void func_0037A6D0(PracMenu *m, Fighter *a, Fighter *b) {
         } else if (m->pressed & 0x2040) {
             v = cur + 1;
         }
-        v = v < 0 ? max : (v > max ? 0 : v);
+        v = v < min ? max : (v > max ? min : v);
         break;
     case 1:
     case 5:
@@ -1067,7 +1066,7 @@ void func_0037A6D0(PracMenu *m, Fighter *a, Fighter *b) {
         if (m->pressed & 0xA040) {
             v = (cur + 1) & 1;
         }
-        v = v < 0 ? max : (v > max ? 0 : v);
+        v = v < min ? max : (v > max ? min : v);
         break;
     case 11:
     case 12:
@@ -1077,7 +1076,7 @@ void func_0037A6D0(PracMenu *m, Fighter *a, Fighter *b) {
         if (m->pressed & 0x40) {
             v = (cur + 1) & 1;
         }
-        v = v < 0 ? max : (v > max ? 0 : v);
+        v = v < min ? max : (v > max ? min : v);
         break;
     }
     if (m->held & 0x5000) {
@@ -1096,10 +1095,6 @@ void func_0037A6D0(PracMenu *m, Fighter *a, Fighter *b) {
         }
     }
 }
-#else
-INCLUDE_RODATA("asm/nonmatchings/practice", jtbl_005063C0);
-INCLUDE_ASM("asm/nonmatchings/practice", func_0037A6D0);
-#endif
 
 void func_0037A970(Fighter *f) {
     PracMenu *m = &D_0042F268;
