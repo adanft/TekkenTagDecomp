@@ -315,12 +315,10 @@ extern const char D_0051F208[];
 s32 func_003AD900(s32 n, s32 k, s32 col, s32 d);
 void func_003BE118(s32 side, u8 *r, s32 unused, s32 *mode);
 
-/* NON_MATCHING: stack slots, 10 lines: the spilled base + 0x44/0x4B/0x55/0x6C and n ^ 1 get slots in GCSE hash order, set by the pseudo numbers of base and n (base needs about 20 more pseudos before it) */
-#if 0
 void func_003BE3E8(u8 *r, s32 b) {
     char buf[32];
     SelQuad q;
-    s32 side, col, n, base, k, x, w, dy;
+    s32 side, col, k, x, w, dy;
     s32 c1, c2, c3, c4, c5, c6, c7, c8;
     SelSide *e;
 
@@ -335,7 +333,11 @@ void func_003BE3E8(u8 *r, s32 b) {
         switch (e->unk0) {
         case 2:
             break;
-        case 4:
+        case 4: {
+            /* fake: 22 unused locals number base after them, so GCSE numbers base + 0x55 first and the spilled
+             * sums get the original stack slots */
+            s32 z0, z1, z2, z3, z4, z5, z6, z7, z8, z9, z10, z11, z12, z13, z14, z15, z16, z17, z18, z19, z20, z21;
+            s32 n, base;
             n = r[side * 30 + 0x5D];
             base = side * 320;
             dy = (base + (n - 1) * 21 + 0x4B) * 16;
@@ -357,6 +359,7 @@ void func_003BE3E8(u8 *r, s32 b) {
             Text_Printf(D_0051F178, base + 0x44, 0x182, 10, 5, 7, n, base + 0x6C, n != 1 ? 0x53 : 0x20);
             Text_Printf(D_0051F190, base + 0x55, 0x1A0, 10, 5, 7);
             break;
+        }
         case 1:
             sprintf(buf, D_005F65E0, D_00415840[e->unk10 * 8 + e->unk14]->name);
             x = 320;
@@ -384,9 +387,6 @@ void func_003BE3E8(u8 *r, s32 b) {
     }
     Text_Printf(D_0051F208, 0x120, 0x172, 10, 7, 2);
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/select_results", func_003BE3E8);
-#endif
 
 void func_003BE8C0(void) {
     SelQuad q;
