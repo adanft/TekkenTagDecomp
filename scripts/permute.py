@@ -336,7 +336,6 @@ def main():
     enabled.unlink()
     if r.returncode:
         die("preprocessing failed:\n" + r.stderr)
-    (work / "base.c").write_text(protect_for_permuter((work / "base.c").read_text()))
 
     origin = make_target(work, src, func)
     r = run(["bash", work / "compile.sh", work / "base.c", "-o", work / "base.o"])
@@ -349,6 +348,8 @@ def main():
     base_score = score(work, work / "base.o")
     (work / "base.o").unlink()
     context_score = full_context_score(work, func)
+    # after both scores (compiled as plain C): the PERM_ macros exist only inside the permuter
+    (work / "base.c").write_text(protect_for_permuter((work / "base.c").read_text()))
     print(f"{func}: {work.relative_to(ROOT)}")
     print(f"  target: {origin} ({len(target)} lines of objdump)")
     print(f"  base.c: permuter score {base_score}{' (0 ignores some differences: check with fdiff.py)' if not base_score else ''}")
