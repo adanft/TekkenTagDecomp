@@ -354,8 +354,6 @@ typedef struct {
 void func_00343340(Unk343340 *o, s32 side);
 void func_003439B0(s32 id, u8 *mats);
 
-/* NON_MATCHING: 2 lines: the temporary of the first quadword copy (vu[4]) is v0 where the original has v1. */
-#if 0
 /* The part ids of a model (func_003B87B0's unk8): per side, two rows of five. */
 typedef struct {
     /* 0x00 */ u8 pad0[0x2C];
@@ -391,6 +389,8 @@ void func_00343340(Unk343340 *o, s32 side) {
 
     p = func_003B87B0(o->unk22);
     Light_GetFighterMatrices(o->unk1E, m);
+    o->unk22++; /* fake: these two give the first quadword copy's temporary v1 (decomp-permuter) */
+    o->unk22--;
     vu[4] = D_004334C0[0];
     vu[5] = D_004334C0[1];
     vu[6] = D_004334C0[2];
@@ -444,9 +444,6 @@ void func_00343340(Unk343340 *o, s32 side) {
         }
     }
 }
-#else
-INCLUDE_ASM("asm/nonmatchings/dma_gif", func_00343340);
-#endif
 
 /* func_003435C0, func_003436B8, func_003437B8 and func_003438B8 are handwritten VU0 macro-mode routines (lqc2,
  * ctc2, vcallms, jumps through $t4 into the middle of the unrolled body): each is one noreorder asm block (the
