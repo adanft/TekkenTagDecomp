@@ -402,7 +402,7 @@ Switches:
 | `TTT_DUMP_FROM=<n>` | No dump before VBlank n (default 0). |
 | `TTT_DISP_TRACE=1` | Print the display registers (CSR, PMODE, SMODE2, DISPFB1 / 2, DISPLAY1 / 2) at each VBlank: `disp <vblank> ...`. |
 | `TTT_SELFTEST=gs` | GS memory layout of every format, the upload paths, a GIF PACKED packet on the GIF channel (flat, CLUT-textured, blended, depth-tested, scissored sprites, a triangle), VIF1 UNPACK modes / STCYCL / masks / double buffer / MPG, DIRECT and FINISH (`tests/test_port_gs.py`). |
-| `TTT_SELFTEST=float` | The EE float model against PCSX2 data, EE rules, exact libm cases, newlib `rand`, the fields libvu0's helpers write (`tests/test_port_float.py`). `TTT_FLOATDATA` overrides the data directory (`port/tests/ps2float`). |
+| `TTT_SELFTEST=float` | The EE float model against PCSX2 data, EE rules, the SSE2 fast paths against the integer model, exact libm cases, newlib `rand`, the fields libvu0's helpers write (`tests/test_port_float.py`). `TTT_FLOATDATA` overrides the data directory (`port/tests/ps2float`). |
 | `TTT_SELFTEST=vu1` | Hand-assembled VU1 programs sent through VIF1: pairing, delay slots, E bit, Q / P latency, flag delays, integer / EFU instructions, XTOP / XITOP, XGKICK; then 9000 random programs on the predecoded and the reference interpreter, and the SSE arithmetic against the integer model on 3.2 million operations (`ttt: vu fast: ...`); then the VU1 programs in C: each recognised in micro memory (mesh no more after one changed word), and 22400 runs from random states over their 32 entries on the reference interpreter, the predecoded one and in C (`ttt: vu1 native: ...`, `tests/test_port_gs.py`). |
 | `TTT_VU_CHECK=1` | Every VU1 program also runs on the reference interpreter, from a copy of the unit, and is compared with what the game runs (the program in C where there is one); the report adds `ttt: vu1 check: N runs, M differ` (the 2551-VBlank run: 1294286 runs, 0 differ; the scripted fight of `odd/perf/fight.sh`: 885210 runs, all in C, 0 differ). Slower; the game's state is the same. |
 | `TTT_VU1_CALLS=1` | With `TTT_FRAMES`: the report also lists the VU1 runs per entry address and the time spent in the programs by entry (`ttt: vu1: N ms in programs:`, host clock, their XGKICKs included). |
@@ -842,6 +842,16 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
     uncapped (UHD 770): window thread 5.2 -> 4.8 ms per VBlank picture (CLUT loads 0.89 -> 0.50, uploads 0.48 ->
     0.25), its instructions -23%; the GS thread now sets the pace here. On 4 logical CPUs (`taskset -c 0-3`, about
     the i3's 2 cores / 4 threads) VBlanks 1101-1451 take 2.84 / 2.77 -> 2.51 / 2.54 s.
+  - *Game thread float.* Then the i3's game thread set the pace (94% of real time; 5.8 s CPU in a 6.2 s fight), about
+    a fifth of it in the EE float model's routines. The FPU's add / sub / madd, div and sqrt and the vector unit's
+    vsqrt now run on the SSE2 double unit, exactly ([EE float model](#ee-float-model)); multiply lost its branches.
+    Fight profile here (`perf`, game thread, 3 runs each): float routine samples -17% (9463 -> 7767): FPU add / sub
+    2188 -> 1354, `__mulsf3` 906 -> 596, `__divsf3` 287 -> 106, `sqrtf` 224 -> 28, `Port_VuSqrt` 162 -> 42. What is
+    left is mostly `Port_VuAdd` / `Port_VuMul` (5038 -> 5030 together: the double add and a branch-free integer add
+    were both slower than `sf_vadd`), called a lane at a time by the VU0 macro code in C (`plat_vu0.c`, `vu0_pc.c`,
+    whose `sf_add_core` / `sf_mul_core` calls take the 64-bit reference forms): four lanes per SSE instruction there
+    (`vu_simd_inl.h`) is the next step. Here the game thread is not the limit (1101-1451: game thread about 1180 ms
+    either way, within the noise); same state hash.
 - **Video options (T37, [video.md](video.md)).** Internal resolution 1x-8x (GS memory stays 1x: resolves read each
   pixel's first sample; textures that are colour targets in the same format sample a full-resolution snapshot),
   widescreen 16:9 / 21:9 (margins on 640-wide targets: the 3D scene the VU1 programs already clip at the guard band,
@@ -1624,10 +1634,17 @@ were without it.
 - **Vector unit**: `port/src/plat_vu0.c` and `vu0_pc.c` are VU0 macro code on the PS2; the build renames their
   `__addsf3` / `__subsf3` / `__mulsf3` / `__divsf3` / `sqrtf` calls to `Port_VuAdd`... (`toolchain.VU_FILES`,
   objcopy), so C written with floats gets the vector unit's results. `vu_micro.c` / `vu_fast.c` run the VU0 and VU1
-  microcode on the same arithmetic. No host floating point, with one exception: `vu_fast.c` computes the vector
+  microcode on the same arithmetic. No host floating point, with two exceptions: `vu_fast.c` computes the vector
   unit's model on the SSE unit in a mode where its results are the model's, exactly ([Speed](#speed)), checked
-  against the integer model (`TTT_SELFTEST=vu1`, `TTT_VU_CHECK`). `tests/test_port_float.py` checks the program's
-  code for x87 float instructions, and for SSE float instructions outside `toolchain.SIMD_FILES`.
+  against the integer model (`TTT_SELFTEST=vu1`, `TTT_VU_CHECK`); `softfloat_ps2.c` computes the FPU's add / sub
+  (and madd / msub), div and sqrt and the vector unit's vsqrt on the SSE2 double unit (`softfloat_sse_inl.h`):
+  a double holds the aligned FPU sum exactly, so the cut to 24 bits is done on its bits; a double quotient or root is
+  within one unit of the exact value, so its rounding at 24 bits is the exact value's unless it sits on the decision
+  point (then the integer routine decides). No MXCSR is read or written: the results do not depend on its rounding
+  mode. Multiply and the vector unit's add stay integer (faster there; `sf_vmul` has no branch on its common path).
+  `TTT_SELFTEST=float` compares every such routine with the integer model on 4,194,304 random and edge-class
+  operand sets (`sse fast paths: ... 0 differ`). `tests/test_port_float.py` checks the program's code for x87 float
+  instructions, and for SSE float instructions outside `toolchain.SIMD_FILES`.
 - **Constants**: no `eeconst` pass. The reference needed one because BT3's compiler truncated decimal constants;
   TTT's (ee-gcc 2.9-991111 with its assembler) rounds them to nearest like the host compiler: the executable holds
   0.1f as 0x3DCCCCCD, its newlib `__kernel_sinf` S1 as 0xBE2AAAAB (BT3: 0xBE2AAAAA), `(float)0.333...` in
@@ -1653,7 +1670,10 @@ were without it.
   game's memory); their error results are reproduced on bit patterns (fp-bit's double conversions included).
 - **Test** (`TTT_SELFTEST=float`, `port/tests/ps2float`): `pcsx2_v2.7.303.txt` is the reference project's PCSX2
   2.7.303 output of `test.c` (1500 inputs x 16 FPU / VU operation classes; hardware-level, the same chip): all
-  agree. 38 EE-rule cases, 29 libm cases fixed by the algorithm or the wrappers' control flow, newlib `rand`.
+  agree. 38 EE-rule cases, the SSE2 fast paths of `softfloat_ps2.c` against the integer routines (4,194,304 operand
+  sets x 13 routines: random words, edge exponents 0 / 1 / 254 / 255, cancellation, products and quotients at the
+  ends of the range, quotients and roots near a midpoint, perfect squares), 29 libm cases fixed by the algorithm or
+  the wrappers' control flow, newlib `rand`.
   PENDING (needs PCSX2 and a BIOS): the general libm results of TTT's own library (`libm_test.c` packed with your
   executable by `pack_libm.py`; its output saved as `pcsx2_libm.txt` is compared automatically), and the wrappers'
   NaN result (0x7FB00000, from gcc 2.96 fp-bit's rules).

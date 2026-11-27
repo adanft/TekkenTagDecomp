@@ -51,8 +51,10 @@ HOT_CFLAGS = ["-O3"]
 # The predecoded vector-unit interpreter and its test use SSE2 (vu_simd_inl.h: four lanes at once; the vector unit's
 # add, multiply, divide and square root on the SSE unit in round-toward-zero / flush-to-zero mode, which computes the
 # EE float model exactly). x86-64 CPUs all have SSE2. No float value crosses a function boundary (-msoft-float stays),
-# and these are the only files with SSE float instructions (tests/test_port_float.py).
-SIMD_FILES = ("vu_fast.c", "vu_fasttest.c")
+# and these are the only files with SSE float instructions (tests/test_port_float.py). softfloat_ps2.c too: its hot
+# routines (__addsf3, __mulsf3, ...) compute the model on the SSE2 double unit, exactly and whatever the MXCSR's
+# rounding mode (softfloat_sse_inl.h).
+SIMD_FILES = ("vu_fast.c", "vu_fasttest.c", "softfloat_ps2.c")
 SIMD_CFLAGS = ["-msse2"]
 
 # newlib's float maths library (the PS2's own libm, third_party/newlib_libm): built like the port's code, in software

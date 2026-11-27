@@ -35,9 +35,9 @@ int32_t __fixsfsi(w32);
 uint32_t __fixunssfsi(w32);
 w32 __floatsisf(int32_t), __floatunsisf(uint32_t);
 int __eqsf2(w32, w32), __ltsf2(w32, w32);
-w32 Port_FpuSqrt(w32), Port_FpuMadd(w32, w32, w32);
+w32 Port_FpuSqrt(w32), Port_FpuMadd(w32, w32, w32), Port_FpuMsub(w32, w32, w32);
 w32 Port_VuAdd(w32, w32), Port_VuSub(w32, w32), Port_VuMul(w32, w32), Port_VuDiv(w32, w32), Port_VuSqrt(w32);
-w32 Port_VuMadd(w32, w32, w32);
+w32 Port_VuMadd(w32, w32, w32), Port_VuMsub(w32, w32, w32);
 w32 L_sinf(w32) __asm__("sinf");
 w32 L_cosf(w32) __asm__("cosf");
 w32 L_asinf(w32) __asm__("asinf");
@@ -206,6 +206,152 @@ static void group_vu_fast(void) {
         bad += sf_vmul(a, b) != sf_mul_core(a, b, 0);
     }
     expect("sf_vadd / sf_vmul agree with the model", bad, 0);
+}
+
+/* ---- sse: the fast paths of softfloat_ps2.c (SSE2: softfloat_sse_inl.h; sf_vmul) against the integer routines ---- */
+static uint32_t sRnd = 0x9E3779B9u;
+
+static uint32_t rnd(void) {
+    sRnd ^= sRnd << 13;
+    sRnd ^= sRnd >> 17;
+    sRnd ^= sRnd << 5;
+    return sRnd;
+}
+
+/* an operand of an edge class: exponent 0 / 255, near the ends, near 127 or about a mantissa width apart; mantissa
+   0, all ones, one bit or random; either sign */
+static uint32_t edge(void) {
+    static const uint8_t kExp[] = {0,   1,   2,   3,   24,  25,  26,  27,  28,  29,  30,  31,  63,  64,  65,  100, 125,
+                                   126, 127, 128, 129, 150, 189, 190, 191, 192, 193, 228, 229, 230, 252, 253, 254, 255};
+    uint32_t r = rnd(), m;
+
+    switch ((r >> 8) & 7) {
+    case 0: m = 0; break;
+    case 1: m = 0x7FFFFF; break;
+    case 2: m = 1u << ((r >> 11) % 23); break;
+    case 3: m = 0x7FFFFF >> ((r >> 11) % 23); break;
+    default: m = rnd() & 0x7FFFFF; break;
+    }
+    return (r & SF_SIGN) | (uint32_t)kExp[(r & 0xFF) % sizeof kExp] << 23 | m;
+}
+
+/* a with its exponent field set to e clamped to 0..255 */
+static uint32_t with_exp(uint32_t a, int32_t e) {
+    e = e < 0 ? 0 : e > 255 ? 255 : e;
+    return (a & 0x807FFFFFu) | (uint32_t)e << 23;
+}
+
+/* the 24 top bits of a 48- or 49-bit mantissa product p, as a float of exponent field e (bit 48 set: one more) */
+static uint32_t top24(uint64_t p, int32_t e) {
+    return p >> 48 ? with_exp((uint32_t)(p >> 25) & 0x7FFFFF, e + 1) : with_exp((uint32_t)(p >> 24) & 0x7FFFFF, e);
+}
+
+/* Operands of case n: 1/8 random words, 1/8 edge classes, the rest built near the cases a fast path decides on: close
+   exponents and mantissas (cancellation, the FPU add's alignment distances), products / quotients whose exponent
+   is near 0 or 255, quotients and roots near a midpoint between two floats, madd / msub cancelling, x - x and +/-0. */
+static void sse_operands(uint32_t n, uint32_t *pa, uint32_t *pb, uint32_t *pc) {
+    uint32_t r = rnd(), a = rnd(), b = rnd(), c = (r & 1) ? rnd() : edge();
+    int32_t t = (int32_t)((r >> 4) % 5) - 2 + ((r & 2) ? 254 : 0); /* a result exponent near 0 or 255 */
+
+    switch (n & 7) {
+    case 0: break;
+    case 1: a = edge(); b = edge(); break;
+    case 2:
+        a = (r & 4) ? edge() : a;
+        b = with_exp((a ^ (r & SF_SIGN)) + ((r >> 8) & 0x1F) - 16, (int32_t)SF_EXP(a) + (int32_t)((r >> 13) % 61) - 30);
+        b = (r & 8) ? (b & ~0x7FFFFFu) | (b & 0x7FFFFF & (rnd() | 0xFFFFF000u)) : b;
+        break;
+    case 3: /* a * b with exponent t; c cancels it in madd */
+        a = with_exp(a, 1 + (int32_t)((r >> 8) % 254));
+        b = with_exp(b, t + 127 - (int32_t)SF_EXP(a));
+        c = (sf_mul_core(a, b, 0) ^ (r & 8 ? SF_SIGN : 0)) + ((r >> 16) & 7) - 3;
+        break;
+    case 4: /* a / b with exponent t */
+        a = with_exp(a, 1 + (int32_t)((r >> 8) % 254));
+        b = with_exp(b, (int32_t)SF_EXP(a) + 127 - t);
+        break;
+    case 5: /* a / b or sqrt(a) near a midpoint: a = b * (f + half its unit), a = (f + half its unit)^2, cut; or a
+               perfect square */
+        b = with_exp(b, 64 + (int32_t)((r >> 8) % 127));
+        if (r & 4) {
+            a = top24((uint64_t)SF_MANT(b) * (2 * SF_MANT(a) + 1),
+                      (int32_t)SF_EXP(b) + 100 - 127 + (int32_t)(r >> 24) % 50);
+        } else { /* (2m + 1)^2 has 49 or 50 bits; an even power of two left over after its top 24 */
+            uint64_t p = (uint64_t)(2 * SF_MANT(a) + 1) * (2 * SF_MANT(a) + 1);
+            int32_t s = p >> 49 ? 26 : 25;
+            a = with_exp((uint32_t)(p >> s) & 0x7FFFFF, 2 * (40 + (int32_t)(r >> 24) % 40) + s);
+        }
+        if ((r & 0x300) == 0) { /* a perfect square: the cut's boundary */
+            uint32_t m = (rnd() & 0xFFF) | 0x800;
+            a = sf_itof((int32_t)(m * m));
+            a = with_exp(a, (int32_t)SF_EXP(a) + 2 * ((int32_t)(r >> 24) % 60) - 60);
+            break;
+        }
+        a += ((r >> 16) & 3) - 1;
+        break;
+    case 6: /* madd / msub nearly cancelling */
+        a = with_exp(a, 100 + (int32_t)((r >> 8) % 50));
+        b = with_exp(b, 100 + (int32_t)((r >> 16) % 50));
+        c = with_exp((sf_mul_core(a, b, 0) ^ (r & SF_SIGN)) + ((r >> 4) & 15) - 8,
+                     (int32_t)SF_EXP(sf_mul_core(a, b, 0)) + (int32_t)((r >> 24) % 5) - 2);
+        break;
+    default: /* x - x, x + x, +/-0 and one-unit differences */
+        a = (r & 4) ? edge() : a;
+        b = (a ^ ((r & 8) ? SF_SIGN : 0)) + ((r >> 8) % 3) - 1;
+        b = (r & 0x30) == 0 ? b & SF_SIGN : b;
+        a = (r & 0xC0) == 0 ? a & SF_SIGN : a;
+        break;
+    }
+    *pa = a;
+    *pb = b;
+    *pc = c;
+}
+
+static void group_sse(void) {
+    static const char *const kNames[13] = {"__addsf3", "__subsf3", "__mulsf3", "__divsf3", "Port_FpuSqrt",
+                                           "Port_FpuMadd", "Port_FpuMsub", "Port_VuAdd", "Port_VuSub", "Port_VuMul",
+                                           "Port_VuMadd", "Port_VuMsub", "Port_VuSqrt"};
+    uint32_t n, i, bad = 0, got[13], want[13];
+
+    for (n = 0; n < 4194304u; n++) {
+        uint32_t a, b, c, p;
+        sse_operands(n, &a, &b, &c);
+        p = sf_mul_core(a, b, 0);
+        want[0] = sf_fpu_add(a, b);
+        want[1] = sf_fpu_add(a, b ^ SF_SIGN);
+        want[2] = p;
+        want[3] = sf_div_core(a, b, 1);
+        want[4] = sf_sqrt_core(a, 1);
+        want[5] = sf_fpu_add(c, p);
+        want[6] = sf_fpu_add(c, p ^ SF_SIGN);
+        want[7] = sf_add_core(a, b, 0);
+        want[8] = sf_add_core(a, b ^ SF_SIGN, 0);
+        want[9] = p;
+        want[10] = sf_add_core(c, p, 0);
+        want[11] = sf_add_core(c, p ^ SF_SIGN, 0);
+        want[12] = sf_sqrt_core(a, 0);
+        got[0] = __addsf3(a, b);
+        got[1] = __subsf3(a, b);
+        got[2] = __mulsf3(a, b);
+        got[3] = __divsf3(a, b);
+        got[4] = Port_FpuSqrt(a);
+        got[5] = Port_FpuMadd(c, a, b);
+        got[6] = Port_FpuMsub(c, a, b);
+        got[7] = Port_VuAdd(a, b);
+        got[8] = Port_VuSub(a, b);
+        got[9] = Port_VuMul(a, b);
+        got[10] = Port_VuMadd(c, a, b);
+        got[11] = Port_VuMsub(c, a, b);
+        got[12] = Port_VuSqrt(a);
+        for (i = 0; i < 13; i++) {
+            if (got[i] != want[i] && bad++ < 10) {
+                printf("ttt: float: sse %s a %08x b %08x c %08x: %08x, integer model %08x\n", kNames[i], a, b, c,
+                       got[i], want[i]);
+            }
+        }
+    }
+    printf("ttt: float: sse fast paths: %u cases x 13 routines, %u differ\n", n, bad);
+    sFailed |= bad != 0;
 }
 
 static void group_rules(void) {
@@ -502,6 +648,7 @@ void Port_FloatSelfTest(void) {
     group_pcsx2();
     group_rules();
     group_vu_fast();
+    group_sse();
     group_libm();
     group_rand();
     group_libvu0();

@@ -260,26 +260,21 @@ static inline uint32_t sf_vadd(uint32_t a, uint32_t b) {
     return sf_pack(sign, e, r >> 7);
 }
 
-/* The vector unit's multiply (sf_mul_core(a, b, 0)): the 48-bit product cut to 24 bits. */
+/* The vector unit's multiply, and the FPU's (sf_mul_core(a, b, 0)): the 48-bit product cut to 24 bits. Without a
+   branch for a zero operand (a third of the vector unit's multiplies in the game) or the product's top bit; exponent
+   255 operands and results out of range (rare) go to sf_mul_core. TTT_SELFTEST=float compares it with sf_mul_core. */
 static inline uint32_t sf_vmul(uint32_t a, uint32_t b) {
-    uint32_t sign = (a ^ b) & SF_SIGN, hi;
-    uint64_t m;
+    uint32_t sign = (a ^ b) & SF_SIGN, ea = SF_EXP(a), eb = SF_EXP(b), zero = (ea == 0) | (eb == 0), hi, top;
     int32_t e;
 
-    a = sf_in(a);
-    b = sf_in(b);
-    if (SF_EXP(a) == 0 || SF_EXP(b) == 0) {
-        return sign;
+    hi = (uint32_t)(((uint64_t)SF_MANT(a) * SF_MANT(b)) >> 23); /* 24 or 25 bits */
+    top = hi >> 24;                                              /* the product is 2 or more */
+    hi >>= top;
+    e = (int32_t)(ea + eb + top) - 127;
+    if ((((uint32_t)(e - 1) >= 254) & !zero) | (ea == 255) | (eb == 255)) {
+        return sf_mul_core(a, b, 0);
     }
-    m = (uint64_t)SF_MANT(a) * SF_MANT(b);
-    e = (int32_t)SF_EXP(a) + (int32_t)SF_EXP(b) - 127;
-    if ((uint32_t)(m >> 32) & 0x8000u) { /* bit 47 */
-        e++;
-        hi = (uint32_t)(m >> 24);
-    } else {
-        hi = (uint32_t)(m >> 23);
-    }
-    return sf_pack(sign, e, hi);
+    return zero ? sign : sign | (((uint32_t)e << 23) + (hi & 0x7FFFFF));
 }
 
 /*
@@ -287,18 +282,21 @@ static inline uint32_t sf_vmul(uint32_t a, uint32_t b) {
  * place and no sticky bits; PCSX2 reproduces this by clearing the smaller operand's low bits before an ordinary
  * truncating add: exponent difference d of 1..24 clears d - 1 bits, 25 or more leaves only the sign.
  */
-static inline uint32_t sf_fpu_add(uint32_t a, uint32_t b) {
-    int32_t d = (int32_t)SF_EXP(a) - (int32_t)SF_EXP(b);
+static inline void sf_fpu_align(uint32_t *a, uint32_t *b) {
+    int32_t d = (int32_t)SF_EXP(*a) - (int32_t)SF_EXP(*b);
 
     if (d >= 25) {
-        b &= SF_SIGN;
+        *b &= SF_SIGN;
     } else if (d > 0) {
-        b &= 0xFFFFFFFFu << (d - 1);
+        *b &= 0xFFFFFFFFu << (d - 1);
     } else if (d <= -25) {
-        a &= SF_SIGN;
+        *a &= SF_SIGN;
     } else if (d < 0) {
-        a &= 0xFFFFFFFFu << (-d - 1);
+        *a &= 0xFFFFFFFFu << (-d - 1);
     }
+}
+static inline uint32_t sf_fpu_add(uint32_t a, uint32_t b) {
+    sf_fpu_align(&a, &b);
     return sf_add_core(a, b, 0);
 }
 

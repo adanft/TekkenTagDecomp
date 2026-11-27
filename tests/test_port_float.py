@@ -109,6 +109,17 @@ class FloatSelfTest(unittest.TestCase):
         self.assertIn("pcsx2 (verified): 1500 cases", r.stdout)
         self.assertIn("ttt: float: libvu0:", r.stdout)
 
+    def test_sse_fast_paths_agree_with_the_integer_model(self):
+        """The SSE fast paths of softfloat_ps2.c (add / subtract / multiply / divide / square root / madd of the FPU,
+        add / subtract / multiply / madd / square root of the vector unit) against the integer routines of softfloat_ps2_inl.h on
+        millions of random and edge-class operands: not one result differs."""
+        r = subprocess.run([str(EXE)], env={"TTT_SELFTEST": "float"}, capture_output=True, text=True, timeout=120)
+        m = re.search(r"ttt: float: sse fast paths: (\d+) cases x (\d+) routines, (\d+) differ", r.stdout)
+        self.assertIsNotNone(m, r.stdout)
+        self.assertGreaterEqual(int(m.group(1)), 4000000)
+        self.assertEqual(int(m.group(2)), 13)
+        self.assertEqual(int(m.group(3)), 0, r.stdout)
+
     def test_no_host_float_code(self):
         """Every float operation of the game and the port goes through the EE model: the program's code has no x87
         float instruction and no SSE float instruction, with two exceptions. SSE in the functions of
