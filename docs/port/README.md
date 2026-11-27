@@ -317,7 +317,7 @@ wait loops drive the hardware.
 | `vu_micro_inl.h` / `vu_simd_inl.h` | Their shared arithmetic and pipeline helpers / the vector unit's arithmetic on the SSE unit (four lanes, exact) |
 | `vu_fasttest.c` | `TTT_SELFTEST=vu1`'s second part: random programs on both interpreters, the SSE arithmetic against the model |
 | `plat_pkt.c` | libpkt: VIF1 and GIF packet builders |
-| `plat_vu0.c` | libvu0 in C (column-major matrices; `func_0034A868` is `sceVu0Normalize`) |
+| `plat_vu0.c` | libvu0 in C (column-major matrices; `func_0034A868` is `sceVu0Normalize`); its vector and matrix arithmetic on four lanes through `vu0_pc.c` (`Port_Vu0Lanes`, `Port_Vu0Apply`) |
 | `plat_main.c` | Reads the settings file, `TTT_SELFTEST=settings` / `pad`, opens the window (on the host stack), installs the crash handlers, then runs the game's `main` on the EE stack |
 | `plat_crash.c` | Crash reports: the signal handlers on their own stack, the report file, `TTT_CRASH_TEST` ([Crash reports](#crash-reports)) |
 | `plat_settings.c` | The settings file (`key = value`, unknown lines kept, atomic writes), the environment's precedence, key names, the keyboard's bindings ([settings.md](settings.md)) |
@@ -402,7 +402,7 @@ Switches:
 | `TTT_DUMP_FROM=<n>` | No dump before VBlank n (default 0). |
 | `TTT_DISP_TRACE=1` | Print the display registers (CSR, PMODE, SMODE2, DISPFB1 / 2, DISPLAY1 / 2) at each VBlank: `disp <vblank> ...`. |
 | `TTT_SELFTEST=gs` | GS memory layout of every format, the upload paths, a GIF PACKED packet on the GIF channel (flat, CLUT-textured, blended, depth-tested, scissored sprites, a triangle), VIF1 UNPACK modes / STCYCL / masks / double buffer / MPG, DIRECT and FINISH (`tests/test_port_gs.py`). |
-| `TTT_SELFTEST=float` | The EE float model against PCSX2 data, EE rules, the SSE2 fast paths against the integer model, exact libm cases, newlib `rand`, the fields libvu0's helpers write (`tests/test_port_float.py`). `TTT_FLOATDATA` overrides the data directory (`port/tests/ps2float`). |
+| `TTT_SELFTEST=float` | The EE float model against PCSX2 data, EE rules, the SSE2 fast paths against the integer model, the VU0 macro-mode code on four lanes (`vu0_pc.c`) against the scalar `Port_Vu*` routines (`ttt: float: vu0 four lanes: N cases x 18 routines, 0 differ`), exact libm cases, newlib `rand`, the fields libvu0's helpers write (`tests/test_port_float.py`). `TTT_FLOATDATA` overrides the data directory (`port/tests/ps2float`). |
 | `TTT_SELFTEST=vu1` | Hand-assembled VU1 programs sent through VIF1: pairing, delay slots, E bit, Q / P latency, flag delays, integer / EFU instructions, XTOP / XITOP, XGKICK; then 9000 random programs on the predecoded and the reference interpreter, and the SSE arithmetic against the integer model on 3.2 million operations (`ttt: vu fast: ...`); then the VU1 programs in C: each recognised in micro memory (mesh no more after one changed word), and 22400 runs from random states over their 32 entries on the reference interpreter, the predecoded one and in C (`ttt: vu1 native: ...`, `tests/test_port_gs.py`). |
 | `TTT_VU_CHECK=1` | Every VU1 program also runs on the reference interpreter, from a copy of the unit, and is compared with what the game runs (the program in C where there is one); the report adds `ttt: vu1 check: N runs, M differ` (the 2551-VBlank run: 1294286 runs, 0 differ; the scripted fight of `odd/perf/fight.sh`: 885210 runs, all in C, 0 differ). Slower; the game's state is the same. |
 | `TTT_VU1_CALLS=1` | With `TTT_FRAMES`: the report also lists the VU1 runs per entry address and the time spent in the programs by entry (`ttt: vu1: N ms in programs:`, host clock, their XGKICKs included). |
@@ -852,6 +852,18 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
     whose `sf_add_core` / `sf_mul_core` calls take the 64-bit reference forms): four lanes per SSE instruction there
     (`vu_simd_inl.h`) is the next step. Here the game thread is not the limit (1101-1451: game thread about 1180 ms
     either way, within the noise); same state hash.
+  - *VU0 macro mode on four lanes.* That step: libvu0's vector and matrix helpers (`sceVu0ApplyMatrix` /
+    `sceVu0MulMatrix` above all) and the hand-written VU0 routines of `vu0_pc.c` (the rotation builders and their
+    sin / cos series) compute four lanes per SSE instruction, exactly ([EE float model](#ee-float-model), "Vector
+    unit"). Fight profile here (game thread, `perf`): samples 13538 -> 11632 (-14%); the VU0 macro code and the scalar
+    routines it called (`Port_VuMul` 842, `Port_VuAdd` 796, `sf_add_core` 205, `sceVu0ApplyMatrix` 165,
+    `vu0_cos_sin` 153, ...: about 17% of the thread) -> about 6% (`Port_Vu0Apply` 332, of which more than half is
+    the MXCSR read waiting for the call before's write; `vu0_cos_sin` 168, `Port_Vu0Lanes` 92). Game thread CPU over
+    VBlanks 1101-1451, interleaved runs: 1149-1206 -> 987-1065 ms (about -11%); on 4 logical CPUs (`taskset -c 0-3`)
+    1541-2011 -> 1520-1612 ms. Same state hashes (fight `0xfa64e7b274d7c846`, attract 9000 VBlanks
+    `0x95c3978b483c2bf1`). What is left of the game thread is half `Vu0_RunNative` (the skinning programs): skipping
+    its own MXCSR read inside the skinning loop was tried and measured no faster (the wait moves to the next
+    instruction that needs the mode).
 - **Video options (T37, [video.md](video.md)).** Internal resolution 1x-8x (GS memory stays 1x: resolves read each
   pixel's first sample; textures that are colour targets in the same format sample a full-resolution snapshot),
   widescreen 16:9 / 21:9 (margins on 640-wide targets: the 3D scene the VU1 programs already clip at the guard band,
@@ -1633,7 +1645,7 @@ were without it.
   denormals as zero. `sqrtf` is `sqrt.s` (ee-gcc inlines it; its errno fallback never runs on the EE).
 - **Vector unit**: `port/src/plat_vu0.c` and `vu0_pc.c` are VU0 macro code on the PS2; the build renames their
   `__addsf3` / `__subsf3` / `__mulsf3` / `__divsf3` / `sqrtf` calls to `Port_VuAdd`... (`toolchain.VU_FILES`,
-  objcopy), so C written with floats gets the vector unit's results. `vu_micro.c` / `vu_fast.c` run the VU0 and VU1
+  objcopy), so C written with floats gets the vector unit's results (`vu0_pc.c` itself works on bit patterns, below). `vu_micro.c` / `vu_fast.c` run the VU0 and VU1
   microcode on the same arithmetic. No host floating point, with two exceptions: `vu_fast.c` computes the vector
   unit's model on the SSE unit in a mode where its results are the model's, exactly ([Speed](#speed)), checked
   against the integer model (`TTT_SELFTEST=vu1`, `TTT_VU_CHECK`); `softfloat_ps2.c` computes the FPU's add / sub
@@ -1643,8 +1655,15 @@ were without it.
   point (then the integer routine decides). No MXCSR is read or written: the results do not depend on its rounding
   mode. Multiply and the vector unit's add stay integer (faster there; `sf_vmul` has no branch on its common path).
   `TTT_SELFTEST=float` compares every such routine with the integer model on 4,194,304 random and edge-class
-  operand sets (`sse fast paths: ... 0 differ`). `tests/test_port_float.py` checks the program's code for x87 float
-  instructions, and for SSE float instructions outside `toolchain.SIMD_FILES`.
+  operand sets (`sse fast paths: ... 0 differ`). `vu0_pc.c` is in `toolchain.SIMD_FILES` too: libvu0's vector and
+  matrix arithmetic (`plat_vu0.c` calls `Port_Vu0Lanes` / `Port_Vu0Apply`) and the hand-written VU0 routines run four
+  lanes at once on `vu_simd_inl.h`'s `v4_add` / `v4_mul`, in the same order of operations, with the round-toward-zero
+  / flush-to-zero MXCSR set around each run of instructions and put back after (read first: set only when not set
+  already); its C has no float type at all (`test_simd_vu_files_hold_no_float_code`: clang with `-msse2` would compute
+  a float on the host's SSE unit and pass it in its registers). `TTT_SELFTEST=float` compares them with the scalar
+  `Port_Vu*` routines lane by lane (`vu0 four lanes: 2097152 cases x 18 routines, 0 differ`).
+  `tests/test_port_float.py` checks the program's code for x87 float instructions, and for SSE float instructions
+  outside `toolchain.SIMD_FILES`.
 - **Constants**: no `eeconst` pass. The reference needed one because BT3's compiler truncated decimal constants;
   TTT's (ee-gcc 2.9-991111 with its assembler) rounds them to nearest like the host compiler: the executable holds
   0.1f as 0x3DCCCCCD, its newlib `__kernel_sinf` S1 as 0xBE2AAAAB (BT3: 0xBE2AAAAA), `(float)0.333...` in

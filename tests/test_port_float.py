@@ -97,6 +97,29 @@ class VuRenameTest(unittest.TestCase):
         self.assertIn("plat_vu0.c", toolchain.VU_FILES)
         self.assertIn("vu0_pc.c", toolchain.VU_FILES)
 
+    def test_simd_vu_files_hold_no_float_code(self):
+        """A VU file built with SSE (vu0_pc.c: toolchain.SIMD_FILES) works on bit patterns only: a float or double type
+        there would be computed on the host's SSE unit by clang (not the vector unit's model) and passed in its
+        registers (not where the soft-float callers put it). Only the register file's declaration names float."""
+        for name in set(toolchain.VU_FILES) & set(toolchain.SIMD_FILES):
+            src = (ROOT / "port/src" / name).read_text()
+            src = re.sub(r"/\*.*?\*/|//[^\n]*", "", src, flags=re.S)
+            lines = [l.strip() for l in src.splitlines() if re.search(r"\b(float|double)\b", l)]
+            self.assertEqual([l for l in lines if l != "extern float gPortVu0Vf[32][4];"], [], name)
+
+    def test_simd_vu_files_hold_no_c_float(self):
+        """A VU file built with SSE (vu0_pc.c: toolchain.SIMD_FILES) works on bit patterns only: clang with -msse2
+        computes C float arithmetic on the host's SSE unit (IEEE rounding, not the EE model) and passes float parameters
+        in its registers, so its code (comments and strings aside) names no float or double type, except the extern
+        declaration of the VU0 register file."""
+        both = sorted(set(toolchain.SIMD_FILES) & set(toolchain.VU_FILES))
+        self.assertEqual(both, ["vu0_pc.c"])
+        for name in both:
+            src = (ROOT / "port/src" / name).read_text()
+            code = re.sub(r'/\*.*?\*/|//[^\n]*|"(\\.|[^"\\])*"', "", src, flags=re.S)
+            code = code.replace("extern float gPortVu0Vf[32][4];", "")
+            self.assertEqual(re.findall(r"\b(?:float|double)\b[^;\n]*", code), [], name)
+
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")
 class FloatSelfTest(unittest.TestCase):
@@ -118,6 +141,18 @@ class FloatSelfTest(unittest.TestCase):
         self.assertIsNotNone(m, r.stdout)
         self.assertGreaterEqual(int(m.group(1)), 4000000)
         self.assertEqual(int(m.group(2)), 13)
+        self.assertEqual(int(m.group(3)), 0, r.stdout)
+
+    def test_vu0_four_lanes_agree_with_the_scalar_routines(self):
+        """The VU0 macro-mode code on the SSE unit (vu0_pc.c: Port_Vu0Lanes and Port_Vu0Apply, which libvu0's vector
+        and matrix helpers use, and its twelve macro steps) against the scalar Port_VuAdd / Port_VuMul... lane by lane on
+        2^21 cases of four lanes of random and edge-class operands: not one result differs, and the host's MXCSR is the
+        same after every call."""
+        r = subprocess.run([str(EXE)], env={"TTT_SELFTEST": "float"}, capture_output=True, text=True, timeout=180)
+        m = re.search(r"ttt: float: vu0 four lanes: (\d+) cases x (\d+) routines, (\d+) differ", r.stdout)
+        self.assertIsNotNone(m, r.stdout)
+        self.assertGreaterEqual(int(m.group(1)), 2097152)
+        self.assertEqual(int(m.group(2)), 18)
         self.assertEqual(int(m.group(3)), 0, r.stdout)
 
     def test_no_host_float_code(self):

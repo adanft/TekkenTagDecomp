@@ -8,6 +8,10 @@
  * kept (w of Normalize / OuterProduct / InversMatrix / *XYZ), the order of the ACC sums, operands loaded before any
  * store (TransMatrix), the library's own cos / sin series (Rot*), the flag test of ClipAll. The self-test is
  * TTT_SELFTEST=float, group libvu0 (plat_floattest.c).
+ *
+ * The vector and matrix arithmetic runs four lanes at once on the SSE unit (vu0_pc.c: Port_Vu0Lanes, Port_Vu0Apply),
+ * each lane the result of the scalar routine this file's C would call (Port_VuAdd / Port_VuMul), in the same order:
+ * TTT_SELFTEST=float, group "vu0 four lanes". Floats cross into them as bit patterns (vu0_pc.c is built with SSE).
  */
 #include <stdint.h>
 #include <string.h>
@@ -22,6 +26,10 @@ float Port_FpuAdd(float, float); /* softfloat_ps2.c: add.s / sub.s / mul.s / div
 float Port_FpuSub(float, float);
 float Port_FpuMul(float, float);
 float Port_FpuDiv(float, float);
+/* vu0_pc.c: d = a + b / a - b / a * b / a * s on four lanes; d[i] = m * v[i], i < n */
+enum { L_ADD, L_SUB, L_MUL, L_SCALE };
+void Port_Vu0Lanes(int op, void *d, const void *a, const void *b, uint32_t s);
+void Port_Vu0Apply(void *d, const void *m, const void *v, int n);
 
 static uint32_t bits_of(float f) {
     union { float f; uint32_t u; } b;
@@ -36,56 +44,25 @@ static float float_of(uint32_t u) {
 
 void sceVu0CopyVector(FVec v0, const FVec v1) { memcpy(v0, v1, 16); }
 void sceVu0CopyVectorXYZ(FVec v0, const FVec v1) { v0[0] = v1[0]; v0[1] = v1[1]; v0[2] = v1[2]; }
-void sceVu0AddVector(FVec v0, const FVec v1, const FVec v2) {
-    int i;
-    for (i = 0; i < 4; i++) {
-        v0[i] = v1[i] + v2[i];
-    }
+void sceVu0AddVector(FVec v0, const FVec v1, const FVec v2) { Port_Vu0Lanes(L_ADD, v0, v1, v2, 0); }
+void sceVu0SubVector(FVec v0, const FVec v1, const FVec v2) { Port_Vu0Lanes(L_SUB, v0, v1, v2, 0); }
+void sceVu0MulVector(FVec v0, const FVec v1, const FVec v2) { Port_Vu0Lanes(L_MUL, v0, v1, v2, 0); }
+void sceVu0ScaleVector(FVec v0, const FVec v1, float s) { Port_Vu0Lanes(L_SCALE, v0, v1, v1, bits_of(s)); }
+/* the *XYZ forms: w is v1's */
+static void scale_xyz(FVec v0, const FVec v1, float s) {
+    FVec r;
+    Port_Vu0Lanes(L_SCALE, r, v1, v1, bits_of(s));
+    r[3] = v1[3];
+    memcpy(v0, r, 16);
 }
-void sceVu0SubVector(FVec v0, const FVec v1, const FVec v2) {
-    int i;
-    for (i = 0; i < 4; i++) {
-        v0[i] = v1[i] - v2[i];
-    }
-}
-void sceVu0MulVector(FVec v0, const FVec v1, const FVec v2) {
-    int i;
-    for (i = 0; i < 4; i++) {
-        v0[i] = v1[i] * v2[i];
-    }
-}
-void sceVu0ScaleVector(FVec v0, const FVec v1, float s) {
-    int i;
-    for (i = 0; i < 4; i++) {
-        v0[i] = v1[i] * s;
-    }
-}
-void sceVu0ScaleVectorXYZ(FVec v0, const FVec v1, float s) {
-    v0[0] = v1[0] * s;
-    v0[1] = v1[1] * s;
-    v0[2] = v1[2] * s;
-    v0[3] = v1[3];
-}
-void sceVu0DivVector(FVec v0, const FVec v1, float q) {
-    float r = 1.0f / q;
-    int i;
-    for (i = 0; i < 4; i++) {
-        v0[i] = v1[i] * r;
-    }
-}
-void sceVu0DivVectorXYZ(FVec v0, const FVec v1, float q) {
-    float r = 1.0f / q;
-    v0[0] = v1[0] * r;
-    v0[1] = v1[1] * r;
-    v0[2] = v1[2] * r;
-    v0[3] = v1[3];
-}
+void sceVu0ScaleVectorXYZ(FVec v0, const FVec v1, float s) { scale_xyz(v0, v1, s); }
+void sceVu0DivVector(FVec v0, const FVec v1, float q) { Port_Vu0Lanes(L_SCALE, v0, v1, v1, bits_of(1.0f / q)); }
+void sceVu0DivVectorXYZ(FVec v0, const FVec v1, float q) { scale_xyz(v0, v1, 1.0f / q); }
 void sceVu0InterVector(FVec v0, const FVec v1, const FVec v2, float r) {
-    float s = 1.0f - r;
-    int i;
-    for (i = 0; i < 4; i++) {
-        v0[i] = v1[i] * r + v2[i] * s;
-    }
+    FVec a, b;
+    Port_Vu0Lanes(L_SCALE, a, v1, v1, bits_of(r));
+    Port_Vu0Lanes(L_SCALE, b, v2, v2, bits_of(1.0f - r));
+    Port_Vu0Lanes(L_ADD, v0, a, b, 0); /* v1 r + v2 (1 - r) */
 }
 float sceVu0InnerProduct(const FVec v0, const FVec v1) { return v0[0] * v1[0] + v0[1] * v1[1] + v0[2] * v1[2]; }
 void sceVu0OuterProduct(FVec v0, const FVec v1, const FVec v2) {
@@ -137,23 +114,10 @@ void sceVu0UnitMatrix(FMat m) {
     m[0][0] = m[1][1] = m[2][2] = m[3][3] = 1.0f;
 }
 void sceVu0CopyMatrix(FMat m0, const FMat m1) { memcpy(m0, m1, 64); }
-void sceVu0ApplyMatrix(FVec v0, const FMat m, const FVec v1) {
-    float r[4];
-    int j;
-    for (j = 0; j < 4; j++) {
-        r[j] = m[0][j] * v1[0] + m[1][j] * v1[1] + m[2][j] * v1[2] + m[3][j] * v1[3];
-    }
-    memcpy(v0, r, 16);
-}
-/* m0 = m1 * m2 */
-void sceVu0MulMatrix(FMat m0, const FMat m1, const FMat m2) {
-    float r[4][4];
-    int i;
-    for (i = 0; i < 4; i++) {
-        sceVu0ApplyMatrix(r[i], m1, m2[i]);
-    }
-    memcpy(m0, r, 64);
-}
+/* v0[j] = m[0][j] v1[0] + m[1][j] v1[1] + m[2][j] v1[2] + m[3][j] v1[3], summed left to right */
+void sceVu0ApplyMatrix(FVec v0, const FMat m, const FVec v1) { Port_Vu0Apply(v0, m, v1, 1); }
+/* m0 = m1 * m2: m0[i] = m1 m2[i] */
+void sceVu0MulMatrix(FMat m0, const FMat m1, const FMat m2) { Port_Vu0Apply(m0, m1, m2, 4); }
 void sceVu0TransposeMatrix(FMat m0, const FMat m1) {
     float r[4][4];
     int i, j;
@@ -170,9 +134,8 @@ void sceVu0TransMatrix(FMat m0, const FMat m1, const FVec tv) {
 
     memcpy(t, tv, 16);
     memcpy(r3, m1[3], 16);
-    r3[0] = r3[0] + t[0];
-    r3[1] = r3[1] + t[1];
-    r3[2] = r3[2] + t[2];
+    Port_Vu0Lanes(L_ADD, t, r3, t, 0);
+    memcpy(r3, t, 12);
     if (m0 != m1) {
         memmove(m0, m1, 48);
     }

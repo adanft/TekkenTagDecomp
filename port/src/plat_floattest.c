@@ -16,6 +16,9 @@
  *   libvu0 the fields the SDK's VU0 helpers (plat_vu0.c) write, read off the executable's code (0x34A7A8..): which
  *          of x / y / z / w each one computes, keeps or clears. A w left over where the library writes 0 turns a
  *          rotation into a projective matrix (the fighters' spiky heads and hair of T29).
+ *   vu0 four lanes  the macro-mode code on the SSE unit (vu0_pc.c: Port_Vu0Lanes / Port_Vu0Apply, which libvu0's
+ *          vector and matrix helpers use, and its own macro steps) against the scalar Port_Vu* routines, lane by lane,
+ *          on millions of operands of the edge classes; the host's MXCSR is unchanged after every call.
  *   printf sprintf / printf with integer, string and floating conversions (plat_libc.c; T42 b4: x86-64 passes the
  *          software-float callers' doubles in integer registers).
  * The data directory is TTT_FLOATDATA, or port/tests/ps2float next to build/port/ttt.
@@ -481,6 +484,149 @@ static void group_rand(void) {
     printf("ttt: float: rand: %d cases\n", sCases);
 }
 
+/* ---- vu0 four lanes: the macro-mode code on the SSE unit (vu0_pc.c) against the scalar Port_Vu* routines ---- */
+void Port_Vu0Apply(uint32_t *d, const uint32_t *m, const uint32_t *v, int n);
+void Port_Vu0Lanes(int op, uint32_t *d, const uint32_t *a, const uint32_t *b, uint32_t s);
+void Port_Vu0MacroStep(int kind, int fd, int fs, int ft, int bc, unsigned m);
+extern uint32_t gPortVu0Vf[32][4]; /* plat_ee.c (floats there: bit patterns here) */
+extern uint32_t gPortVu0Acc[4];    /* vu0_micro.c */
+
+static uint32_t mxcsr(void) {
+    uint32_t c;
+    __asm__ volatile("stmxcsr %0" : "=m"(c));
+    return c;
+}
+
+/* d[j] = ((m0j v0 + m1j v1) + m2j v2) + m3j v3, each product and sum one Port_VuMul / Port_VuAdd (libvu0's order) */
+static void ref_apply(uint32_t *d, const uint32_t *m, const uint32_t *v) {
+    uint32_t r[4];
+    int j;
+    for (j = 0; j < 4; j++) {
+        r[j] = Port_VuAdd(Port_VuAdd(Port_VuAdd(Port_VuMul(m[j], v[0]), Port_VuMul(m[4 + j], v[1])),
+                                     Port_VuMul(m[8 + j], v[2])),
+                          Port_VuMul(m[12 + j], v[3]));
+    }
+    memcpy(d, r, 16);
+}
+
+/* Port_Vu0MacroStep(kind, fd 6 / 4 / 0, fs 4, ft 5, bc, m) on random registers, lane by lane with the scalar routines:
+   the fields outside m keep their value, vf0 is never written, ACC changes only where the step writes it. */
+static void ref_step(int kind, int fd, int bc, unsigned m, uint32_t vf[32][4], uint32_t *acc) {
+    uint32_t b = vf[5][bc], r[4], wacc = kind == 3 || kind == 4 || kind == 7 || kind == 10;
+    int c;
+    for (c = 0; c < 4; c++) {
+        uint32_t a = vf[4][c], f = vf[5][c];
+        switch (kind) {
+        case 0: r[c] = Port_VuAdd(a, b); break;                          /* vaddbc */
+        case 1: r[c] = Port_VuSub(a, b); break;                          /* vsubbc */
+        case 2: r[c] = Port_VuMul(a, b); break;                          /* vmulbc */
+        case 3: r[c] = Port_VuAdd(a, b); break;                          /* vaddabc */
+        case 4: r[c] = Port_VuMul(a, b); break;                          /* vmulabc */
+        case 5: r[c] = Port_VuMadd(acc[c], a, b); break;                 /* vmaddbc */
+        case 6: r[c] = Port_VuMsub(acc[c], a, b); break;                 /* vmsubbc */
+        case 7: r[c] = Port_VuMadd(acc[c], a, b); break;                 /* vmaddabc */
+        case 8: r[c] = Port_VuAdd(a, f); break;                          /* vadd */
+        case 9: r[c] = Port_VuSub(a, f); break;                          /* vsub */
+        case 10: r[c] = Port_VuMadd(acc[c], a, vf[0][3]); break;         /* vmaddaw (lane bc) */
+        default: r[c] = Port_VuSub(vf[0][c], vf[0][c]); break;           /* vsub fd, vf0, vf0 */
+        }
+    }
+    if (kind == 10) {
+        m = 8u >> bc;
+    } else if (kind >= 8) {
+        m = 15;
+    }
+    for (c = 0; c < 4; c++) {
+        if ((m >> (3 - c)) & 1) {
+            if (wacc) {
+                acc[c] = r[c];
+            } else if (fd != 0) {
+                vf[fd][c] = r[c];
+            }
+        }
+    }
+}
+
+/* 2^21 cases of four lanes each from sse_operands (edge classes: exponents 0 / 1 / 254 / 255, signs, -0, products and
+   sums over- / underflowing, cancellation): Port_Vu0Lanes (add, sub, mul, scale), Port_Vu0Apply (one vector, and four
+   with the result over the matrix: sceVu0MulMatrix(m, m, x)) and the twelve macro steps of vu0_pc.c, against the scalar
+   routines lane by lane; the host's MXCSR is the same after every call. */
+static void group_vu0_lanes(void) {
+    uint32_t n, bad = 0, csr = mxcsr(), routines = 0;
+    static uint32_t vf[32][4], acc[4];
+
+    for (n = 0; n < (1u << 21); n++) {
+        uint32_t a[4], b[4], c[4], m[16], v[16], got[16], want[16], s;
+        int i, kind;
+
+        for (i = 0; i < 4; i++) {
+            sse_operands(n * 4 + (uint32_t)i, &a[i], &b[i], &c[i]);
+        }
+        s = (n & 1) ? b[n >> 1 & 3] : edge();
+        routines = 0;
+#define LANES(op, f)                                                                                                  \
+        Port_Vu0Lanes(op, got, a, b, s);                                                                              \
+        for (i = 0; i < 4; i++) {                                                                                     \
+            want[i] = f;                                                                                              \
+        }                                                                                                             \
+        bad += memcmp(got, want, 16) != 0;                                                                            \
+        routines++;
+        LANES(0, Port_VuAdd(a[i], b[i]))
+        LANES(1, Port_VuSub(a[i], b[i]))
+        LANES(2, Port_VuMul(a[i], b[i]))
+        LANES(3, Port_VuMul(a[i], s))
+#undef LANES
+        for (i = 0; i < 4; i++) {
+            m[i] = a[i];
+            m[4 + i] = b[i];
+            m[8 + i] = c[i];
+            m[12 + i] = (n & 2) ? edge() : rnd();
+            v[i] = (n & 4) ? c[i] : edge();
+            v[4 + i] = rnd();
+            v[8 + i] = edge();
+            v[12 + i] = (n & 8) ? a[i] : rnd();
+        }
+        Port_Vu0Apply(got, m, v, 1);
+        ref_apply(want, m, v);
+        bad += memcmp(got, want, 16) != 0;
+        memcpy(got, m, 64);
+        Port_Vu0Apply(got, got, v, 4); /* the result over the matrix */
+        for (i = 0; i < 4; i++) {
+            ref_apply(want + 4 * i, m, v + 4 * i);
+        }
+        bad += memcmp(got, want, 64) != 0;
+        routines += 2;
+        for (kind = 0; kind < 12; kind++) {
+            int fd = (n & 0x30) == 0 ? 0 : (n & 0x30) == 0x10 ? 4 : 6, bc = (int)(rnd() & 3);
+            unsigned msk = (n >> 6) & 15;
+
+            for (i = 0; i < 4; i++) {
+                vf[4][i] = a[i];
+                vf[5][i] = b[i];
+                vf[6][i] = rnd();
+                acc[i] = c[i];
+            }
+            memcpy(gPortVu0Vf[4], vf[4], 48);
+            memcpy(gPortVu0Acc, acc, 16);
+            memcpy(vf[0], gPortVu0Vf[0], 16);
+            Port_Vu0MacroStep(kind, fd, 4, 5, bc, msk);
+            ref_step(kind, fd, bc, msk, vf, acc);
+            bad += memcmp(gPortVu0Vf[4], vf[4], 48) != 0 || memcmp(gPortVu0Acc, acc, 16) != 0 ||
+                   memcmp(gPortVu0Vf[0], vf[0], 16) != 0;
+            routines++;
+        }
+        if (mxcsr() != csr) {
+            printf("ttt: float: vu0 four lanes: MXCSR %08x after the calls, %08x before\n", mxcsr(), csr);
+            bad++;
+            break;
+        }
+    }
+    memset(gPortVu0Vf[4], 0, 48); /* the registers as a fresh unit has them */
+    memset(gPortVu0Acc, 0, 16);
+    printf("ttt: float: vu0 four lanes: %u cases x %u routines, %u differ\n", n, routines, bad);
+    sFailed |= bad != 0;
+}
+
 /* ---- libvu0 fields ---- */
 void func_0034A868(uint32_t *v0, const uint32_t *v1); /* sceVu0Normalize */
 void sceVu0OuterProduct(uint32_t *v0, const uint32_t *v1, const uint32_t *v2);
@@ -652,6 +798,7 @@ void Port_FloatSelfTest(void) {
     group_libm();
     group_rand();
     group_libvu0();
+    group_vu0_lanes();
     if (!sFailed) {
         printf("ttt: float self-test OK\n");
     }
