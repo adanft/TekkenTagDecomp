@@ -831,6 +831,17 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
     merged blends alone (one depth writer) halved the draw calls but changed the draw program between most batches
     (1,083,813 changes against 53,260): no faster. What started the batches and ended the flushes is in the report
     (`ttt: gl: batches started:`, `between batches:`, `flushes:`).
+  - *Window thread CPU.* With the VU1 programs in C the i3's window thread became the bottleneck (18-19 ms per VBlank
+    picture, all of it in the port's own code: primitives 65%, CLUT loads 2.8 ms). Same draws, batches, pictures and
+    state; what went: the depth writers looked up through a hash chain (a word-wise hash), the last target per kind
+    remembered, the key / state record / depth-writer compares inline (`-fno-builtin` made each a C library call),
+    a CLUT load's pages kept per its fields and its resolve check skipped when no target drew there, a load alike
+    read in place from the kept ones (no 1 KB copy) and the same buffer recognised without hashing it again (the hash
+    in four lanes), the timing in time stamp counter ticks (two clock calls per CLUT load before), uploads walking
+    only their pages, 8 / 4-bit uploads a page column at a time, the next commands prefetched. Scripted fight
+    uncapped (UHD 770): window thread 5.2 -> 4.8 ms per VBlank picture (CLUT loads 0.89 -> 0.50, uploads 0.48 ->
+    0.25), its instructions -23%; the GS thread now sets the pace here. On 4 logical CPUs (`taskset -c 0-3`, about
+    the i3's 2 cores / 4 threads) VBlanks 1101-1451 take 2.84 / 2.77 -> 2.51 / 2.54 s.
 - **Video options (T37, [video.md](video.md)).** Internal resolution 1x-8x (GS memory stays 1x: resolves read each
   pixel's first sample; textures that are colour targets in the same format sample a full-resolution snapshot),
   widescreen 16:9 / 21:9 (margins on 640-wide targets: the 3D scene the VU1 programs already clip at the guard band,

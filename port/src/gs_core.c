@@ -1364,25 +1364,40 @@ int Gs_GlPump(int ms) {
         clock_gettime(CLOCK_MONOTONIC, &w1);
         sGlWaitNs += (uint64_t)((w1.tv_sec - w0.tv_sec) * 1000000000ll + (w1.tv_nsec - w0.tv_nsec));
     }
-    while (next != head && sRing != NULL) {
-        const Cmd *c = &sRing[next & (sRingN - 1)];
-        if (c->type == CMD_SHOW && c->u.show.window) {
-            gGsGlSkip = __atomic_sub_fetch(&sGlShows, 1, __ATOMIC_RELAXED) != 0;
-        }
-        Gl_Exec(c);
-        next++;
-        if ((next & 63) == 0) { /* the tail every 64 commands: its cache line is the front end's to read */
-            __atomic_store_n(&sTail(0), next, __ATOMIC_RELEASE);
-            if (room_at(next)) {
-                wake(&sIdle);
+    if (sRing != NULL) {
+        /* in locals: Gl_Exec is another file's, so statics would be read again after each command */
+        const Cmd *ring = sRing;
+        uint32_t at = next, mask = sRingN - 1;
+        while (at != head) {
+            const Cmd *c = &ring[at & mask];
+            if (head - at > 2) { /* the lines of the command after next (published: the front end no longer writes
+                                    them), from the front end's core: their misses were a tenth of a primitive's time */
+                const char *nx = (const char *)&ring[(at + 2) & mask];
+                size_t o;
+                for (o = 0; o < sizeof(Cmd); o += 64) {
+                    __builtin_prefetch(nx + o);
+                }
+                __builtin_prefetch(nx + sizeof(Cmd) - 1);
+            }
+            if (c->type == CMD_SHOW && c->u.show.window) {
+                gGsGlSkip = __atomic_sub_fetch(&sGlShows, 1, __ATOMIC_RELAXED) != 0;
+            }
+            Gl_Exec(c);
+            at++;
+            if ((at & 63) == 0) { /* the tail every 64 commands: its cache line is the front end's to read */
+                __atomic_store_n(&sTail(0), at, __ATOMIC_RELEASE);
+                if (room_at(at)) {
+                    wake(&sIdle);
+                }
+            }
+            if (++n >= 4096) {
+                break; /* back to the window's events now and then */
+            }
+            if (at == head) {
+                head = ld(&sHead);
             }
         }
-        if (++n >= 4096) {
-            break; /* back to the window's events now and then */
-        }
-        if (next == head) {
-            head = ld(&sHead);
-        }
+        next = at;
     }
     __atomic_store_n(&sTail(0), next, __ATOMIC_RELEASE);
     if (next == ld(&sHead) || room_at(next)) {
@@ -1864,17 +1879,51 @@ static void exec_upload(const Cmd *c) {
             if (dpsm == 0x13) {
                 const uint16_t *in = sIn8[y & 63];
                 uint32_t base = (dbp + (y >> 6) * 32 * (bw >> 1)) << 8;
-                for (j = 0; j < run; j++, x++) {
-                    vram8[(base + (((x & 0x7FF) >> 7) << 13) + in[x & 127]) & 0x3FFFFF] = p[i + j];
+                for (j = 0; j < run;) {
+                    /* the pixels up to the next page column (128 wide) go into one 8 KB page: where it does not wrap
+                       around GS memory's end (the mask then changes no address), without the mask (the window
+                       thread's uploads: 8-bit textures, about a tenth of its time in a fight) */
+                    uint32_t xs = x & 0x7FF, n = 128 - (xs & 127), pg = base + ((xs >> 7) << 13), k;
+                    n = n < run - j ? n : run - j;
+                    if (pg + 0x1FFF <= 0x3FFFFF) {
+                        uint8_t *dst = vram8 + pg;
+                        const uint8_t *src = p + i + j;
+                        const uint16_t *col = in + (xs & 127);
+                        for (k = 0; k < n; k++) {
+                            dst[col[k]] = src[k];
+                        }
+                    } else {
+                        for (k = 0; k < n; k++) {
+                            vram8[(base + ((((x + k) & 0x7FF) >> 7) << 13) + in[(x + k) & 127]) & 0x3FFFFF] = p[i + j + k];
+                        }
+                    }
+                    j += n;
+                    x += n;
                 }
             } else if (dpsm == 0x14) {
                 const uint16_t *in = sIn4[y & 127];
                 uint32_t base = (dbp + (y >> 7) * 32 * (bw >> 1)) << 9;
-                for (j = 0; j < run; j++, x++) {
-                    uint32_t a = base + (((x & 0x7FF) >> 7) << 14) + in[x & 127], k = i + j;
-                    uint8_t *b = &vram8[(a >> 1) & 0x3FFFFF];
-                    uint32_t cc = (p[k >> 1] >> ((k & 1) * 4)) & 15;
-                    *b = (a & 1) ? (uint8_t)((*b & 0x0F) | cc << 4) : (uint8_t)((*b & 0xF0) | cc);
+                for (j = 0; j < run;) { /* as 8 bits: a page column's pixels into one page (base is even) */
+                    uint32_t xs = x & 0x7FF, n = 128 - (xs & 127), pg = base + ((xs >> 7) << 14), k;
+                    n = n < run - j ? n : run - j;
+                    if ((pg >> 1) + 0x1FFF <= 0x3FFFFF) {
+                        uint8_t *dst = vram8 + (pg >> 1);
+                        const uint16_t *col = in + (xs & 127);
+                        for (k = 0; k < n; k++) {
+                            uint32_t a = col[k], s = i + j + k, cc = (p[s >> 1] >> ((s & 1) * 4)) & 15;
+                            uint8_t *b = &dst[a >> 1];
+                            *b = (a & 1) ? (uint8_t)((*b & 0x0F) | cc << 4) : (uint8_t)((*b & 0xF0) | cc);
+                        }
+                    } else {
+                        for (k = 0; k < n; k++) {
+                            uint32_t a = base + ((((x + k) & 0x7FF) >> 7) << 14) + in[(x + k) & 127], s = i + j + k;
+                            uint8_t *b = &vram8[(a >> 1) & 0x3FFFFF];
+                            uint32_t cc = (p[s >> 1] >> ((s & 1) * 4)) & 15;
+                            *b = (a & 1) ? (uint8_t)((*b & 0x0F) | cc << 4) : (uint8_t)((*b & 0xF0) | cc);
+                        }
+                    }
+                    j += n;
+                    x += n;
                 }
             } else if (dpsm == 0x00) {
                 const uint16_t *in = sIn32[y & 31];

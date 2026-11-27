@@ -72,6 +72,13 @@
 #include "plat_settings.h"
 #include "plat_mods.h"
 
+/* The port builds with -fno-builtin (the game's own string functions), so every memset / memcpy / memcmp was a call
+   through plat_libc.c's wrappers into the C library, a dozen per primitive (key, state record, depth writers): the
+   compiler's own copies and compares of the fixed sizes instead (the same bytes; other sizes still call). */
+#define memset __builtin_memset
+#define memcpy __builtin_memcpy
+#define memcmp __builtin_memcmp
+
 /* ------------------------------------------------------------------------------------------------ GL */
 
 typedef unsigned int GLenum, GLuint, GLbitfield;
@@ -797,6 +804,13 @@ static const char *const kSplitWhy[] = {"after a flush", "target", "depth target
                                         "replacement", "two-pass overlap"};
 static uint32_t sSplitBy[sizeof kSplitWhy / sizeof kSplitWhy[0]];
 
+/* Whether two keys are equal (memcmp's answer: struct Key has no padding), without a call into the C library. */
+static int key_eq(const Key *a, const Key *b) {
+    return ((a->rt ^ b->rt) | (a->zrt ^ b->zrt) | (a->src ^ b->src) | (a->kind ^ b->kind) | (a->blend ^ b->blend) |
+            (a->dfunc ^ b->dfunc) | (a->dwrite ^ b->dwrite) | (a->prog ^ b->prog) | (a->cmask ^ b->cmask) | (a->pass ^ b->pass) |
+            (a->fmask ^ b->fmask) | (a->fdwrite ^ b->fdwrite) | (int)(a->repl ^ b->repl)) == 0;
+}
+
 static int key_diff(const Key *a, const Key *b) {
     const int f[12][2] = {{a->rt, b->rt}, {a->zrt, b->zrt}, {a->src, b->src}, {a->kind, b->kind}, {a->blend, b->blend},
                           {a->dfunc, b->dfunc}, {a->dwrite, b->dwrite}, {a->prog, b->prog}, {a->cmask, b->cmask},
@@ -880,14 +894,23 @@ static uint8_t sBitsAny[512];
 static int sBitsPushes;        /* pages with sBitsPush */
 static GLuint sBitsTex, sProgBits;
 static struct { GLint rect, target, pass; } uBits;
-static uint64_t sClutHash;
+static uint64_t sClutHash;     /* the CLUT buffer's content (clut_hash) */
 static uint32_t sDirtyEpoch, sCheckedEpoch; /* bumped when a target becomes dirty: sDirtyAny is then made again */
 static int sChecked;
 static uint64_t sSnapCopies, sSnapPixels; /* snapshot updates and the target pixels they copied (TTT_FRAMES report) */
 static uint32_t sSnapCheckEvery = UINT32_MAX, sSnapChecks, sSnapMismatch; /* TTT_GS_SNAPCHECK=n: every n-th update compared whole */
 static uint32_t sSelfSnaps; /* 1x: primitives that sampled the target they draw into from its snapshot (self_source) */
-static uint32_t sDirtyAny[16];     /* the CLUT buffer's content (64-bit FNV-1a of its words) */
-static uint16_t sClut[512];   /* the CLUT buffer, loaded in order with the primitives */
+static uint32_t sDirtyAny[16];     /* the pages of the targets drawn since their resolve, or more (dirty_any) */
+/* The CLUT buffer, loaded in order with the primitives: sClutOwn, or a kept load's buffer (clut()'s lru) that a load
+   alike gave, read in place instead of copied (1 KB at most of the 5,000 loads a VBlank); clut_own() before a write. */
+static uint16_t sClutOwn[512];
+static uint16_t *sClut = sClutOwn;
+static void clut_own(void) {
+    if (sClut != sClutOwn) {
+        memcpy(sClutOwn, sClut, sizeof sClutOwn);
+        sClut = sClutOwn;
+    }
+}
 static uint32_t (*sPal)[256];  /* CLUT rows waiting for the next draw call */
 static uint8_t sPalA[PAL_ROWS][2]; /* per CLUT row: its entries' smallest and largest alpha */
 static uint32_t sPalNext, sPalUp;
@@ -962,17 +985,36 @@ typedef struct Geo {
 } Geo;
 /* The last primitives that wrote depth wherever they passed their depth test, since the last one with ALWAYS: depth
    only grew since, so each one's pixels hold its depth or more (see same_depth()). valid: how many (up to ZSET, the
-   newest at head - 1); h: their vertices' hash. */
+   newest at n - 1); h: their vertices' hash. n numbers them as they come (the k-th in slot (k - 1) % ZSET), chained
+   by hash (bucket: the number of the newest with h % ZSET, prev: of the one before it with the same; 0 none), so a
+   look walks the few of its hash instead of all of them: the numbers of the `valid` newest are n - valid + 1 .. n,
+   and a slot written again holds a number past the older ones', where the walk has stopped already. */
 #define ZSET 64
-static struct { int valid, zrt, head; uint32_t h[ZSET]; Geo g[ZSET]; } sLastZ;
+static struct { int valid, zrt; uint64_t n, bucket[ZSET], prev[ZSET]; uint32_t h[ZSET]; Geo g[ZSET]; } sLastZ;
 static int sZSet = -1;      /* how many it keeps: TTT_GS_ZSET (1: only the last one, as before) */
 
+/* Whether two primitives have the same vertices (positions and Z, memcmp's answer). */
+static int geo_same(const Geo *a, const Geo *b) {
+    uint32_t diff = 0;
+    int i, j;
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 3; j++) {
+            diff |= (uint32_t)(a->xyz[i][j] ^ b->xyz[i][j]);
+        }
+    }
+    return diff == 0;
+}
+
+/* Only a filter before the whole comparison (same_depth): equal geometry gives an equal hash, so which hash it is
+   changes no match. A word at a time (a byte at a time was 6% of the window thread's time in a fight). */
 static uint32_t geo_hash(const Geo *g) {
-    const uint8_t *b = (const uint8_t *)g->xyz;
     uint32_t h = 2166136261u ^ (uint32_t)g->type;
-    size_t i;
-    for (i = 0; i < sizeof g->xyz; i++) {
-        h = (h ^ b[i]) * 16777619u;
+    int i, j;
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 3; j++) {
+            h = (h ^ (uint32_t)g->xyz[i][j]) * 16777619u;
+            h ^= h >> 15;
+        }
     }
     return h;
 }
@@ -1339,15 +1381,35 @@ enum { T_RESOLVE, T_UPLOAD, T_COPY, T_CLUT, T_SHOW, T_N };
 static uint64_t sPassNs[T_N], sInner;
 static uint32_t sGlCpu0; /* the window thread's CPU time (ms) at the pacing VBlank */
 static uint64_t sGlWait0; /* its time waiting for commands then (ns) */
+static uint64_t now_ns(void);
+/* Those times and flush()'s are counted in stamp()'s ticks (sPassNs, sFlushNs, sInner) and turned into ns for the
+   report (stamp_ns) by the ticks and ns that passed since the pacing VBlank (sStamp0, sStampNs0): on x86 the time
+   stamp counter, as the C library's monotonic clock reads it, without the call (two per CLUT load, about 10,000 calls
+   a VBlank in a fight: 4% of the window thread's time here, more where the clock goes through the system). */
+static uint64_t sStamp0, sStampNs0;
+static inline uint64_t stamp(void) {
+#if defined(__x86_64__) || defined(__i386__)
+    return __builtin_ia32_rdtsc();
+#else
+    return now_ns();
+#endif
+}
+static uint64_t stamp_ns(uint64_t t) {
+    uint64_t dn = now_ns() - sStampNs0, dt = stamp() - sStamp0;
+    while (dn >= (1ull << 31) || dt >= (1ull << 31)) { /* (t % dt * dn stays within 64 bits) */
+        dn >>= 1;
+        dt >>= 1;
+    }
+    return dt == 0 ? t : t / dt * dn + t % dt * dn / dt;
+}
 #define TIMED(cat, call) do { \
-        uint64_t t0_ = now_ns(), i0_ = sInner, e_; \
+        uint64_t t0_ = stamp(), i0_ = sInner, e_; \
         call; \
-        e_ = now_ns() - t0_; \
+        e_ = stamp() - t0_; \
         if (sPaceOn) { sPassNs[cat] += e_ - (sInner - i0_); } \
         sInner = i0_ + e_; \
     } while (0)
 static void flush(int why);
-static uint64_t now_ns(void);
 static void rt_drop(int i);
 
 /* Writes target i back into GS memory (the mirror) if it was drawn since its last resolve. */
@@ -1419,9 +1481,31 @@ static int drew_over(int i, const uint32_t *set, uint32_t mask) {
     return set_overlaps(r->dpages, set);
 }
 
+/* The pages of the targets drawn since their last resolve, or more (made again only when a target became dirty: those
+   resolved or dropped since stay in): a set that misses them has no page drew_over() finds. */
+static const uint32_t *dirty_any(void) {
+    if (sDirtyEpoch != sCheckedEpoch || !sChecked) { /* the targets drew elsewhere since: the union of their pages */
+        int i, w;
+        memset(sDirtyAny, 0, sizeof sDirtyAny);
+        for (i = 0; i < MAX_RT; i++) {
+            if (sRt[i].used && sRt[i].dirty) {
+                for (w = 0; w < 16; w++) {
+                    sDirtyAny[w] |= sRt[i].pages[w];
+                }
+            }
+        }
+        sCheckedEpoch = sDirtyEpoch;
+        sChecked = 1;
+    }
+    return sDirtyAny;
+}
+
 /* Resolves every target that drew pages of `set` with bytes `mask`. */
 static void resolve_over(const uint32_t *set, uint32_t mask) {
     int i;
+    if (!set_overlaps(dirty_any(), set)) { /* (a CLUT load each batch: most often none) */
+        return;
+    }
     for (i = 0; i < MAX_RT; i++) {
         if (drew_over(i, set, mask)) {
             resolve(i);
@@ -1490,11 +1574,36 @@ static void drop_over(const uint32_t *set, uint32_t mask, int keep) {
     }
 }
 
+/* rt_get's last answer per kind (colour, depth) for the same arguments: a target is the only one of its buffer (one is
+   made only when none matches), so while that one is still there with as many rows, rt_find finds it. */
+typedef struct { uint32_t bp, bw, psm, rows, need; int i; } RtLast;
+static RtLast sRtLast[2] = {{0, 0, 0, 0, 0, -1}, {0, 0, 0, 0, 0, -1}};
+static int rt_find(int depth, uint32_t bp, uint32_t bw, uint32_t psm, uint32_t rows);
+
 /* The target for buffer (bp, bw, psm) with at least `rows` rows (created, grown and loaded as needed). */
-static int rt_get(int depth, uint32_t bp, uint32_t bw, uint32_t psm, uint32_t rows) {
-    uint32_t ph = page_height(psm), set[16];
+static inline int rt_get(int depth, uint32_t bp, uint32_t bw, uint32_t psm, uint32_t rows) {
+    int j = sRtLast[depth].i;
+    if (j >= 0 && sRtLast[depth].bp == bp && sRtLast[depth].bw == bw && sRtLast[depth].psm == psm && sRtLast[depth].rows == rows) {
+        const Rt *r = &sRt[j];
+        if (r->used && r->depth == depth && r->bp == bp && r->bw == (bw == 0 ? 1 : bw) && r->psm == psm &&
+            sRtLast[depth].need <= r->rows) {
+            return j;
+        }
+    }
+    return rt_find(depth, bp, bw, psm, rows);
+}
+
+static __attribute__((noinline)) int rt_find(int depth, uint32_t bp, uint32_t bw, uint32_t psm, uint32_t rows) {
+    RtLast *last = sRtLast;
+    uint32_t ph, set[16];
     int i, slot = -1;
 
+    last[depth].bp = bp;
+    last[depth].bw = bw;
+    last[depth].psm = psm;
+    last[depth].rows = rows;
+    last[depth].i = -1;
+    ph = page_height(psm);
     if (bw == 0) {
         bw = 1;
     }
@@ -1506,6 +1615,8 @@ static int rt_get(int depth, uint32_t bp, uint32_t bw, uint32_t psm, uint32_t ro
         Rt *r = &sRt[i];
         if (r->used && r->depth == depth && r->bp == bp && r->bw == bw && r->psm == psm) {
             if (rows <= r->rows) {
+                last[depth].need = rows;
+                last[depth].i = i;
                 return i;
             }
             /* grow: the texture is as high as the rows (T37: scaled targets), so the target is written back and
@@ -1549,6 +1660,8 @@ static int rt_get(int depth, uint32_t bp, uint32_t bw, uint32_t psm, uint32_t ro
         rt_load(slot, 0, rows);
     }
     sGlStat.rts++;
+    last[depth].need = rows;
+    last[depth].i = slot;
     return slot;
 }
 
@@ -1666,7 +1779,7 @@ static void merge_batches(void) {
             x.blend = y.blend = 1;
             x.prog &= ~PROG_SINGLE;
             y.prog &= ~PROG_SINGLE;
-            if (memcmp(&x, &y, sizeof x) == 0) {
+            if (key_eq(&x, &y)) {
                 a->k = x;
                 a->count += b->count;
                 sMerged++;
@@ -1692,7 +1805,7 @@ static void flush(int why) {
     }
     sFlushes++;
     sFlushBy[why]++;
-    t0 = now_ns();
+    t0 = stamp();
     push();
     pal_upload();
     /* Both go after what earlier flushes wrote, unsynchronised (the GPU still reads those parts, never these); a ring
@@ -1709,7 +1822,7 @@ static void flush(int why) {
         sVbBase = 0;
     }
     ring_write(GL_ARRAY_BUFFER, sVbBase == 0, (GLintptr)sVbBase * (GLintptr)sizeof(GlVtx), (GLsizeiptr)sNv * (GLsizeiptr)sizeof(GlVtx), sV);
-    t1 = t0 != 0 ? now_ns() : 0;
+    t1 = stamp();
     merge_batches();
     gl.BindVertexArray(sVao);
     for (i = 0; i < sNb; i++) {
@@ -1824,7 +1937,7 @@ static void flush(int why) {
     sVbBase += sNv;
     plain_state();
     {
-        uint64_t e = now_ns() - t0;
+        uint64_t e = stamp() - t0;
         sInner += e;
         if (sPaceOn) {
             sFlushNs[0] += e;
@@ -2088,13 +2201,17 @@ static void key_of(const Draw *d, int rt, int zrt, int kind, int outcome, Key *k
             sGlStat.colclamp++;
         }
     }
-    for (i = 0; i < 4; i++) {
-        uint32_t b = (m >> (8 * i)) & 0xFF;
-        if (b != 0xFF) {
-            cmask |= 1 << i;
-        }
-        if (b != 0 && b != 0xFF) {
-            sGlStat.fbmsk++;
+    if (m == 0) {
+        cmask = 15; /* (most primitives: every byte written) */
+    } else {
+        for (i = 0; i < 4; i++) {
+            uint32_t b = (m >> (8 * i)) & 0xFF;
+            if (b != 0xFF) {
+                cmask |= 1 << i;
+            }
+            if (b != 0 && b != 0xFF) {
+                sGlStat.fbmsk++;
+            }
         }
     }
     if (d->date) {
@@ -2164,14 +2281,15 @@ static void same_depth(const Cmd *c, Key *k) {
     if (!k->dwrite) {
         if (sLastZ.valid && sLastZ.zrt == k->zrt && k->pass != 2 && (k->dfunc == GL_GEQUAL || k->dfunc == GL_GREATER)) {
             uint32_t h;
-            int i, j;
+            uint64_t q;
+            int j;
             geo_of(c, &g);
             h = geo_hash(&g);
-            for (i = 0; i < sLastZ.valid; i++) { /* newest first: a later pass of the same strip */
-                const Geo *z;
-                j = (sLastZ.head - 1 - i) & (ZSET - 1);
+            for (q = sLastZ.bucket[h & (ZSET - 1)]; q != 0 && sLastZ.n - q < (uint64_t)sLastZ.valid; q = sLastZ.prev[j]) {
+                const Geo *z; /* (newest first: a later pass of the same strip) */
+                j = (int)((q - 1) & (ZSET - 1));
                 z = &sLastZ.g[j];
-                if (sLastZ.h[j] == h && g.type == z->type && memcmp(g.xyz, z->xyz, sizeof g.xyz) == 0 && g.sc[0] >= z->sc[0] &&
+                if (sLastZ.h[j] == h && g.type == z->type && geo_same(&g, z) && g.sc[0] >= z->sc[0] &&
                     g.sc[1] <= z->sc[1] && g.sc[2] >= z->sc[2] && g.sc[3] <= z->sc[3]) {
                     k->dwrite = 1; /* where it passes, the depth there is its own: writing it changes nothing */
                     break;
@@ -2185,8 +2303,7 @@ static void same_depth(const Cmd *c, Key *k) {
         if (k->dfunc == GL_ALWAYS || sLastZ.zrt != k->zrt) {
             sLastZ.valid = 0; /* may have lowered the depth under the earlier ones */
         }
-        j = sLastZ.head;
-        sLastZ.head = (j + 1) & (ZSET - 1);
+        j = (int)(sLastZ.n++ & (ZSET - 1));
         if (sZSet < 0) {
             const char *e = getenv("TTT_GS_ZSET");
             sZSet = e != NULL && atoi(e) >= 1 && atoi(e) <= ZSET ? atoi(e) : ZSET;
@@ -2195,6 +2312,8 @@ static void same_depth(const Cmd *c, Key *k) {
         sLastZ.zrt = k->zrt;
         geo_of(c, &sLastZ.g[j]);
         sLastZ.h[j] = geo_hash(&sLastZ.g[j]);
+        sLastZ.prev[j] = sLastZ.bucket[sLastZ.h[j] & (ZSET - 1)];
+        sLastZ.bucket[sLastZ.h[j] & (ZSET - 1)] = sLastZ.n;
     } else if (sLastZ.zrt == k->zrt) {
         sLastZ.valid = 0;
     }
@@ -2272,20 +2391,7 @@ static int texture_hazard(const Draw *d, const Cmd *c, int snap, int self) {
         sTexPages.valid = 1;
     }
     sCause = 0;
-    if (sDirtyEpoch != sCheckedEpoch || !sChecked) { /* the targets drew elsewhere since: the union of their pages */
-        memset(sDirtyAny, 0, sizeof sDirtyAny);
-        for (i = 0; i < MAX_RT; i++) {
-            if (sRt[i].used && sRt[i].dirty) {
-                int w;
-                for (w = 0; w < 16; w++) {
-                    sDirtyAny[w] |= sRt[i].pages[w];
-                }
-            }
-        }
-        sCheckedEpoch = sDirtyEpoch;
-        sChecked = 1;
-    }
-    if (!set_overlaps(sDirtyAny, sTexPages.pages)) {
+    if (!set_overlaps(dirty_any(), sTexPages.pages)) {
         return 0;
     }
     for (i = 0; i < MAX_RT; i++) {
@@ -3055,7 +3161,16 @@ static void prim(const Cmd *c) {
         st[11] = replS[1];
         sTpStat.replaced++;
     }
-    newState = sNs == 0 || memcmp(st, sS[sNs - 1], sizeof st) != 0;
+    newState = 1;
+    if (sNs != 0) { /* the last state record again? (memcmp's answer, inline) */
+        const uint32_t *l = sS[sNs - 1];
+        uint32_t diff = 0;
+        int i;
+        for (i = 0; i < 12; i++) {
+            diff |= st[i] ^ l[i];
+        }
+        newState = diff != 0;
+    }
     { /* A two-pass batch draws all its passing pixels, then all its failing ones. A primitive with a new state record
          joins it only where it meets none of the batch's pixels, so that order changes nothing; FB_ONLY alpha-tested
          stages then draw in a few batches, not one per primitive with depth writes switched twice each. */
@@ -3073,13 +3188,13 @@ static void prim(const Cmd *c) {
                 sh.by1 = ((v[i].y + 15) >> 4) > sh.by1 ? (v[i].y + 15) >> 4 : sh.by1;
             }
             sh.bx0--, sh.bx1++, sh.by0--, sh.by1++;
-            if (b != NULL && b->disjoint && sShapes < MAX_SHAPES && memcmp(&k, &b->k, sizeof k) == 0) {
+            if (b != NULL && b->disjoint && sShapes < MAX_SHAPES && key_eq(&k, &b->k)) {
                 for (apart = 1, i = 0; i < sShapes && apart; i++) {
                     apart = shapes_apart(&sh, &sShape[i]);
                 }
             }
         }
-        if (b == NULL || memcmp(&k, &b->k, sizeof k) != 0 || (k.pass == 2 && newState && !apart)) {
+        if (b == NULL || !key_eq(&k, &b->k) || (k.pass == 2 && newState && !apart)) {
             sSplitBy[b == NULL ? 0 : key_diff(&k, &b->k)]++;
             b = &sB[sNb++];
             b->k = k;
@@ -3178,10 +3293,15 @@ static void upload(const Cmd *c) {
            bytes are all the upload's: their GPU copy is stale now. Nina's and Xiaoyu's stages upload textures over
            pages drawn the same frame: before, each upload read back 6 to 12 pages (each a wait for the GPU). */
         memcpy(set, touched, sizeof set);
-        for (p = 0; p < 512; p++) {
-            if (((full[p >> 5] >> (p & 31)) & 1) && sGpuNewer[p] != 0 && !(sGpuNewer[p] & ~mask)) {
-                sGpuNewer[p] = 0;
-                sGpuPages--;
+        for (w = 0; w < 16; w++) {
+            uint32_t bits = full[w];
+            while (bits != 0) {
+                p = (int)(w * 32 + (uint32_t)__builtin_ctz(bits));
+                bits &= bits - 1;
+                if (sGpuNewer[p] != 0 && !(sGpuNewer[p] & ~mask)) {
+                    sGpuNewer[p] = 0;
+                    sGpuPages--;
+                }
             }
         }
     }
@@ -3206,18 +3326,21 @@ static void upload(const Cmd *c) {
     }
     Gs_CpuUpload(c);
     sMemGen++;
-    for (p = 0; p < 512; p++) {
-        if ((over[p >> 5] >> (p & 31)) & 1) {
-            sBitsPushes += !sBitsPush[p];
-            sBitsPush[p] = 1;
-            sBitsAny[p] |= (uint8_t)mask;
-        } else if ((set[p >> 5] >> (p & 31)) & 1) {
-            sCpuDirty[p] |= (uint8_t)mask;
-        } else {
-            continue;
+    for (w = 0; w < 16; w++) { /* the pages in order (over and set are apart) */
+        uint32_t bits = over[w] | set[w];
+        while (bits != 0) {
+            p = (int)(w * 32 + (uint32_t)__builtin_ctz(bits));
+            bits &= bits - 1;
+            if ((over[w] >> (p & 31)) & 1) {
+                sBitsPushes += !sBitsPush[p];
+                sBitsPush[p] = 1;
+                sBitsAny[p] |= (uint8_t)mask;
+            } else {
+                sCpuDirty[p] |= (uint8_t)mask;
+            }
+            sPageGen[p] = ++sGenClock;
+            sPageDrawn[p] &= (uint8_t)~mask;
         }
-        sPageGen[p] = ++sGenClock;
-        sPageDrawn[p] &= (uint8_t)~mask;
     }
     sTexPages.valid = 0;
 }
@@ -3251,14 +3374,23 @@ static void copy(const Cmd *c) {
     sTexPages.valid = 0;
 }
 
+/* The buffer's identity (equal buffers, equal hashes): FNV-1a over its words in four interleaved lanes, then over the
+   lanes, so that the four chains of multiplications overlap (one chain was 2% of the window thread's time). */
 static uint64_t clut_hash(void) {
-    uint64_t h = 14695981039346656037ull;
-    uint32_t i, w;
-    for (i = 0; i < 512; i += 2) {
-        w = (uint32_t)sClut[i] | (uint32_t)sClut[i + 1] << 16;
-        h = (h ^ w) * 1099511628211ull;
+    uint64_t h[4] = {14695981039346656037ull, 14695981039346656037ull ^ 1, 14695981039346656037ull ^ 2,
+                     14695981039346656037ull ^ 3}, r = 14695981039346656037ull;
+    uint32_t i, l, w;
+    for (i = 0; i < 512; i += 8) {
+        for (l = 0; l < 4; l++) {
+            w = (uint32_t)sClut[i + 2 * l] | (uint32_t)sClut[i + 2 * l + 1] << 16;
+            h[l] = (h[l] ^ w) * 1099511628211ull;
+        }
     }
-    return h & 0x7FFFFFFFFFFFFFFFull; /* the top bit: a buffer the GPU holds part of */
+    for (l = 0; l < 4; l++) {
+        r = (r ^ h[l]) * 1099511628211ull;
+        r ^= r >> 32;
+    }
+    return r & 0x7FFFFFFFFFFFFFFFull; /* the top bit: a buffer the GPU holds part of */
 }
 
 /* Gs_ClutKnown for a CLUT load over pages the GPU drew, kept per load (the fields it reads) while its pages `set` are
@@ -3302,18 +3434,36 @@ static int clut_known(uint64_t t0, uint64_t tc, const uint32_t set[16]) {
 }
 
 static void clut(const Cmd *c) {
+    /* The pages a load reads and its entries, kept per its fields (PSM, CBP, CPSM, CSM; TEXCLUT): the game sends a load
+       before every batch, alternating a few CLUTs, about 5,000 a VBlank in a fight. */
+    static struct { uint64_t key, ktc; uint32_t set[16], n; int valid; } pages[16];
     uint64_t t0 = c->u.clut.t0, tc = c->u.clut.texclut;
-    uint32_t set[16] = {0}, cbp = (t0 >> 37) & 0x3FFF, cpsm = (t0 >> 51) & 15, csm = (t0 >> 55) & 1;
+    uint32_t cbp = (t0 >> 37) & 0x3FFF, cpsm = (t0 >> 51) & 15, csm = (t0 >> 55) & 1;
+    uint64_t pkey = t0 & 0x00FFFFE003F00000ull, pktc = csm ? tc & 0x3FFFFF : 0;
+    const uint32_t *set;
+    uint32_t n;
 
-    if (csm) {
-        Gs_PagesOf(set, cbp, (uint32_t)(tc & 0x3F), cpsm, 0, 0x7FF, (uint32_t)((tc >> 12) & 0x3FF), (uint32_t)((tc >> 12) & 0x3FF));
-    } else {
-        Gs_PagesOf(set, cbp, 1, cpsm, 0, 15, 0, 15);
+    {
+        uint32_t slot = (cbp ^ cbp >> 4 ^ (uint32_t)(pktc >> 12)) & 15;
+        if (!pages[slot].valid || pages[slot].key != pkey || pages[slot].ktc != pktc) {
+            memset(pages[slot].set, 0, sizeof pages[slot].set);
+            if (csm) {
+                Gs_PagesOf(pages[slot].set, cbp, (uint32_t)(tc & 0x3F), cpsm, 0, 0x7FF, (uint32_t)((tc >> 12) & 0x3FF), (uint32_t)((tc >> 12) & 0x3FF));
+            } else {
+                Gs_PagesOf(pages[slot].set, cbp, 1, cpsm, 0, 15, 0, 15);
+            }
+            pages[slot].n = Gs_PsmBits((uint32_t)(t0 >> 20) & 0x3F) == 8 ? 256 : 16;
+            pages[slot].key = pkey;
+            pages[slot].ktc = pktc;
+            pages[slot].valid = 1;
+        }
+        set = pages[slot].set;
+        n = pages[slot].n;
     }
     sCause = 1;
     resolve_over(set, 0xF);
     {
-        uint32_t w, gpu = 0, n = Gs_PsmBits((uint32_t)(t0 >> 20) & 0x3F) == 8 ? 256 : 16, halves[16];
+        uint32_t w, gpu = 0, halves[16];
         for (w = 0; w < 16 && !gpu; w++) {
             uint32_t bits = set[w];
             while (bits != 0 && !gpu) {
@@ -3324,10 +3474,10 @@ static void clut(const Cmd *c) {
         if (gpu && clut_known(t0, tc, set)) {
             gpu = 0; /* every bit it reads was uploaded since the GPU drew there (issue 11): the CPU copy has them */
         }
-        clut_halves(cpsm, (uint32_t)(t0 >> 56) & 31, n, halves);
         if (gpu) { /* pages the GPU drew: the load runs on the GPU, from the mirror, instead of reading them back */
             uint64_t key = t0 & 0xFFFFFFE003F00000ull, ktc = csm ? tc : 0;
             uint32_t r;
+            clut_halves(cpsm, (uint32_t)(t0 >> 56) & 31, n, halves);
             push();
             if (sLastGpuLoad.after == sClutHash && sLastGpuLoad.key == key && sLastGpuLoad.ktc == ktc && sLastGpuLoad.mirrorGen == sMirrorGen) {
                 return;
@@ -3355,11 +3505,13 @@ static void clut(const Cmd *c) {
             return;
         }
         if (sClutUnkAny) { /* a load from the CPU copy: its halves are known again */
+            clut_halves(cpsm, (uint32_t)(t0 >> 56) & 31, n, halves);
             sClutUnkAny = 0;
             for (w = 0; w < 16; w++) {
                 sClutUnk[w] &= ~halves[w];
                 sClutUnkAny |= sClutUnk[w] != 0;
             }
+            clut_own();
             Gs_ClutFill(sClut, t0, tc);
             sClutHash = sClutUnkAny ? 0x8000000000000000ull | ++sClutSerial : clut_hash();
             return;
@@ -3371,17 +3523,29 @@ static void clut(const Cmd *c) {
         static struct { uint64_t key, ktc, before, after; uint32_t gen; int valid; uint16_t buf[512]; } lru[8];
         static uint32_t next;
         uint64_t key = t0 & 0xFFFFFFE003F00000ull, ktc = csm ? tc : 0, before = sClutHash;
-        int k;
+        int k, old = -1;
         for (k = 0; k < 8; k++) {
-            if (lru[k].valid && lru[k].key == key && lru[k].ktc == ktc && lru[k].gen == sMemGen && lru[k].before == before) {
+            if (lru[k].valid && lru[k].key == key && lru[k].ktc == ktc && lru[k].before == before) {
+                if (lru[k].gen != sMemGen) {
+                    old = k; /* the same load before GS memory changed (an upload anywhere) */
+                    continue;
+                }
                 if (lru[k].after != sClutHash) {
-                    memcpy(sClut, lru[k].buf, sizeof sClut);
+                    sClut = lru[k].buf; /* (a miss writes a kept buffer only after clut_own) */
                     sClutHash = lru[k].after;
                 }
                 return;
             }
         }
+        clut_own();
         Gs_ClutFill(sClut, t0, tc);
+        /* Most often the change was elsewhere and the buffer is the one that load gave: then so is its hash (a
+           function of the buffer), without hashing it again (each a chain of 256 multiplications). */
+        if (old >= 0 && memcmp(lru[old].buf, sClut, sizeof sClutOwn) == 0) {
+            lru[old].gen = sMemGen;
+            sClutHash = lru[old].after;
+            return;
+        }
         sClutHash = clut_hash();
         k = (int)(next++ & 7);
         lru[k].valid = 1;
@@ -3390,7 +3554,7 @@ static void clut(const Cmd *c) {
         lru[k].gen = sMemGen;
         lru[k].before = before;
         lru[k].after = sClutHash;
-        memcpy(lru[k].buf, sClut, sizeof sClut);
+        memcpy(lru[k].buf, sClut, sizeof sClutOwn);
     }
 }
 
@@ -3729,6 +3893,8 @@ static void show(const Cmd *c) {
             sPaceOn = 1;
             sGlCpu0 = Gs_GlCpuMs();
             sGlWait0 = Gs_GlWaitNs();
+            sStamp0 = stamp();
+            sStampNs0 = now_ns();
         }
         gpu_tick();
         if (sPaceOn) {
@@ -3832,7 +3998,8 @@ static void state_cmd(const Cmd *c) {
             sRt[i].dirty = 0; /* (not written back: the loaded memory replaces it) */
             rt_drop(i);
         }
-        memcpy(sClut, c->u.state.clut, sizeof sClut);
+        sClut = sClutOwn;
+        memcpy(sClut, c->u.state.clut, sizeof sClutOwn);
         memset(sCpuDirty, 0xF, sizeof sCpuDirty);
         sStates[1]++;
     } else {
@@ -3850,13 +4017,14 @@ static void state_cmd(const Cmd *c) {
             gl.BindFramebuffer(GL_READ_FRAMEBUFFER, sClutFbo[sClutGpu & 1]);
             gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
             gl.ReadPixels(0, (GLint)((sClutGpu >> 1) % CLUT_ROWS), 512, 1, GL_RED_INTEGER, GL_UNSIGNED_SHORT, row);
+            clut_own();
             for (h = 0; h < 512; h++) {
                 if ((sClutUnk[h >> 5] >> (h & 31)) & 1) {
                     sClut[h] = row[h];
                 }
             }
         }
-        memcpy(c->u.state.clut, sClut, sizeof sClut);
+        memcpy(c->u.state.clut, sClut, sizeof sClutOwn);
         sStates[0]++;
     }
     state_reset();
@@ -4209,14 +4377,14 @@ void Gl_Report(void) {
             printf("ttt: gl: texture uploads: %u through the pixel buffer ring, %u from memory (TTT_GL_PBO %s)\n", sTexUploads[1],
                    sTexUploads[0], sPboOn ? "on" : "off");
             {
-                uint64_t done = sFlushNs[0], cpu = (uint64_t)(Gs_GlCpuMs() - sGlCpu0) * 1000000ull;
+                uint64_t done = stamp_ns(sFlushNs[0]), cpu = (uint64_t)(Gs_GlCpuMs() - sGlCpu0) * 1000000ull;
                 printf("ttt: gl: window thread per VBlank picture from VBlank %u: CPU %u.%02u ms; flushes %u.%02u,", (unsigned)sPaceFrom,
                        hundredths(cpu / shows) / 100, hundredths(cpu / shows) % 100, hundredths(done / shows) / 100, hundredths(done / shows) % 100);
                 for (i = 0; i < T_N; i++) {
                     static const char *const names[T_N] = {"resolves", "uploads", "copies", "CLUT loads", "pictures"};
-                    printf(" %s %u.%02u%s", names[i], hundredths(sPassNs[i] / shows) / 100, hundredths(sPassNs[i] / shows) % 100,
-                           i + 1 < T_N ? "," : "");
-                    done += sPassNs[i];
+                    uint64_t ns = stamp_ns(sPassNs[i]);
+                    printf(" %s %u.%02u%s", names[i], hundredths(ns / shows) / 100, hundredths(ns / shows) % 100, i + 1 < T_N ? "," : "");
+                    done += ns;
                 }
                 printf(" ms (swap %u.%02u); primitives and the rest %u.%02u ms; waiting for commands %u.%02u ms\n",
                        hundredths(sSwapSum / shows) / 100, hundredths(sSwapSum / shows) % 100,
@@ -4228,8 +4396,8 @@ void Gl_Report(void) {
                 printf("%s %s %u", i ? "," : "", kFlushWhy[i], sFlushBy[i]);
             }
             printf("; from VBlank %u: %u.%02u ms in flushes per VBlank picture (%u.%02u uploading)\n", (unsigned)sPaceFrom,
-                   hundredths(sFlushNs[0] / shows) / 100, hundredths(sFlushNs[0] / shows) % 100,
-                   hundredths(sFlushNs[1] / shows) / 100, hundredths(sFlushNs[1] / shows) % 100);
+                   hundredths(stamp_ns(sFlushNs[0]) / shows) / 100, hundredths(stamp_ns(sFlushNs[0]) / shows) % 100,
+                   hundredths(stamp_ns(sFlushNs[1]) / shows) / 100, hundredths(stamp_ns(sFlushNs[1]) / shows) % 100);
             if (sGpu.on) {
                 uint64_t mean = sGpu.n ? sGpu.sum / sGpu.n : 0;
                 printf("ttt: gl: GPU time per VBlank picture from VBlank %u: %u measured, %u dropped, mean %u.%02u ms, max %u.%02u ms, "
