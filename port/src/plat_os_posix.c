@@ -100,6 +100,13 @@ int PlatOs_RunWait(char *const argv[]) {
 /* plat_crash.c */
 int PlatOs_OnMainThread(void) { return syscall(SYS_gettid) == getpid_got(); }
 
+void PlatOs_SleepNs(uint64_t ns) {
+    struct timespec ts;
+    ts.tv_sec = (time_t)(ns / 1000000000ull);
+    ts.tv_nsec = (long)(ns % 1000000000ull);
+    nanosleep(&ts, NULL);
+}
+
 /* ---------------------------------------------------------------------------------------------- fixed-address memory */
 
 /* plat_mem.c: a memfd */

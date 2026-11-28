@@ -68,6 +68,31 @@ static DWORD sMainThread;
 __attribute__((constructor)) static void main_thread(void) { sMainThread = GetCurrentThreadId(); }
 int PlatOs_OnMainThread(void) { return GetCurrentThreadId() == sMainThread; }
 
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+
+/* One high-resolution waitable timer per calling thread (Windows 10 1803 and later); without one, Sleep: whole
+   milliseconds, or Sleep(0) (the rest of the time slice) for less. */
+void PlatOs_SleepNs(uint64_t ns) {
+    static __thread HANDLE timer;
+    static __thread int tried;
+    LARGE_INTEGER due;
+    if (!tried) {
+        tried = 1;
+        timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    }
+    due.QuadPart = -(LONGLONG)((ns + 99) / 100); /* relative, in 100 ns units */
+    if (due.QuadPart == 0) {
+        due.QuadPart = -1;
+    }
+    if (timer != NULL && SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) {
+        WaitForSingleObject(timer, INFINITE);
+        return;
+    }
+    Sleep((DWORD)(ns / 1000000ull));
+}
+
 int PlatOs_MkDir(const char *path, int mode) { /* mkdir(path, mode) -> CreateDirectoryW (no modes) */
     wchar_t w[1024];
     (void)mode;

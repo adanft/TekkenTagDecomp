@@ -96,6 +96,11 @@ enum { PLAT_SYM_NOTYPE = 0, PLAT_SYM_OBJECT = 1, PLAT_SYM_FUNC = 2 };
 int PlatOs_SelfImage(void (*seg)(void *ctx, uint32_t va, uint32_t size),
                      void (*sym)(void *ctx, const char *name, uint32_t value, int type), void *ctx);
 
+/* Gives the CPU back for about ns nanoseconds, a fraction of a millisecond included. Windows: a high-resolution
+   waitable timer (mingw-w64's nanosleep rounds down to whole milliseconds, so a 0.2 ms wait returned at once and the
+   game thread spun through its wait for the next VBlank, taking the core from its other hardware thread). */
+void PlatOs_SleepNs(uint64_t ns);
+
 #ifndef _WIN32
 /* ---------------------------------------------------------------------------------------------- POSIX (Linux) */
 #include <dirent.h>

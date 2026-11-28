@@ -586,12 +586,12 @@ static __attribute__((noinline)) int rt_waiting(void) {
    added). Headless runs never pause. */
 int Port_WindowPaused(void);
 int Port_WindowClosed(void);
+void PlatOs_SleepNs(uint64_t ns); /* plat_os_posix.c, plat_os_win32.c */
 static void pause_off(void *p) {
     uint64_t t0 = rt_scale(host_ns()); /* on the scaled clock: the speed may change while paused */
     (void)p;
     while (Port_WindowPaused() && !Port_WindowClosed()) {
-        struct timespec ts = { 0, 5000000 };
-        nanosleep(&ts, NULL);
+        PlatOs_SleepNs(5000000u);
     }
     sHostStart += rt_scale(host_ns()) - t0;
 }
@@ -622,8 +622,7 @@ void Port_HwPoll(void) {
            work: hundreds of them a frame, each sleeping 0.2 ms, made the character select and the fight one game frame
            in five VBlanks (T38 b0). */
         if (rt_waiting() && next > to && next - to > BUSCLK / 1000ull) {
-            struct timespec ts = { 0, 200000 };
-            nanosleep(&ts, NULL);
+            PlatOs_SleepNs(200000u);
         }
         if (to < sCycles) {
             to = sCycles;

@@ -236,12 +236,7 @@ static uint64_t ns_now(void) {
     return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
-static void sleep_ns(uint64_t ns) {
-    struct timespec ts;
-    ts.tv_sec = (time_t)(ns / 1000000000ull);
-    ts.tv_nsec = (long)(ns % 1000000000ull);
-    nanosleep(&ts, NULL);
-}
+static void sleep_ns(uint64_t ns) { PlatOs_SleepNs(ns); }
 
 /* ---------------------------------------------------------------------------------------------- the inputs */
 
