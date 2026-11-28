@@ -220,6 +220,53 @@ class Video(unittest.TestCase):
         self.assertIsNotNone(g, timed.stdout[-2000:])
         self.assertGreater(int(g.group(1)), 0)
 
+    def test_gpu_time_by_kind(self):
+        """TTT_GL_TIMER=2 splits the GPU time of each VBlank picture by kind of work (draw calls, GS memory uploads, CLUT
+        work, resolves, target loads, snapshots, texture decodes, read backs, pictures, the window), and the draw calls'
+        share by class (blending, depth, texture source, alpha test), each split adding up to its whole; the picture's
+        whole GPU time is still reported. Without it neither line appears. It only measures: the same pictures, the same
+        draw calls, the same state."""
+        plain, d0 = self.run_gl("plain", TTT_PACE_FROM="100")
+        kinds, d1 = self.run_gl("kinds", TTT_PACE_FROM="100", TTT_GL_TIMER="2")
+        self.assertEqual(state(kinds), state(plain))
+        for name in ("frame_00150.png", "frame_00300.png"):
+            self.assertEqual((d1 / name).read_bytes(), (d0 / name).read_bytes(), name)
+        calls = r"ttt: gl: \d+ draw calls in \d+ batches"
+        self.assertEqual(re.search(calls, kinds.stdout).group(0), re.search(calls, plain.stdout).group(0))
+        self.assertNotIn("GPU time", plain.stdout)
+        self.assertRegex(kinds.stdout, r"ttt: gl: GPU time per VBlank picture from VBlank 100: [1-9]\d* measured")
+        k = re.search(r"ttt: gl: GPU time per VBlank picture by kind from VBlank 100: ([1-9]\d*) pictures, ([1-9]\d*) spans "
+                      r"\((\d+) dropped, an empty one \d+\.\d\d\d ms\), (\d+\.\d\d) ms measured; (.*)", kinds.stdout)
+        self.assertIsNotNone(k, kinds.stdout[-3000:])
+        entries = re.findall(r"([a-zA-Z ]+?) (\d+\.\d\d) ms (\d+\.\d)% \d+ spans(?:, |$)", k.group(5))
+        names = [e[0] for e in entries]
+        self.assertEqual(names, ["draw calls", "GS memory uploads", "CLUT rows", "CLUT on the GPU", "resolves", "target loads",
+                                 "snapshots", "texture decodes", "read backs", "pictures", "window"], k.group(0))
+        measured = float(k.group(4))
+        self.assertAlmostEqual(sum(float(e[1]) for e in entries), measured, delta=0.01 * len(entries))
+        self.assertAlmostEqual(sum(float(e[2]) for e in entries), 100.0, delta=0.1 * len(entries))
+        draws = float(entries[0][1])
+        self.assertGreater(draws, 0.0)
+        c = re.search(r"ttt: gl: GPU time per VBlank picture of draw calls by class from VBlank 100 \(ms, share of the draw "
+                      r"calls, GL primitives, GS pixels covered\): (.*)", kinds.stdout)
+        self.assertIsNotNone(c, kinds.stdout[-3000:])
+        groups = dict(g.split(": ", 1) for g in c.group(1).split("; "))
+        self.assertEqual(list(groups), ["blending", "depth", "texture", "alpha test", "top"], c.group(0))
+        expect = {"blending": ["opaque", "blended", "two-output blended"], "depth": ["off", "test", "test and write"],
+                  "texture": ["none", "texture cache", "CLUT from GS memory", "colour from GS memory", "snapshot",
+                              "replacement", "mixed"], "alpha test": ["no test", "discard", "two passes"]}
+        prims = None
+        for g, want in expect.items():
+            e = re.findall(r"([a-zA-Z -]+?) (\d+\.\d\d) ms (\d+\.\d)% (\d+) prims (\d+) px(?:, |$)", groups[g])
+            self.assertEqual([x[0] for x in e], want, groups[g])
+            self.assertAlmostEqual(sum(float(x[1]) for x in e), draws, delta=0.01 * len(e), msg=groups[g])
+            n = sum(int(x[3]) for x in e)
+            self.assertGreater(n, 0, groups[g])
+            if prims is not None:  # the same primitives in each split (means per picture, each rounded down)
+                self.assertAlmostEqual(n, prims, delta=len(e), msg=groups[g])
+            prims = n
+        self.assertRegex(groups["top"], r"^[a-zA-Z -]+/[a-zA-Z -]+/[a-zA-Z -]+/[a-zA-Z -]+ \d+\.\d\d ms \d+\.\d%")
+
     def test_texture_uploads_through_the_pixel_buffer_ring(self):
         """Texture uploads go through the pixel buffer ring by default (TTT_GL_PBO=0: from the CPU's memory, as
         before): the report counts them, and the pictures and the state are the same either way."""

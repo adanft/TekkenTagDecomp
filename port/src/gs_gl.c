@@ -140,6 +140,7 @@ typedef char GLchar;
 #define GL_QUERY_RESULT 0x8866
 #define GL_QUERY_RESULT_AVAILABLE 0x8867
 #define GL_TIME_ELAPSED 0x88BF
+#define GL_TIMESTAMP 0x8E28
 #define GL_FRAMEBUFFER 0x8D40
 #define GL_READ_FRAMEBUFFER 0x8CA8
 #define GL_DRAW_FRAMEBUFFER 0x8CA9
@@ -238,6 +239,7 @@ static struct {
     void (*EndQuery)(GLenum);
     void (*GetQueryObjectuiv)(GLuint, GLenum, GLuint *);
     void (*GetQueryObjectui64v)(GLuint, GLenum, uint64_t *);
+    void (*QueryCounter)(GLuint, GLenum); /* TTT_GL_TIMER=2 only (not in kGlFuncs: loaded then, may be missing) */
 } gl;
 
 static const struct {
@@ -1180,7 +1182,103 @@ static GLuint fbo(int c, int z) {
     return sFbo[free_].fbo;
 }
 
+/* TTT_GL_TIMER=2 (old hardware, any GPU): where each VBlank picture's GPU time goes, by kind of work. Timer queries do
+   not nest, so the GL work is timed in spans of one kind each: the code doing a kind of GPU work names it (gk_set: it
+   ends the open span when the kind changes and returns the kind before, which its caller's work goes back to after
+   it), a span begins at that kind's first GL command (gk_go: work that issues none makes no span) and ends at the next
+   change, so the CPU's time between GL work (queueing primitives) is in no span, whatever the GPU did meanwhile. Each
+   span's GL_TIME_ELAPSED query goes round a ring, read a few pictures later once available, never waited for; a span
+   that finds the ring full is not measured (dropped). Draw calls are split by class (gk_draw_kind): blending, depth,
+   texture source and alpha test, the levers of a pixel's cost, with the primitives and pixels of each. The switch off,
+   every hook below is one test of sGk. */
+enum { GK_BLENDS = 3, GK_DEPTHS = 3, GK_TEXS = 7, GK_PASSES = 3, GK_DRAWS = GK_BLENDS * GK_DEPTHS * GK_TEXS * GK_PASSES };
+enum { GK_UPLOAD = GK_DRAWS, GK_CLUTROWS, GK_CLUTGPU, GK_RESOLVE, GK_TLOAD, GK_SNAP, GK_DECODE, GK_READBACK, GK_PICTURE,
+       GK_WINDOW, GK_EMPTY, GK_N }; /* GK_EMPTY: a span with no work, one per picture (what a span alone measures) */
+#define GK_RING 16384
+static int sGk;
+static struct {
+    int want, open;           /* the kind of the GL work now (-1 none); open: 1 its span runs, 2 it found the ring full */
+    uint32_t head, tail;      /* the ring's spans issued and read */
+    uint32_t pic, readPic;    /* pictures since the pacing VBlank; the one whose spans are being read */
+    uint32_t pictures, spans, dropped;
+    GLuint q[GK_RING];
+    uint32_t qpic[GK_RING];
+    int16_t kind[GK_RING];
+    uint64_t ns[GK_N], pend[GK_N]; /* GPU time of whole pictures read; of the picture being read */
+    uint32_t nspan[GK_N];          /* spans issued, from the pacing VBlank on */
+    uint64_t prims[GK_DRAWS], px[GK_DRAWS]; /* GL primitives and GS pixels they cover, from the pacing VBlank on */
+} *sGkS;                      /* allocated with the switch only */
+/* The GL work from here on is of this kind (-1: none); returns the kind before. */
+static int gk_set(int kind) {
+    int was = sGkS->want;
+    if (kind != was) {
+        if (sGkS->open == 1) {
+            gl.EndQuery(GL_TIME_ELAPSED);
+        }
+        sGkS->open = 0;
+        sGkS->want = kind;
+    }
+    return was;
+}
+/* A GL command of the current kind follows: its span begins if none runs. */
+static void gk_go(void) {
+    uint32_t i;
+    if (sGkS->want < 0 || sGkS->open || !sPaceOn) {
+        return;
+    }
+    if (sGkS->head - sGkS->tail >= GK_RING) {
+        sGkS->open = 2;
+        sGkS->dropped++;
+        return;
+    }
+    i = sGkS->head++ % GK_RING;
+    sGkS->kind[i] = (int16_t)sGkS->want;
+    sGkS->qpic[i] = sGkS->pic;
+    gl.BeginQuery(GL_TIME_ELAPSED, sGkS->q[i]);
+    sGkS->open = 1;
+    sGkS->spans++;
+    sGkS->nspan[sGkS->want]++;
+}
+/* The GL work of a block is of this kind, the caller's again after it (GK_OUT; one per scope). */
+#define GK_IN(kind) const int gkPrev_ = sGk ? gk_set(kind) : -1
+#define GK_OUT() do { if (sGk) { gk_set(gkPrev_); } } while (0)
+
+/* A batch's class (an index below GK_DRAWS) at its draw: blending (none; one colour output; the two-output program, as
+   merged batches use), depth (none, test, written), the texture source of its primitives (none, the texture cache's
+   decoded texels, GS memory through a CLUT, GS memory direct colour, a target's snapshot, a texture pack's
+   replacement; mixed when they differ) and the alpha test (none, failing pixels discarded, a second pass for them).
+   Its primitives and the GS pixels its triangles cover are counted from the pacing VBlank on. st0: the state ring's
+   index of the flush's first record. */
+static int gk_draw_kind(const Batch *b, uint32_t st0) {
+    const Key *k = &b->k;
+    int blend = k->blend == 0 ? 0 : (k->prog & PROG_SINGLE) ? 1 : 2, depth = k->zrt < 0 ? 0 : k->dwrite ? 2 : 1;
+    int step = k->kind == 0 ? 3 : k->kind == 1 ? 2 : 1, tex = -1, c;
+    uint64_t area = 0;
+    uint32_t j, n = 0;
+    for (j = 0; j + (uint32_t)step <= b->count; j += (uint32_t)step, n++) {
+        const GlVtx *v = &sV[b->first + j];
+        const uint32_t *s = sS[v->state - st0];
+        uint32_t psm = (s[1] >> 20) & 63;
+        int t = !(s[0] & 1) ? 0 : (s[0] >> 31) ? 4 : (s[10] & 1) ? 5 : (s[9] >> 31) ? 1 :
+                psm == 0x13 || psm == 0x14 || psm == 0x1B || psm == 0x24 || psm == 0x2C ? 2 : 3;
+        tex = tex < 0 || tex == t ? t : 6;
+        if (step == 3) { /* twice the triangle's area in 1/256 pixels (12.4 coordinates) */
+            int64_t a = (int64_t)(v[1].x - v[0].x) * (v[2].y - v[0].y) - (int64_t)(v[2].x - v[0].x) * (v[1].y - v[0].y);
+            area += (uint64_t)(a < 0 ? -a : a);
+        }
+    }
+    c = ((blend * GK_DEPTHS + depth) * GK_TEXS + (tex < 0 ? 0 : tex)) * GK_PASSES + k->pass;
+    if (sPaceOn) {
+        sGkS->prims[c] += n;
+        sGkS->px[c] += area / 512;
+    }
+    return c;
+}
+
 static void rect_pass(GLint uRect, GLint uTarget, int x0, int y0, int x1, int y1, int tw, int th) {
+    if (sGk) {
+        gk_go();
+    }
     gl.Uniform4i(uRect, x0, y0, x1, y1);
     gl.Uniform2i(uTarget, tw, th);
     gl.BindVertexArray(sEmptyVao);
@@ -1235,6 +1333,9 @@ static void ring_write(GLenum target, int fresh, GLintptr at, GLsizeiptr bytes, 
 /* Rows y..y + h - 1 (w RGBA8UI texels each, packed) of the texture bound to the active unit. */
 static void tex_rows(GLint y, GLsizei w, GLsizei h, const void *data) {
     GLsizeiptr bytes = (GLsizeiptr)w * h * 4;
+    if (sGk) {
+        gk_go();
+    }
     if (!sPboOn || bytes > PBO_RING) {
         gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, y, w, h, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, data);
         sTexUploads[0]++;
@@ -1255,6 +1356,7 @@ static void tex_rows(GLint y, GLsizei w, GLsizei h, const void *data) {
 static void push(void) {
     uint32_t *vram = Gs_Vram();
     int p = 0, staged = 0;
+    GK_IN(GK_UPLOAD);
 
     while (p < 512) {
         int q;
@@ -1330,12 +1432,13 @@ static void push(void) {
     }
     gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
     gl.BindTexture(GL_TEXTURE_2D, sVramTex);
+    GK_OUT();
 }
 
 /* The CPU copy of the pages of `set` gets the bytes `mask` the GPU wrote there. */
 static void readback(const uint32_t *set, uint32_t mask) {
     uint32_t *vram = Gs_Vram(), w;
-    int any = 0;
+    int any = 0, gkPrev = -1;
 
     if (sGpuPages == 0) {
         return;
@@ -1351,8 +1454,14 @@ static void readback(const uint32_t *set, uint32_t mask) {
             if (!any) {
                 any = 1;
                 push(); /* the mirror then holds every byte: whole words come back */
+                if (sGk) {
+                    gkPrev = gk_set(GK_READBACK);
+                }
                 gl.BindFramebuffer(GL_READ_FRAMEBUFFER, sVramFbo);
                 gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
+            }
+            if (sGk) {
+                gk_go();
             }
             gl.ReadPixels(0, p * 2, 1024, 2, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, vram + p * 2048);
             sGpuNewer[p] = 0;
@@ -1366,6 +1475,9 @@ static void readback(const uint32_t *set, uint32_t mask) {
             sGlStat.readbacks++;
             sRbBy[sCause]++;
         }
+    }
+    if (sGk && any) {
+        gk_set(gkPrev);
     }
 }
 
@@ -1430,6 +1542,7 @@ static void resolve_pass(int i) {
     }
     flush(FL_RESOLVE);
     push();
+    GK_IN(GK_RESOLVE);
     r->dirty = 0;
     /* the page rows drawn since the last resolve */
     p0 = (r->bp >> 5) + (uint32_t)r->dy0 / ph * r->bw;
@@ -1447,6 +1560,7 @@ static void resolve_pass(int i) {
     gl.Uniform4uiv(uResolve.buf, 1, (const GLuint[]){r->bp, r->bw, r->psm, (GLuint)r->depth});
     gl.Uniform2i(uResolve.sm, sScale, r->m);
     rect_pass(uResolve.rect, uResolve.target, 0, (int)p0 * 2, 1024, (int)(p0 + pages) * 2, 1024, 1024);
+    GK_OUT();
     gl.ColorMask(1, 1, 1, 1);
     gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
     for (p = p0; p < p0 + pages; p++) {
@@ -1520,6 +1634,7 @@ static void rt_load(int i, uint32_t y0, uint32_t y1) {
     Rt *r = &sRt[i];
     flush(FL_TARGET);
     push();
+    GK_IN(GK_TLOAD);
     gl.BindFramebuffer(GL_FRAMEBUFFER, fbo(r->depth ? -1 : i, r->depth ? i : -1));
     gl.Viewport(0, 0, r->tw, r->th);
     gl.UseProgram(sProgLoad);
@@ -1535,6 +1650,7 @@ static void rt_load(int i, uint32_t y0, uint32_t y1) {
         gl.Uniform4uiv(uLoad.buf, 1, (const GLuint[]){r->bp, r->bw, r->psm, 0});
     }
     rect_pass(uLoad.rect, uLoad.target, 0, (int)y0 * sScale, r->tw, (int)y1 * sScale, r->tw, r->th);
+    GK_OUT();
     plain_state();
     sGlStat.loads++;
     sLastZ.valid = 0;
@@ -1705,10 +1821,12 @@ static void set_masks(int cmask, int dwrite, int *curC, int *curD) {
 /* The CLUT rows made on the CPU since the last upload. */
 static void pal_upload(void) {
     if (sPalNext > sPalUp) {
+        GK_IN(GK_CLUTROWS);
         gl.ActiveTexture(GL_TEXTURE0 + U_PAL);
         tex_rows((GLint)sPalUp, 256, (GLsizei)(sPalNext - sPalUp), sPal[sPalUp]);
         gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
         sPalUp = sPalNext;
+        GK_OUT();
     }
 }
 
@@ -1803,6 +1921,8 @@ static void flush(int why) {
     int curFbo = -1, curRt = -1, curZ = -1, curDf = -1, curBlend = -1, curPass = -1, curCmask = -1, curDmask = -1, curSrc = -1, curProg = -1;
     GLuint curRepl = 0;
     const __typeof__(uDraw[0]) *u = &uDraw[0];
+    uint32_t st0 = sStBase; /* the state records' place in their ring (TTT_GL_TIMER=2: gk_draw_kind) */
+    int gkPrev = -1;
 
     if (sNv == 0) {
         return;
@@ -1810,6 +1930,9 @@ static void flush(int why) {
     sFlushes++;
     sFlushBy[why]++;
     t0 = stamp();
+    if (sGk) {
+        gkPrev = gk_set(-1);
+    }
     push();
     pal_upload();
     /* Both go after what earlier flushes wrote, unsynchronised (the GPU still reads those parts, never these); a ring
@@ -1833,6 +1956,10 @@ static void flush(int why) {
         const Key *k = &sB[i].k;
         GLenum mode = k->kind == 0 ? GL_TRIANGLES : k->kind == 1 ? GL_LINES : GL_POINTS;
         int fb = (int)fbo(k->rt, k->zrt), zbits = 0;
+        if (sGk) { /* the batch's GL state changes and draws are its class's span */
+            gk_set(gk_draw_kind(&sB[i], st0));
+            gk_go();
+        }
         if (fb != curFbo) {
             gl.BindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb);
             curFbo = fb;
@@ -1940,6 +2067,9 @@ static void flush(int why) {
     }
     sVbBase += sNv;
     plain_state();
+    if (sGk) {
+        gk_set(gkPrev);
+    }
     {
         uint64_t e = stamp() - t0;
         sInner += e;
@@ -1994,6 +2124,7 @@ static int pal_row(const Draw *d) {
                 }
             }
             pal_upload(); /* the CPU rows before it, so that a later upload does not cover it */
+            GK_IN(GK_CLUTGPU);
             gl.BindFramebuffer(GL_FRAMEBUFFER, sPalFbo);
             gl.Viewport(0, 0, 256, PAL_ROWS);
             gl.UseProgram(sProgClutExpand);
@@ -2002,6 +2133,7 @@ static int pal_row(const Draw *d) {
             gl.Uniform4uiv(uClutExpand.arg, 1, (const GLuint[]){cpsm, csa, n, (GLuint)(d->texa & 0xFF) | (GLuint)((d->texa >> 32) & 0xFF) << 8 |
                                                                   (GLuint)((d->texa >> 15) & 1) << 16});
             rect_pass(uClutExpand.rect, uClutExpand.target, 0, (int)sPalNext, 256, (int)sPalNext + 1, 256, PAL_ROWS);
+            GK_OUT();
             sGlStat.clutGpu++;
             sPalA[sPalNext][0] = 0; /* not known here */
             sPalA[sPalNext][1] = 255;
@@ -2500,7 +2632,12 @@ static void snap_update(int i) {
         gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
         gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, r->snapFbo);
         if (x1 > x0) {
+            GK_IN(GK_SNAP);
+            if (sGk) {
+                gk_go();
+            }
             gl.BlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            GK_OUT();
         }
     }
     sSnapCopies++;
@@ -2916,6 +3053,7 @@ static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q) {
                 }
                 push();
                 pal_upload();
+                GK_IN(GK_DECODE);
                 gl.BindFramebuffer(GL_FRAMEBUFFER, sTcFbo);
                 gl.Viewport(0, 0, sTcW, sTcH);
                 gl.UseProgram(sProgTexDecode);
@@ -2924,6 +3062,7 @@ static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q) {
                                                                    (GLuint)((d->ta0 & 255) | (d->ta1 & 255) << 8 | (d->aem & 1) << 16), x0 | y0 << 16});
                 gl.Uniform2i(uTexDecode.org, t->ax, t->ay);
                 rect_pass(uTexDecode.rect, uTexDecode.target, t->ax, t->ay, t->ax + t->w, t->ay + t->h, sTcW, sTcH);
+                GK_OUT();
                 sTcStat.decodes++;
                 sTcStat.texels += (uint64_t)w * h;
             }
@@ -3735,6 +3874,7 @@ static void clut(const Cmd *c) {
                 return;
             }
             r = ++sClutSerial;
+            GK_IN(GK_CLUTGPU);
             gl.BindFramebuffer(GL_FRAMEBUFFER, sClutFbo[r & 1]);
             gl.Viewport(0, 0, 512, CLUT_ROWS);
             gl.UseProgram(sProgClutLoad);
@@ -3743,6 +3883,7 @@ static void clut(const Cmd *c) {
             gl.Uniform4uiv(uClutLoad.arg, 1, (const GLuint[]){cbp, cpsm, n | (uint32_t)((t0 >> 56) & 31) << 16 | csm << 31,
                                                                (GLuint)(tc & 0x3FFFFF)});
             rect_pass(uClutLoad.rect, uClutLoad.target, 0, (int)((r >> 1) % CLUT_ROWS), 512, (int)((r >> 1) % CLUT_ROWS) + 1, 512, CLUT_ROWS);
+            GK_OUT();
             sClutGpu = r;
             sClutUnkAny = 1;
             for (w = 0; w < 16; w++) {
@@ -3879,16 +4020,23 @@ static void window_blit(int w, int h, uint64_t since) {
     y0 = r[1];
     dw = r[2];
     dh = r[3];
-    gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    gl.DrawBuffer(GL_BACK);
-    gl.Viewport(0, 0, ww, wh);
     {
-        static const uint32_t zero[4] = {0, 0, 0, 0};
-        gl.ClearBufferfv(GL_COLOR, 0, zero);
+        GK_IN(GK_WINDOW); /* (the swap after it: not GPU work of ours) */
+        gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        gl.DrawBuffer(GL_BACK);
+        gl.Viewport(0, 0, ww, wh);
+        if (sGk) {
+            gk_go();
+        }
+        {
+            static const uint32_t zero[4] = {0, 0, 0, 0};
+            gl.ClearBufferfv(GL_COLOR, 0, zero);
+        }
+        gl.BindFramebuffer(GL_READ_FRAMEBUFFER, sDispFbo);
+        gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
+        gl.BlitFramebuffer(0, 0, w, h, x0, y0 + dh, x0 + dw, y0, GL_COLOR_BUFFER_BIT, sSmooth ? GL_LINEAR : GL_NEAREST); /* line 0 at the top */
+        GK_OUT();
     }
-    gl.BindFramebuffer(GL_READ_FRAMEBUFFER, sDispFbo);
-    gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
-    gl.BlitFramebuffer(0, 0, w, h, x0, y0 + dh, x0 + dw, y0, GL_COLOR_BUFFER_BIT, sSmooth ? GL_LINEAR : GL_NEAREST); /* line 0 at the top */
     {
         uint64_t t0 = now_ns(), t1;
         Port_WindowGlSwap();
@@ -3962,6 +4110,7 @@ static void display(const DispRegs *regs, int *pw, int *ph) {
         resolve_over(set, 0xF);
     }
     push();
+    GK_IN(GK_PICTURE);
     for (k = 0; k < 2; k++) {
         int t = snapping() ? disp_rt(&ci[k]) : -1;
         ca[k * 4 + 0] = ci[k].fbp;
@@ -4018,6 +4167,7 @@ static void display(const DispRegs *regs, int *pw, int *ph) {
     gl.Uniform4uiv(uDisp.mode, 1, (const GLuint[]){(GLuint)pmode, (GLuint)regs->bgcolor & 0xFFFFFF, (GLuint)z, 0});
     gl.Uniform4iv(uDisp.main, 1, (const GLint[]){(GLint)main->x0, (GLint)main->y0, w, 0});
     rect_pass(uDisp.rect, uDisp.target, 0, 0, W, H, sDispW, sDispH);
+    GK_OUT();
     sGlStat.shows++;
     *pw = W;
     *ph = H;
@@ -4087,11 +4237,108 @@ static void early_present(int t) {
 /* TTT_GL_TIMER=1: the GPU time of each VBlank picture's work (from one window picture to the next), one GL_TIME_ELAPSED
    query each in a ring of 4, read once available and never waited for (a picture whose query is still unread is not
    measured: dropped). */
-static struct { int on, running, next, busy[4]; GLuint q[4]; uint32_t n, dropped, over; uint64_t sum, max; } sGpu;
+static struct {
+    int on, running, next, busy[4];
+    GLuint q[4];
+    uint32_t n, dropped, over;
+    uint64_t sum, max;
+    uint32_t seq[4], stamps, lastSeq; /* TTT_GL_TIMER=2 (gpu_stamp): each slot's stamp number, stamps taken, the last read */
+    uint64_t last;                    /* the last stamp read (GPU ns) */
+} sGpu;
+
+static void gpu_add(uint64_t ns) {
+    sGpu.n++;
+    sGpu.sum += ns;
+    sGpu.max = ns > sGpu.max ? ns : sGpu.max;
+    sGpu.over += ns > 16700000;
+}
+
+/* TTT_GL_TIMER=2: the spans read so far (gk_go), oldest first, stopping at the first not available yet; a picture's
+   times are counted once a span of a later picture is read (whole pictures only). Then the next picture begins. */
+static void gk_poll(void) {
+    int k;
+    if (sGkS->open == 1) {
+        gl.EndQuery(GL_TIME_ELAPSED); /* (the kind goes on in a new span at its next GL command) */
+    }
+    sGkS->open = 0;
+    while (sGkS->tail != sGkS->head) {
+        uint32_t i = sGkS->tail % GK_RING;
+        GLuint avail = 0;
+        uint64_t ns = 0;
+        gl.GetQueryObjectuiv(sGkS->q[i], GL_QUERY_RESULT_AVAILABLE, &avail);
+        if (!avail) {
+            break;
+        }
+        gl.GetQueryObjectui64v(sGkS->q[i], GL_QUERY_RESULT, &ns);
+        if (sGkS->qpic[i] != sGkS->readPic) {
+            for (k = 0; k < GK_N; k++) {
+                sGkS->ns[k] += sGkS->pend[k];
+                sGkS->pend[k] = 0;
+            }
+            sGkS->pictures += sGkS->qpic[i] - sGkS->readPic;
+            sGkS->readPic = sGkS->qpic[i];
+        }
+        sGkS->pend[sGkS->kind[i]] += ns;
+        sGkS->tail++;
+    }
+    sGkS->pic += sPaceOn;
+    if (sPaceOn) { /* the empty span of the picture beginning */
+        int was = gk_set(GK_EMPTY);
+        gk_go();
+        gk_set(was);
+    }
+}
+
+/* TTT_GL_TIMER=2: the spans hold the one GL_TIME_ELAPSED query GL runs at a time, so the picture's whole GPU time is
+   the difference of GL_TIMESTAMP stamps taken at consecutive pictures instead (the same ring of 4, read in order; a
+   stamp that finds its slot unread is not taken: dropped, and the pictures on both sides of it are not measured). */
+static void gpu_stamp(void) {
+    int n, i;
+    if (gl.QueryCounter == NULL) {
+        return;
+    }
+    for (n = 0; n < 4; n++) {
+        GLuint avail = 0;
+        uint64_t ts = 0;
+        i = (sGpu.next + n) & 3;
+        if (!sGpu.busy[i]) {
+            continue;
+        }
+        gl.GetQueryObjectuiv(sGpu.q[i], GL_QUERY_RESULT_AVAILABLE, &avail);
+        if (!avail) {
+            break;
+        }
+        gl.GetQueryObjectui64v(sGpu.q[i], GL_QUERY_RESULT, &ts);
+        sGpu.busy[i] = 0;
+        if (sGpu.lastSeq != 0 && sGpu.seq[i] == sGpu.lastSeq + 1 && ts > sGpu.last && ts - sGpu.last < 1000000000ull) {
+            gpu_add(ts - sGpu.last); /* (a counter that wrapped gives no picture) */
+        }
+        sGpu.last = ts;
+        sGpu.lastSeq = sGpu.seq[i];
+    }
+    if (!sPaceOn) {
+        return;
+    }
+    sGpu.stamps++;
+    i = sGpu.next;
+    if (sGpu.busy[i]) {
+        sGpu.dropped++;
+        return;
+    }
+    gl.QueryCounter(sGpu.q[i], GL_TIMESTAMP);
+    sGpu.busy[i] = 1;
+    sGpu.seq[i] = sGpu.stamps;
+    sGpu.next = (i + 1) & 3;
+}
 
 static void gpu_tick(void) {
     int i;
     if (!sGpu.on) {
+        return;
+    }
+    if (sGk) {
+        gk_poll();
+        gpu_stamp();
         return;
     }
     if (sGpu.running) {
@@ -4108,10 +4355,7 @@ static void gpu_tick(void) {
         if (avail) {
             gl.GetQueryObjectui64v(sGpu.q[i], GL_QUERY_RESULT, &ns);
             sGpu.busy[i] = 0;
-            sGpu.n++;
-            sGpu.sum += ns;
-            sGpu.max = ns > sGpu.max ? ns : sGpu.max;
-            sGpu.over += ns > 16700000;
+            gpu_add(ns);
         }
     }
     if (!sPaceOn) {
@@ -4523,6 +4767,15 @@ int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen) {
         if (sGpu.on) {
             gl.GenQueries(4, sGpu.q);
         }
+        sGk = sGpu.on && atoi(e) == 2 && (sGkS != NULL || (sGkS = malloc(sizeof *sGkS)) != NULL);
+        if (sGk) { /* by kind of work: the spans' queries, the pictures' stamps */
+            void *f = getproc("glQueryCounter");
+            memset(sGkS, 0, sizeof *sGkS);
+            sGkS->want = -1;
+            sGkS->readPic = 1; /* (the first picture's spans are numbered 1: gk_poll counts from the pacing VBlank's) */
+            gl.GenQueries(GK_RING, sGkS->q);
+            memcpy(&gl.QueryCounter, &f, sizeof f);
+        }
     }
 
     gl.GenVertexArrays(1, &sEmptyVao);
@@ -4573,6 +4826,91 @@ fail:
 static unsigned tenths(uint64_t ns) { return (unsigned)(ns / 100000); } /* in tenths of a millisecond */
 
 static unsigned hundredths(uint64_t ns) { return (unsigned)(ns / 10000); } /* in hundredths of a millisecond */
+
+/* TTT_GL_TIMER=2: "<sep><name> <ms> ms <share>%" of a mean GPU time per picture (ns) and its whole. */
+static void gk_entry(const char *sep, const char *name, uint64_t ns, uint64_t whole) {
+    unsigned share = whole ? (unsigned)(ns * 1000 / whole) : 0;
+    printf("%s%s %u.%02u ms %u.%u%%", sep, name, hundredths(ns) / 100, hundredths(ns) % 100, share / 10, share % 10);
+}
+
+/* TTT_GL_TIMER=2: the GPU time per VBlank picture by kind of work (shares of the time measured), and the draw calls' by
+   class: each value of a class's field over the other fields (each field's split adds up to the draw calls' time),
+   with its GL primitives and the GS pixels they cover per picture, then the costliest classes whole. */
+static void gk_report(void) {
+    static const char *const kKind[GK_EMPTY - GK_DRAWS + 1] = {"draw calls", "GS memory uploads", "CLUT rows", "CLUT on the GPU",
+                                                           "resolves", "target loads", "snapshots", "texture decodes",
+                                                           "read backs", "pictures", "window"};
+    static const char *const kField[4][GK_TEXS] = {{"opaque", "blended", "two-output blended"},
+                                                   {"off", "test", "test and write"},
+                                                   {"none", "texture cache", "CLUT from GS memory", "colour from GS memory",
+                                                    "snapshot", "replacement", "mixed"},
+                                                   {"no test", "discard", "two passes"}};
+    static const char *const kFieldName[4] = {"blending", "depth", "texture", "alpha test"};
+    static const int kFieldN[4] = {GK_BLENDS, GK_DEPTHS, GK_TEXS, GK_PASSES};
+    static const int kFieldDiv[4] = {GK_DEPTHS * GK_TEXS * GK_PASSES, GK_TEXS * GK_PASSES, GK_PASSES, 1};
+    uint64_t pics = sGkS->pictures ? sGkS->pictures : 1, shows = sPaceShows ? sPaceShows : 1, kind[GK_EMPTY - GK_DRAWS + 1];
+    uint64_t all = 0, ns[GK_DRAWS], empty = sGkS->ns[GK_EMPTY] / pics; /* (one empty span per picture) */
+    uint32_t spans[GK_EMPTY - GK_DRAWS + 1] = {0};
+    int f, v, c, n, chosen[GK_DRAWS] = {0};
+
+    kind[0] = 0;
+    for (c = 0; c < GK_DRAWS; c++) {
+        ns[c] = sGkS->ns[c] / pics;
+        kind[0] += ns[c];
+        spans[0] += sGkS->nspan[c];
+    }
+    for (c = GK_DRAWS; c < GK_EMPTY; c++) {
+        kind[1 + c - GK_DRAWS] = sGkS->ns[c] / pics;
+        spans[1 + c - GK_DRAWS] = sGkS->nspan[c];
+    }
+    for (c = 0; c <= GK_EMPTY - GK_DRAWS; c++) {
+        all += kind[c];
+    }
+    /* (spans per picture: a span's own cost, as the empty one's, is in its kind's time; many short spans weigh more) */
+    printf("ttt: gl: GPU time per VBlank picture by kind from VBlank %u: %u pictures, %u spans (%u dropped, an empty one %u.%03u ms), "
+           "%u.%02u ms measured;", (unsigned)sPaceFrom, sGkS->pictures, sGkS->spans, sGkS->dropped, (unsigned)(empty / 1000000),
+           (unsigned)(empty / 1000 % 1000), hundredths(all) / 100, hundredths(all) % 100);
+    for (c = 0; c <= GK_EMPTY - GK_DRAWS; c++) {
+        gk_entry(c ? ", " : " ", kKind[c], kind[c], all);
+        printf(" %u spans", (unsigned)(spans[c] / shows));
+    }
+    printf("\nttt: gl: GPU time per VBlank picture of draw calls by class from VBlank %u (ms, share of the draw calls, GL primitives, "
+           "GS pixels covered):", (unsigned)sPaceFrom);
+    for (f = 0; f < 4; f++) {
+        printf("%s %s:", f ? ";" : "", kFieldName[f]);
+        for (v = 0; v < kFieldN[f]; v++) {
+            uint64_t t = 0, prims = 0, px = 0;
+            for (c = 0; c < GK_DRAWS; c++) {
+                if (c / kFieldDiv[f] % kFieldN[f] == v) {
+                    t += ns[c];
+                    prims += sGkS->prims[c];
+                    px += sGkS->px[c];
+                }
+            }
+            gk_entry(v ? ", " : " ", kField[f][v], t, kind[0]);
+            printf(" %llu prims %llu px", (unsigned long long)(prims / shows), (unsigned long long)(px / shows));
+        }
+    }
+    printf("; top:");
+    for (n = 0; n < 5; n++) {
+        char name[128];
+        int best = -1;
+        for (c = 0; c < GK_DRAWS; c++) {
+            if (!chosen[c] && ns[c] != 0 && (best < 0 || ns[c] > ns[best])) {
+                best = c;
+            }
+        }
+        if (best < 0) {
+            printf("%s", n ? "" : " none");
+            break;
+        }
+        chosen[best] = 1;
+        snprintf(name, sizeof name, "%s/%s/%s/%s", kField[0][best / kFieldDiv[0] % GK_BLENDS], kField[1][best / kFieldDiv[1] % GK_DEPTHS],
+                 kField[2][best / kFieldDiv[2] % GK_TEXS], kField[3][best % GK_PASSES]);
+        gk_entry(n ? ", " : " ", name, ns[best], kind[0]);
+    }
+    printf("\n");
+}
 
 /* T38: one pacing histogram's line (ms): intervals, mean, percentiles, max, intervals over 1.5 VBlanks. */
 static void pace_report(const char *what, const Pace *p) {
@@ -4662,6 +5000,9 @@ void Gl_Report(void) {
                 printf("ttt: gl: GPU time per VBlank picture from VBlank %u: %u measured, %u dropped, mean %u.%02u ms, max %u.%02u ms, "
                        "%u over 16.7 ms\n", (unsigned)sPaceFrom, sGpu.n, sGpu.dropped, hundredths(mean) / 100, hundredths(mean) % 100,
                        hundredths(sGpu.max) / 100, hundredths(sGpu.max) % 100, sGpu.over);
+            }
+            if (sGk) {
+                gk_report();
             }
         }
         if (sTpSlot != NULL) {
