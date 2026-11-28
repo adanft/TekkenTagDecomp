@@ -2105,7 +2105,7 @@ static void reg_write(uint32_t addr, uint64_t d) {
         PRIV(GS_SIGLBLID) = (id & ~m) | ((d << 32) & m);
         break;
     }
-    default: break; /* TEX1, MIPTBP, DTHE, DIMX, SCANMSK, TEXFLUSH...: no effect here */
+    default: break; /* MIPTBP, DTHE, DIMX, SCANMSK, TEXFLUSH...: no effect here */
     }
 }
 
