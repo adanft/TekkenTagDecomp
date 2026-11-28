@@ -209,6 +209,18 @@ static int sTrace = -1;
 static struct { uint32_t px, prims; uint64_t tex0, frame, test, alpha; } sTr[512];
 static uint32_t sUploadGen; /* bumped by every write into GS memory through a transfer (CLD 4 / 5, below) */
 static uint32_t sClutVer = 1; /* bumped with every CLUT load: the primitives after it carry the new number */
+/* The GL back end's queued primitives (Cmd.same): most come with the registers of the one before (the triangles of a
+   strip, the sprites of a line of text), so the front end makes a Draw only after a register it reads (draw_setup:
+   PRIM, the per-context TEX0 / TEX1 / CLAMP / TEST / ALPHA / ZBUF / SCISSOR / FRAME / FBA, TEXA, FOGCOL, PABE,
+   COLCLAMP, CLUT loads through clutVer) changed: draw_reg sets sDrawDirty when such a write brings a new value (the game
+   writes most of them again unchanged before each strip), and anything that replaces the registers wholesale (a reset,
+   a state load) sets it too. sDrawLast: the last Draw made (the front end's; the window thread keeps its own). */
+static Draw sDrawLast;
+static int sDrawDirty = 1;
+static inline void draw_reg(uint64_t *r, uint64_t v) {
+    sDrawDirty |= *r != v;
+    *r = v;
+}
 static struct { uint32_t tags, prims, pixels, imageQw, localCopies, readbacks, regs; } sStat;
 
 /* GIF tag state of each path (1 = VU1, 2 = VIF1, 3 = GIF channel) */
@@ -240,6 +252,7 @@ void Gs_Reset(void) {
     tables_init();
     gs_sync();
     memset(&gs, 0, sizeof(gs));
+    sDrawDirty = 1;
     raster_reset();
     memset(sPath, 0, sizeof(sPath));
     sClutVer++;
@@ -1425,7 +1438,34 @@ static int64_t thread_ns(void) {
 /* Hands a command to the back end: at once, or through the ring. */
 static uint32_t sCmdCount[3]; /* commands, serial ones, barriers (TTT_GS_THREADS report on stderr) */
 
+/* The ring's next slot, once there is room for it (waits for the back end when full): filled, then ring_put. */
+static Cmd *ring_slot(void) {
+    if (sHead - sMinTail >= sRingN && !has_room(NULL)) { /* full as far as last seen: look again, then wait */
+        int64_t t0 = thread_ns();
+        __atomic_store_n(&sRoomWant, sGl ? sRingN / 4 : 1, __ATOMIC_RELAXED);
+        wake(&sWake);
+        wait_until(has_room, NULL, &sIdle);
+        __atomic_store_n(&sRoomWant, 1, __ATOMIC_RELAXED);
+        sWaitNs += thread_ns() - t0;
+    }
+    return &sRing[sHead & (sRingN - 1)];
+}
+
+/* Publishes the slot ring_slot gave (filled) to the back end. */
+static void ring_put(const Cmd *c) {
+    if (sGl && c->type == CMD_SHOW && c->u.show.window) {
+        __atomic_add_fetch(&sGlShows, 1, __ATOMIC_RELAXED);
+    }
+    __atomic_store_n(&sHead, sHead + 1, __ATOMIC_RELEASE);
+    /* sleeping workers are woken for a batch of commands; at once for one the others will wait for (a worker
+       waiting at a barrier is woken by the workers' progress) */
+    if (sGl ? (sHead - ld(&sTail(0)) >= 2048 || c->type == CMD_SHOW) : (c->serial || c->barrier || (sHead & 15) == 0)) {
+        wake(&sWake); /* the GL back end: for a good part of the ring or a picture (it also looks every 4 ms) */
+    }
+}
+
 static void submit(const Cmd *c) {
+    Cmd *o;
     sCmdCount[0]++;
     sCmdCount[1] += c->serial;
     sCmdCount[2] += c->barrier;
@@ -1436,24 +1476,10 @@ static void submit(const Cmd *c) {
         exec_cmd(&sSync, c);
         return;
     }
-    if (sHead - sMinTail >= sRingN && !has_room(NULL)) { /* full as far as last seen: look again, then wait */
-        int64_t t0 = thread_ns();
-        __atomic_store_n(&sRoomWant, sGl ? sRingN / 4 : 1, __ATOMIC_RELAXED);
-        wake(&sWake);
-        wait_until(has_room, NULL, &sIdle);
-        __atomic_store_n(&sRoomWant, 1, __ATOMIC_RELAXED);
-        sWaitNs += thread_ns() - t0;
-    }
-    sRing[sHead & (sRingN - 1)] = *c;
-    if (sGl && c->type == CMD_SHOW && c->u.show.window) {
-        __atomic_add_fetch(&sGlShows, 1, __ATOMIC_RELAXED);
-    }
-    __atomic_store_n(&sHead, sHead + 1, __ATOMIC_RELEASE);
-    /* sleeping workers are woken for a batch of commands; at once for one the others will wait for (a worker
-       waiting at a barrier is woken by the workers' progress) */
-    if (sGl ? (sHead - ld(&sTail(0)) >= 2048 || c->type == CMD_SHOW) : (c->serial || c->barrier || (sHead & 15) == 0)) {
-        wake(&sWake); /* the GL back end: for a good part of the ring or a picture (it also looks every 4 ms) */
-    }
+    o = ring_slot();
+    *o = *c;
+    o->same = 0; /* (only submit_prim's GL path leaves out a Draw) */
+    ring_put(o);
 }
 
 static void raster_reset(void) {
@@ -1657,9 +1683,49 @@ static void submit_serial(Cmd *c) {
 
 static GsField sField; /* the front end's: the field of the last flicker-filter copy (Gs_FieldSprite) */
 
+/* The next primitive's Draw in sDrawLast: 1 when it is the last one's (no register it reads got a new value, the same
+   CLUT load), else made again (0). */
+static int draw_prepare(int ctx) {
+    if (!sDrawDirty && sDrawLast.clutVer == sClutVer) {
+        return 1;
+    }
+    draw_setup(&sDrawLast, ctx);
+    sDrawDirty = 0;
+    return 0;
+}
+
 static void submit_prim(int type, int ctx, const Vtx *a, const Vtx *b, const Vtx *c3) {
     Cmd c;
 
+    if (sThreads < 0) {
+        threads_start();
+    }
+    if (sGl) { /* written into the ring in place: the vertices, and the Draw only when it changed (Cmd.same) */
+        int same = draw_prepare(ctx);
+        Cmd *o;
+        sCmdCount[0]++;
+        o = ring_slot();
+        o->type = (uint8_t)type;
+        o->serial = 0;
+        o->barrier = 0;
+        o->same = (uint8_t)same;
+        o->u.prim.v[0] = *a;
+        if (b != NULL) {
+            o->u.prim.v[1] = *b;
+        }
+        if (c3 != NULL) {
+            o->u.prim.v[2] = *c3;
+        }
+        if (!same) {
+            o->u.prim.d = sDrawLast;
+        }
+        if (type == CMD_SPRITE) {
+            Gs_FieldSprite(&sField, &sDrawLast, o->u.prim.v);
+        }
+        ring_put(o);
+        return;
+    }
+    sDrawDirty = 1; /* (the software back end: sDrawLast is not kept) */
     c.type = (uint8_t)type;
     c.serial = 0;
     c.barrier = 0;
@@ -1963,7 +2029,7 @@ static void exec_upload(const Cmd *c) {
 
 /* PRMODECONT.AC = 1: the attributes are PRIM's own; AC = 0: PRMODE's, with PRIM's type. */
 static void prim_update(void) {
-    gs.prim = (gs.prmodecont & 1) ? gs.primRaw : (gs.primRaw & 7) | (gs.prmode & 0x7F8);
+    draw_reg(&gs.prim, (gs.prmodecont & 1) ? gs.primRaw : (gs.primRaw & 7) | (gs.prmode & 0x7F8));
 }
 
 /* TEX0 / TEX2: the CLUT load, when CLD asks for one. */
@@ -1989,30 +2055,30 @@ static void reg_write(uint32_t addr, uint64_t d) {
     case 0x03: gs.uv = d; break;
     case 0x04: vertex(d & 0xFFFF, (d >> 16) & 0xFFFF, (uint32_t)((d >> 32) & 0xFFFFFF), (uint32_t)(d >> 56), 1); break;
     case 0x05: vertex(d & 0xFFFF, (d >> 16) & 0xFFFF, (uint32_t)(d >> 32), gs.fog, 1); break;
-    case 0x06: case 0x07: gs.tex0[addr - 6] = d; clut_load(d); break;
-    case 0x08: case 0x09: gs.clamp[addr - 8] = d; break;
+    case 0x06: case 0x07: draw_reg(&gs.tex0[addr - 6], d); clut_load(d); break;
+    case 0x08: case 0x09: draw_reg(&gs.clamp[addr - 8], d); break;
     case 0x0A: gs.fog = (uint32_t)(d >> 56); break;
     case 0x0C: vertex(d & 0xFFFF, (d >> 16) & 0xFFFF, (uint32_t)((d >> 32) & 0xFFFFFF), (uint32_t)(d >> 56), 0); break;
     case 0x0D: vertex(d & 0xFFFF, (d >> 16) & 0xFFFF, (uint32_t)(d >> 32), gs.fog, 0); break;
-    case 0x14: case 0x15: gs.tex1[addr - 0x14] = d; break;
+    case 0x14: case 0x15: draw_reg(&gs.tex1[addr - 0x14], d); break;
     case 0x16: case 0x17: /* TEX2: the format and CLUT fields of TEX0 */
-        gs.tex0[addr - 0x16] = (gs.tex0[addr - 0x16] & ~0xFFFFFFE003F00000ull) | (d & 0xFFFFFFE003F00000ull);
+        draw_reg(&gs.tex0[addr - 0x16], (gs.tex0[addr - 0x16] & ~0xFFFFFFE003F00000ull) | (d & 0xFFFFFFE003F00000ull));
         clut_load(gs.tex0[addr - 0x16]);
         break;
     case 0x18: case 0x19: gs.xyoffset[addr - 0x18] = d; break;
     case 0x1A: gs.prmodecont = d; prim_update(); break;
     case 0x1B: gs.prmode = d; prim_update(); break;
     case 0x1C: gs.texclut = d; break;
-    case 0x3B: gs.texa = d; break;
-    case 0x3D: gs.fogcol = d; break;
-    case 0x40: case 0x41: gs.scissor[addr - 0x40] = d; break;
-    case 0x42: case 0x43: gs.alpha[addr - 0x42] = d; break;
-    case 0x46: gs.colclamp = d; break;
-    case 0x47: case 0x48: gs.test[addr - 0x47] = d; break;
-    case 0x49: gs.pabe = d; break;
-    case 0x4A: case 0x4B: gs.fba[addr - 0x4A] = d & 1; break;
-    case 0x4C: case 0x4D: gs.frame[addr - 0x4C] = d; break;
-    case 0x4E: case 0x4F: gs.zbuf[addr - 0x4E] = d; break;
+    case 0x3B: draw_reg(&gs.texa, d); break;
+    case 0x3D: draw_reg(&gs.fogcol, d); break;
+    case 0x40: case 0x41: draw_reg(&gs.scissor[addr - 0x40], d); break;
+    case 0x42: case 0x43: draw_reg(&gs.alpha[addr - 0x42], d); break;
+    case 0x46: draw_reg(&gs.colclamp, d); break;
+    case 0x47: case 0x48: draw_reg(&gs.test[addr - 0x47], d); break;
+    case 0x49: draw_reg(&gs.pabe, d); break;
+    case 0x4A: case 0x4B: draw_reg(&gs.fba[addr - 0x4A], d & 1); break;
+    case 0x4C: case 0x4D: draw_reg(&gs.frame[addr - 0x4C], d); break;
+    case 0x4E: case 0x4F: draw_reg(&gs.zbuf[addr - 0x4E], d); break;
     case 0x50: gs.bitbltbuf = d; break;
     case 0x51: gs.trxpos = d; break;
     case 0x52: gs.trxreg = d; break;
@@ -3229,6 +3295,107 @@ static void selftest_display(void) {
 
 int Port_GsVifSelfTest(void); /* gs_vif1.c */
 
+/* T8: Cmd.same. draw_prepare must say "the last Draw" only when a Draw made afresh is that one, byte for byte (made over
+   a copy of it: the fields an untextured primitive leaves alone stay alike). */
+static int same_fresh(int ctx) {
+    Draw f = sDrawLast;
+    draw_setup(&f, ctx);
+    return memcmp(&f, &sDrawLast, sizeof f) == 0;
+}
+
+static void selftest_same(void) {
+    /* the registers a Draw reads; TEX0 / TEX2 without a CLUT load (CLD 0) */
+    static const uint32_t regs[] = {0x00, 0x06, 0x07, 0x08, 0x09, 0x14, 0x15, 0x16, 0x17, 0x1A, 0x1B, 0x3B, 0x3D, 0x40, 0x41,
+                                    0x42, 0x43, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F};
+    /* written freely in the random part: no vertex kick, transfer, SIGNAL / FINISH / LABEL */
+    static const uint32_t any[] = {0x00, 0x01, 0x02, 0x03, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19,
+                                   0x1A, 0x1B, 0x1C, 0x3B, 0x3D, 0x40, 0x41, 0x42, 0x43, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B,
+                                   0x4C, 0x4D, 0x4E, 0x4F, 0x50, 0x51, 0x52};
+    uint32_t i, ctx, fresh = 0, kept = 0, rnd = 0, seed = 12345;
+    uint64_t v;
+    char what[96];
+
+    memset(sVram, 0, sizeof sVram);
+    Gs_Reset();
+    expect(draw_prepare(0) == 0, "same registers: a Draw after a reset");
+    expect(draw_prepare(0) == 1 && same_fresh(0), "same registers: nothing written");
+    for (ctx = 0; ctx < 2; ctx++) {
+        reg_write(0x1A, 1);
+        reg_write(0x00, 0x10 | ctx << 9); /* textured: every field of the Draw is made */
+        draw_prepare((int)ctx);
+        for (i = 0; i < sizeof regs / sizeof regs[0]; i++) {
+            uint32_t r = regs[i];
+            seed = seed * 1103515245u + 12345u;
+            v = (uint64_t)seed << 32 | (seed * 2654435761u);
+            if (r == 0x06 || r == 0x07 || r == 0x16 || r == 0x17) {
+                v &= ~(7ull << 61);
+            }
+            if (r == 0x00 || r == 0x1B) {
+                v = (v & 0x7F8 & ~(1ull << 9)) | 0x10 | ctx << 9 | (r == 0x00 ? 6 : 0); /* this context, textured */
+            }
+            if (r == 0x4A || r == 0x4B) {
+                v = (gs.fba[r - 0x4A] & 1) ^ 1; /* (one bit) */
+            }
+            if (r == 0x1A) { /* PRMODECONT: PRMODE's attributes (PRMODE 0 draws untextured: new value) */
+                reg_write(0x1B, 0);
+                draw_prepare((int)ctx);
+                v = 0;
+            }
+            if (r == 0x1B) { /* PRMODE: read only under PRMODECONT 0 */
+                reg_write(0x1A, 0);
+                draw_prepare((int)ctx);
+            }
+            reg_write(r, v);
+            snprintf(what, sizeof what, "same registers: ctx %u register 0x%02X, a new value", ctx, r);
+            expect(draw_prepare((int)ctx) == 0 && same_fresh((int)ctx), what);
+            fresh++;
+            reg_write(r, v);
+            snprintf(what, sizeof what, "same registers: ctx %u register 0x%02X, the same value again", ctx, r);
+            expect(draw_prepare((int)ctx) == 1 && same_fresh((int)ctx), what);
+            kept++;
+            if (r == 0x1A || r == 0x1B) {
+                reg_write(0x1A, 1);
+                draw_prepare((int)ctx);
+            }
+        }
+        /* a register it does not read (XYOFFSET, RGBAQ, TEXCLUT), and TEX0 again with a CLUT load (a new clutVer) */
+        reg_write(0x18 + ctx, 0x12345678);
+        reg_write(0x01, 0x80FF00FF);
+        reg_write(0x1C, 0x3F);
+        expect(draw_prepare((int)ctx) == 1 && same_fresh((int)ctx), "same registers: registers a Draw does not read");
+        kept++;
+        reg_write(0x06 + ctx, (gs.tex0[ctx] & ~(0x3Full << 20 | 7ull << 61)) | 0x13ull << 20 | 1ull << 61);
+        draw_prepare((int)ctx);
+        reg_write(0x06 + ctx, gs.tex0[ctx]);
+        expect(draw_prepare((int)ctx) == 0 && same_fresh((int)ctx), "same registers: the same TEX0 loading the CLUT again");
+        fresh++;
+    }
+    /* random writes over every register (values from a few, so that the same one comes again), each primitive's
+       Draw in the context PRIM then names */
+    for (i = 0; i < 20000; i++) {
+        uint32_t r;
+        seed = seed * 1103515245u + 12345u;
+        r = any[(seed >> 8) % (sizeof any / sizeof any[0])];
+        v = (uint64_t)((seed >> 20) & 3) * 0x9E3779B97F4A7C15ull;
+        if (r == 0x00 && (seed & 1)) {
+            v |= 0x10; /* (textured now and then) */
+        }
+        reg_write(r, v);
+        rnd++;
+        if ((seed >> 4) % 3 == 0) {
+            ctx = (uint32_t)ctx_of();
+            draw_prepare((int)ctx);
+            if (!same_fresh((int)ctx)) {
+                snprintf(what, sizeof what, "same registers: random write %u (register 0x%02X)", i, r);
+                expect(0, what);
+                break;
+            }
+        }
+    }
+    Gs_Reset();
+    printf("ttt: gs self-test: same registers: %u new values, %u unchanged, %u random writes\n", fresh, kept, rnd);
+}
+
 /* Issue 11: the pages an upload writes, and those it writes whole (no read back of the GPU's copy is needed). */
 static void selftest_upload_pages(void) {
     uint32_t touched[16], full[16];
@@ -3321,6 +3488,7 @@ void Port_GsSelfTest(void) {
     selftest_swizzle();
     selftest_draw();
     selftest_display();
+    selftest_same();
     selftest_upload_pages();
     selftest_upload_bits();
     sFails += Port_GsVifSelfTest();
@@ -3364,8 +3532,9 @@ static void gs_state_before(void) {
 static void gs_state_after_load(void) {
     int k;
     if (gPortStateNoGs) {
-        return;
+        return; /* (the registers were not loaded; the GS thread owns sDrawDirty meanwhile) */
     }
+    sDrawDirty = 1; /* (the registers were replaced: the next primitive carries its whole Draw) */
     memcpy(sSync.clut, sStateClut, sizeof sStateClut);
     sSync.palKey.valid = 0;
     for (k = 0; k < 16; k++) {

@@ -864,6 +864,20 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
     `0x95c3978b483c2bf1`). What is left of the game thread is half `Vu0_RunNative` (the skinning programs): skipping
     its own MXCSR read inside the skinning loop was tried and measured no faster (the wait moves to the next
     instruction that needs the mode).
+  - *Queued primitives without their registers; CLUT loads by blocks (T8).* Most primitives come with the registers
+    of the one before. The GS front end now marks a queued primitive `same` (`Cmd.same`, `gs_int.h`) when no register
+    its Draw reads was written with a new value since the last one (a dirty flag set where those registers are
+    written, by a reset and by a state load; the GS self-test checks every such register, `same registers` line): it
+    neither builds nor copies the 312-byte Draw, and the window thread neither reads nor compares it. CLUT loads keep
+    each load's entries per its fields with a hash per block of 16 entries, so the buffer's identity follows a load
+    without hashing all of it and without the buffer before it in the key; a load whose entries are already in the
+    buffer (the same identity as after its last load) returns at once, and whether its pages are GPU-drawn is
+    remembered while none of them changed. `Gl_Exec` hands every command but a primitive to another function, so on
+    Windows a primitive's call no longer probes the stack (`___chkstk_ms`). Same pictures, draw counters and state.
+    Scripted fight uncapped (NVIDIA here, medians of 3 interleaved runs): window thread 4.63 -> 4.28 ms per VBlank
+    picture (CLUT loads 0.49 -> 0.29), GS thread CPU over VBlanks 1101-1451 1694 -> 1587 ms; instructions (`perf`,
+    the whole run) window thread -22%, GS thread -22%; on 4 logical CPUs (`taskset -c 0-3`) CLUT loads 0.77 -> 0.42
+    ms and VBlanks 1101-1451 about 7% sooner.
 - **Video options (T37, [video.md](video.md)).** Internal resolution 1x-8x (GS memory stays 1x: resolves read each
   pixel's first sample; textures that are colour targets in the same format sample a full-resolution snapshot),
   widescreen 16:9 / 21:9 (margins on 640-wide targets: the 3D scene the VU1 programs already clip at the guard band,

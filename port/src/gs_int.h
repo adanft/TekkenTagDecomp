@@ -55,8 +55,11 @@ typedef struct Cmd {
     uint8_t type;
     uint8_t serial;   /* worker 0 alone carries it out, the others wait (operations on GS memory) */
     uint8_t barrier;  /* the workers first wait for each other (the command reads what an earlier one wrote) */
+    /* GL back end, primitives: no register a Draw reads was written with a new value since the last primitive, so
+       its Draw is that one's and was not written into the ring (d holds stale bytes: the back end keeps its own copy) */
+    uint8_t same;
     union {
-        struct { Draw d; Vtx v[3]; } prim;
+        struct { Vtx v[3]; Draw d; } prim; /* (vertices first: a primitive with `same` reads only the first lines) */
         struct { uint64_t bitbltbuf; uint32_t tx, ty, tw, th, tpos, bytes; uint8_t *data; } upload;
         struct { uint64_t bitbltbuf, trxpos; uint32_t tx, ty, tw, th; } copy;
         struct { uint64_t t0, texclut; } clut;

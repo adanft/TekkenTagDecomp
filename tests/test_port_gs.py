@@ -54,6 +54,21 @@ class GsSelfTest(unittest.TestCase):
         self.assertNotIn("FAILED", r.stdout)
         self.assertIn("ttt: gs self-test OK", r.stdout)
 
+    def test_queued_primitives_leave_out_only_unchanged_registers(self):
+        """The GL back end's queued primitives (Cmd.same, T8): a primitive leaves out its Draw only while no register
+        the Draw reads got a new value. Every such register written with a new value (both contexts, PRIM through
+        PRMODE, TEX2, a CLUT load) makes the next primitive carry a Draw equal to one made afresh; the same value again,
+        or a register the Draw does not read, keeps it left out; and after random writes over every register, a left
+        out Draw always equals a fresh one."""
+        r = run_ttt(TTT_SELFTEST="gs", TTT_FRAMES="1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("FAILED", r.stdout)
+        m = re.search(r"ttt: gs self-test: same registers: (\d+) new values, (\d+) unchanged, (\d+) random writes", r.stdout)
+        self.assertIsNotNone(m, r.stdout)
+        self.assertGreaterEqual(int(m.group(1)), 40)
+        self.assertGreaterEqual(int(m.group(2)), 40)
+        self.assertGreaterEqual(int(m.group(3)), 10000)
+
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")
 class Vu1SelfTest(unittest.TestCase):

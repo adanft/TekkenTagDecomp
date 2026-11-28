@@ -903,16 +903,13 @@ static uint64_t sSnapCopies, sSnapPixels; /* snapshot updates and the target pix
 static uint32_t sSnapCheckEvery = UINT32_MAX, sSnapChecks, sSnapMismatch; /* TTT_GS_SNAPCHECK=n: every n-th update compared whole */
 static uint32_t sSelfSnaps; /* 1x: primitives that sampled the target they draw into from its snapshot (self_source) */
 static uint32_t sDirtyAny[16];     /* the pages of the targets drawn since their resolve, or more (dirty_any) */
-/* The CLUT buffer, loaded in order with the primitives: sClutOwn, or a kept load's buffer (clut()'s lru) that a load
-   alike gave, read in place instead of copied (1 KB at most of the 5,000 loads a VBlank); clut_own() before a write. */
-static uint16_t sClutOwn[512];
-static uint16_t *sClut = sClutOwn;
-static void clut_own(void) {
-    if (sClut != sClutOwn) {
-        memcpy(sClutOwn, sClut, sizeof sClutOwn);
-        sClut = sClutOwn;
-    }
-}
+/* The CLUT buffer, loaded in order with the primitives. Its identity sClutHash (clut_hash) is a sum of a hash per
+   block of 16 entries (sBlkH, sBlkSum), so that a load writing one or two blocks (4-bit CLUTs, most loads) changes it
+   without hashing the whole buffer again. sBlkOk: sBlkH holds the buffer's blocks (cleared by a write that does not
+   hash them: clut_hash makes them again). */
+static uint16_t sClut[512];
+static uint64_t sBlkH[32], sBlkSum;
+static int sBlkOk;
 static uint32_t (*sPal)[256];  /* CLUT rows waiting for the next draw call */
 static uint8_t sPalA[PAL_ROWS][2]; /* per CLUT row: its entries' smallest and largest alpha */
 static uint32_t sPalNext, sPalUp;
@@ -2264,9 +2261,8 @@ static void key_of(const Draw *d, int rt, int zrt, int kind, int outcome, Key *k
    makes the same fragments and depths) are those of Q, the last primitive that wrote depth wherever it passed its
    depth test (no per-pixel alpha test; ALWAYS, GEQUAL or GREATER), P's scissor lies inside Q's and P's test is GEQUAL
    or GREATER: wherever P passes, the depth is already its own (Q wrote it, or Q failed only on an equal one). */
-static void geo_of(const Cmd *c, Geo *g) {
+static void geo_of(const Draw *d, const Cmd *c, Geo *g) {
     const Vtx *v = c->u.prim.v;
-    const Draw *d = &c->u.prim.d;
     int n = c->type == CMD_TRIANGLE ? 3 : c->type == CMD_POINT ? 1 : 2, i;
     memset(g, 0, sizeof *g);
     g->type = c->type;
@@ -2281,7 +2277,7 @@ static void geo_of(const Cmd *c, Geo *g) {
     g->sc[3] = d->scy1;
 }
 
-static void same_depth(const Cmd *c, Key *k) {
+static void same_depth(const Draw *d, const Cmd *c, Key *k) {
     Geo g;
     if (k->zrt < 0) {
         return;
@@ -2291,7 +2287,7 @@ static void same_depth(const Cmd *c, Key *k) {
             uint32_t h;
             uint64_t q;
             int j;
-            geo_of(c, &g);
+            geo_of(d, c, &g);
             h = geo_hash(&g);
             for (q = sLastZ.bucket[h & (ZSET - 1)]; q != 0 && sLastZ.n - q < (uint64_t)sLastZ.valid; q = sLastZ.prev[j]) {
                 const Geo *z; /* (newest first: a later pass of the same strip) */
@@ -2318,7 +2314,7 @@ static void same_depth(const Cmd *c, Key *k) {
         }
         sLastZ.valid += sLastZ.valid < sZSet;
         sLastZ.zrt = k->zrt;
-        geo_of(c, &sLastZ.g[j]);
+        geo_of(d, c, &sLastZ.g[j]);
         sLastZ.h[j] = geo_hash(&sLastZ.g[j]);
         sLastZ.prev[j] = sLastZ.bucket[sLastZ.h[j] & (ZSET - 1)];
         sLastZ.bucket[sLastZ.h[j] & (ZSET - 1)] = sLastZ.n;
@@ -3049,7 +3045,9 @@ static GsField sField; /* the field of the flicker filter's last copy, in order 
    the targets and the video options; the keys of the texture lookups; the CLUT row while the key pal_row's first test
    compares stands (sPalKeySet) and the CLUT buffer's content is the same (pal_row's own test then); the
    fixed-function key for the same kind and alpha test outcome (its counts of approximations still count each
-   primitive); the state record for the same inputs. Any other command drops it (Gl_Exec). */
+   primitive); the state record for the same inputs. Any other command drops it (Gl_Exec). A primitive the front end
+   marked `same` (Cmd.same: no register its Draw reads got a new value since the last primitive) carries no Draw: its
+   Draw is the last one, sSame.d (kept whatever happens to the rest), and it needs no comparison. */
 enum { SAME_TEX = 1, SAME_PAL = 2, SAME_ST = 4, SAME_KEY = 8 };
 static struct {
     int valid, has;         /* has: the SAME_* parts made since the registers changed */
@@ -3089,7 +3087,7 @@ static int draw_same(const Draw *a, const Draw *b) {
 }
 
 static void prim(const Cmd *c) {
-    const Draw *d = &c->u.prim.d;
+    const Draw *d = c->same ? &sSame.d : &c->u.prim.d;
     const Vtx *v = c->u.prim.v;
     int kind = c->type == CMD_LINE ? 1 : c->type == CMD_POINT ? 2 : 0, nv = c->type == CMD_TRIANGLE ? 3 : c->type == CMD_POINT ? 1 : 2;
     int outcome = 0, newState, rt, zrt = -1, palRow = 0, need = c->type == CMD_SPRITE ? 6 : 3, bx0, bx1, by0, by1;
@@ -3103,7 +3101,7 @@ static void prim(const Cmd *c) {
     if (c->type == CMD_SPRITE) {
         Gs_FieldSprite(&sField, d, v);
     }
-    if (sSame.valid && sSame.rtGen == sRtGen && draw_same(d, &sSame.d)) {
+    if (sSame.valid && sSame.rtGen == sRtGen && (c->same || draw_same(d, &sSame.d))) {
         rt = sSame.rt;
         zrt = sSame.zrt;
     } else {
@@ -3123,7 +3121,9 @@ static void prim(const Cmd *c) {
                 overlap = 1; /* (made and dropped again for each such primitive: not kept) */
             }
         }
-        sSame.d = *d;
+        if (!c->same) {
+            sSame.d = *d;
+        }
         sSame.valid = !overlap;
         sSame.has = 0;
         sSame.rtGen = sRtGen;
@@ -3284,7 +3284,7 @@ static void prim(const Cmd *c) {
     if (tc != 0) {
         sTcDrawn->flushes = sFlushes; /* after the last flush: the primitive waits in this window */
     }
-    same_depth(c, &k);
+    same_depth(d, c, &k);
     /* The state record, made again only when one of its inputs changed (with a replacement always); the newest one
        already is it when the last primitive with these inputs left it newest (stAt: sNs then), else compared. */
     if ((sSame.has & SAME_ST) && sSame.stRow == palRow && sSame.stOut == (outcome != 0) && sSame.stWide == wide &&
@@ -3532,23 +3532,36 @@ static void copy(const Cmd *c) {
     sTexPages.valid = 0;
 }
 
-/* The buffer's identity (equal buffers, equal hashes): FNV-1a over its words in four interleaved lanes, then over the
-   lanes, so that the four chains of multiplications overlap (one chain was 2% of the window thread's time). */
+/* The buffer's identity (equal buffers, equal hashes): a sum over its 32 blocks of 16 entries of each block's hash
+   (its four 64-bit words chained through a 64-bit finaliser, seeded by the block's number), finalised again. A load
+   then changes the sum by its blocks alone (clut_put); this makes it whole. */
+static inline uint64_t mix64(uint64_t h) {
+    h ^= h >> 33;
+    h *= 0xFF51AFD7ED558CCDull;
+    h ^= h >> 33;
+    h *= 0xC4CEB9FE1A85EC53ull;
+    return h ^ (h >> 33);
+}
+static uint64_t blk_hash(uint32_t b, const uint16_t *p) {
+    uint64_t w[4], h;
+    memcpy(w, p, sizeof w);
+    h = mix64(w[0] ^ (uint64_t)(b + 1) * 0x9E3779B97F4A7C15ull);
+    h = mix64(h ^ w[1]);
+    h = mix64(h ^ w[2]);
+    return mix64(h ^ w[3]);
+}
+static uint64_t blk_sum_hash(void) {
+    return mix64(sBlkSum) & 0x7FFFFFFFFFFFFFFFull; /* the top bit: a buffer the GPU holds part of */
+}
 static uint64_t clut_hash(void) {
-    uint64_t h[4] = {14695981039346656037ull, 14695981039346656037ull ^ 1, 14695981039346656037ull ^ 2,
-                     14695981039346656037ull ^ 3}, r = 14695981039346656037ull;
-    uint32_t i, l, w;
-    for (i = 0; i < 512; i += 8) {
-        for (l = 0; l < 4; l++) {
-            w = (uint32_t)sClut[i + 2 * l] | (uint32_t)sClut[i + 2 * l + 1] << 16;
-            h[l] = (h[l] ^ w) * 1099511628211ull;
-        }
+    uint32_t b;
+    sBlkSum = 0;
+    for (b = 0; b < 32; b++) {
+        sBlkH[b] = blk_hash(b, &sClut[b * 16]);
+        sBlkSum += sBlkH[b];
     }
-    for (l = 0; l < 4; l++) {
-        r = (r ^ h[l]) * 1099511628211ull;
-        r ^= r >> 32;
-    }
-    return r & 0x7FFFFFFFFFFFFFFFull; /* the top bit: a buffer the GPU holds part of */
+    sBlkOk = 1;
+    return blk_sum_hash();
 }
 
 /* Gs_ClutKnown for a CLUT load over pages the GPU drew, kept per load (the fields it reads) while its pages `set` are
@@ -3591,18 +3604,60 @@ static int clut_known(uint64_t t0, uint64_t tc, const uint32_t set[16]) {
     return memo[k].known;
 }
 
+/* The blocks of 16 entries of the buffer a load writes (Gs_ClutFill), as a mask: 8 bits, all 256 entries (32-bit:
+   both halves, all 32 blocks; 16-bit: the first 16); 4 bits, the 16 at CSA (32-bit: block CSA & 15 and its high half
+   16 on). */
+static uint32_t clut_blocks(uint64_t t0) {
+    uint32_t cpsm = (t0 >> 51) & 15, csa = (t0 >> 56) & 31;
+    int wide = cpsm == 0 || cpsm == 1;
+    if (Gs_PsmBits((uint32_t)(t0 >> 20) & 0x3F) == 8) {
+        return wide ? 0xFFFFFFFFu : 0xFFFFu;
+    }
+    return wide ? (1u << (csa & 15)) | (1u << ((csa & 15) + 16)) : 1u << csa;
+}
+
+/* Puts the blocks of `mask` of v (a whole buffer's layout; h: their hashes, in order) into the CLUT buffer, its
+   identity following. With the blocks' hashes known (sBlkOk) a block is the same as long as its hash is (as the
+   buffer is the same as long as sClutHash is: what the rest of the back end goes by). */
+static void clut_put(const uint16_t *v, const uint64_t *h, uint32_t mask) {
+    int changed = 0;
+    if (sBlkOk) {
+        for (; mask != 0; mask &= mask - 1, h++) {
+            uint32_t b = (uint32_t)__builtin_ctz(mask);
+            if (sBlkH[b] != *h) {
+                memcpy(&sClut[b * 16], &v[b * 16], 32);
+                sBlkSum += *h - sBlkH[b];
+                sBlkH[b] = *h;
+                changed = 1;
+            }
+        }
+        if (changed) {
+            sClutHash = blk_sum_hash();
+        }
+        return;
+    }
+    for (; mask != 0; mask &= mask - 1) {
+        uint32_t b = (uint32_t)__builtin_ctz(mask);
+        memcpy(&sClut[b * 16], &v[b * 16], 32);
+    }
+    sClutHash = clut_hash(); /* (makes the blocks' hashes again) */
+}
+
 static void clut(const Cmd *c) {
     /* The pages a load reads and its entries, kept per its fields (PSM, CBP, CPSM, CSM; TEXCLUT): the game sends a load
        before every batch, alternating a few CLUTs, about 5,000 a VBlank in a fight. */
-    static struct { uint64_t key, ktc; uint32_t set[16], n; int valid; } pages[16];
+    /* gstamp, gpu: the answer below (whether the load runs on the GPU) and sGenClock when it was found: it stands
+       while none of the pages changed (each change stamps the page newer, sPageGen; most loads see no change at all) */
+    /* pg, np: the pages of set as a list (np 0: more than 8, set is walked instead), most loads read one or two */
+    static struct { uint64_t key, ktc, gstamp; uint32_t set[16], n; int valid, gpu; uint16_t pg[8]; uint32_t np; } pages[16];
     uint64_t t0 = c->u.clut.t0, tc = c->u.clut.texclut;
     uint32_t cbp = (t0 >> 37) & 0x3FFF, cpsm = (t0 >> 51) & 15, csm = (t0 >> 55) & 1;
     uint64_t pkey = t0 & 0x00FFFFE003F00000ull, pktc = csm ? tc & 0x3FFFFF : 0;
     const uint32_t *set;
-    uint32_t n;
+    uint32_t n, slot, w;
 
     {
-        uint32_t slot = (cbp ^ cbp >> 4 ^ (uint32_t)(pktc >> 12)) & 15;
+        slot = (cbp ^ cbp >> 4 ^ (uint32_t)(pktc >> 12)) & 15;
         if (!pages[slot].valid || pages[slot].key != pkey || pages[slot].ktc != pktc) {
             memset(pages[slot].set, 0, sizeof pages[slot].set);
             if (csm) {
@@ -3611,9 +3666,23 @@ static void clut(const Cmd *c) {
                 Gs_PagesOf(pages[slot].set, cbp, 1, cpsm, 0, 15, 0, 15);
             }
             pages[slot].n = Gs_PsmBits((uint32_t)(t0 >> 20) & 0x3F) == 8 ? 256 : 16;
+            pages[slot].np = 0;
+            for (w = 0; w < 16 && pages[slot].np <= 8; w++) {
+                uint32_t bits = pages[slot].set[w];
+                for (; bits != 0 && pages[slot].np <= 8; bits &= bits - 1) {
+                    if (pages[slot].np < 8) {
+                        pages[slot].pg[pages[slot].np] = (uint16_t)(w * 32 + (uint32_t)__builtin_ctz(bits));
+                    }
+                    pages[slot].np++;
+                }
+            }
+            if (pages[slot].np > 8) {
+                pages[slot].np = 0;
+            }
             pages[slot].key = pkey;
             pages[slot].ktc = pktc;
             pages[slot].valid = 1;
+            pages[slot].gstamp = 0;
         }
         set = pages[slot].set;
         n = pages[slot].n;
@@ -3621,17 +3690,42 @@ static void clut(const Cmd *c) {
     sCause = 1;
     resolve_over(set, 0xF);
     {
-        uint32_t w, gpu = 0, halves[16];
-        for (w = 0; w < 16 && !gpu; w++) {
-            uint32_t bits = set[w];
-            while (bits != 0 && !gpu) {
-                gpu = sGpuNewer[w * 32 + (uint32_t)__builtin_ctz(bits)] != 0;
-                bits &= bits - 1;
+        uint32_t gpu = 0, halves[16], fresh = pages[slot].gstamp == sGenClock, np = pages[slot].np, i;
+        if (!fresh && pages[slot].gstamp != 0 && np != 0) {
+            for (fresh = 1, i = 0; i < np && fresh; i++) {
+                fresh = sPageGen[pages[slot].pg[i]] <= pages[slot].gstamp;
+            }
+        } else if (!fresh && pages[slot].gstamp != 0) {
+            for (fresh = 1, w = 0; w < 16 && fresh; w++) {
+                uint32_t bits = set[w];
+                while (bits != 0) {
+                    if (sPageGen[w * 32 + (uint32_t)__builtin_ctz(bits)] > pages[slot].gstamp) {
+                        fresh = 0;
+                        break;
+                    }
+                    bits &= bits - 1;
+                }
             }
         }
-        if (gpu && clut_known(t0, tc, set)) {
-            gpu = 0; /* every bit it reads was uploaded since the GPU drew there (issue 11): the CPU copy has them */
+        if (fresh) {
+            gpu = (uint32_t)pages[slot].gpu;
+        } else {
+            for (i = 0; i < np && !gpu; i++) {
+                gpu = sGpuNewer[pages[slot].pg[i]] != 0;
+            }
+            for (w = 0; w < 16 && !gpu && np == 0; w++) {
+                uint32_t bits = set[w];
+                while (bits != 0 && !gpu) {
+                    gpu = sGpuNewer[w * 32 + (uint32_t)__builtin_ctz(bits)] != 0;
+                    bits &= bits - 1;
+                }
+            }
+            if (gpu && clut_known(t0, tc, set)) {
+                gpu = 0; /* every bit it reads was uploaded since the GPU drew there (issue 11): the CPU copy has them */
+            }
+            pages[slot].gpu = (int)gpu;
         }
+        pages[slot].gstamp = sGenClock;
         if (gpu) { /* pages the GPU drew: the load runs on the GPU, from the mirror, instead of reading them back */
             uint64_t key = t0 & 0xFFFFFFE003F00000ull, ktc = csm ? tc : 0;
             uint32_t r;
@@ -3669,50 +3763,52 @@ static void clut(const Cmd *c) {
                 sClutUnk[w] &= ~halves[w];
                 sClutUnkAny |= sClutUnk[w] != 0;
             }
-            clut_own();
+            sBlkOk = 0;
             Gs_ClutFill(sClut, t0, tc);
             sClutHash = sClutUnkAny ? 0x8000000000000000ull | ++sClutSerial : clut_hash();
             return;
         }
     }
-    /* The game sends TEX0 with CLD 1 before every batch, alternating a few CLUTs: a load is a function of its fields,
-       of GS memory and of the buffer before it (4-bit loads fill part of it), so the buffers it gave are kept. */
+    /* The game sends TEX0 with CLD 1 before every batch, alternating a few CLUTs. A load writes the blocks of the buffer
+       its fields name (clut_blocks) with entries that are a function of its fields and of GS memory: those are kept per
+       its fields, with their blocks' hashes (two ways of 32 sets; the entries apart, so that a lookup reads one line a
+       way), until GS memory changes (sMemGen, an upload anywhere: then read again), and put into the buffer where
+       they differ (most loads find them there already). after: the buffer's identity right after the last put; while
+       it still is (the same buffer), the load's blocks are in it and there is nothing to compare. */
     {
-        static struct { uint64_t key, ktc, before, after; uint32_t gen; int valid; uint16_t buf[512]; } lru[8];
-        static uint32_t next;
-        uint64_t key = t0 & 0xFFFFFFE003F00000ull, ktc = csm ? tc : 0, before = sClutHash;
-        int k, old = -1;
-        for (k = 0; k < 8; k++) {
-            if (lru[k].valid && lru[k].key == key && lru[k].ktc == ktc && lru[k].before == before) {
-                if (lru[k].gen != sMemGen) {
-                    old = k; /* the same load before GS memory changed (an upload anywhere) */
-                    continue;
-                }
-                if (lru[k].after != sClutHash) {
-                    sClut = lru[k].buf; /* (a miss writes a kept buffer only after clut_own) */
-                    sClutHash = lru[k].after;
-                }
-                return;
+        static struct { uint64_t key, ktc, after; uint32_t gen, mask; uint8_t valid, last; uint64_t h[32]; } way[32][2];
+        static uint16_t wayV[32][2][512];
+        uint64_t key = t0 & 0x1FFFFFE003F00000ull, ktc = csm ? tc & 0x3FFFFF : 0; /* PSM, CBP, CPSM, CSM, CSA; TEXCLUT */
+        uint32_t set5 = (uint32_t)(((key >> 20) ^ (key >> 37) * 0x9E3779B1u ^ ktc * 0x85EBCA77u) * 0x9E3779B97F4A7C15ull >> 59);
+        int k;
+        for (k = 0; k < 2; k++) {
+            if (way[set5][k].valid && way[set5][k].key == key && way[set5][k].ktc == ktc) {
+                break;
             }
         }
-        clut_own();
-        Gs_ClutFill(sClut, t0, tc);
-        /* Most often the change was elsewhere and the buffer is the one that load gave: then so is its hash (a
-           function of the buffer), without hashing it again (each a chain of 256 multiplications). */
-        if (old >= 0 && memcmp(lru[old].buf, sClut, sizeof sClutOwn) == 0) {
-            lru[old].gen = sMemGen;
-            sClutHash = lru[old].after;
+        if (k == 2) {
+            k = way[set5][0].last ? 1 : 0; /* the way not used last */
+            way[set5][k].valid = 1;
+            way[set5][k].key = key;
+            way[set5][k].ktc = ktc;
+            way[set5][k].mask = clut_blocks(t0);
+            way[set5][k].gen = sMemGen - 1;
+        }
+        way[set5][0].last = k == 0;
+        if (way[set5][k].gen == sMemGen && way[set5][k].after == sClutHash) {
             return;
         }
-        sClutHash = clut_hash();
-        k = (int)(next++ & 7);
-        lru[k].valid = 1;
-        lru[k].key = key;
-        lru[k].ktc = ktc;
-        lru[k].gen = sMemGen;
-        lru[k].before = before;
-        lru[k].after = sClutHash;
-        memcpy(lru[k].buf, sClut, sizeof sClutOwn);
+        if (way[set5][k].gen != sMemGen) {
+            uint32_t m, i = 0;
+            Gs_ClutFill(wayV[set5][k], t0, tc);
+            for (m = way[set5][k].mask; m != 0; m &= m - 1) {
+                uint32_t b = (uint32_t)__builtin_ctz(m);
+                way[set5][k].h[i++] = blk_hash(b, &wayV[set5][k][b * 16]);
+            }
+            way[set5][k].gen = sMemGen;
+        }
+        clut_put(wayV[set5][k], way[set5][k].h, way[set5][k].mask);
+        way[set5][k].after = sClutHash;
     }
 }
 
@@ -4157,8 +4253,7 @@ static void state_cmd(const Cmd *c) {
             sRt[i].dirty = 0; /* (not written back: the loaded memory replaces it) */
             rt_drop(i);
         }
-        sClut = sClutOwn;
-        memcpy(sClut, c->u.state.clut, sizeof sClutOwn);
+        memcpy(sClut, c->u.state.clut, sizeof sClut); /* (state_reset hashes it) */
         memset(sCpuDirty, 0xF, sizeof sCpuDirty);
         sStates[1]++;
     } else {
@@ -4176,14 +4271,13 @@ static void state_cmd(const Cmd *c) {
             gl.BindFramebuffer(GL_READ_FRAMEBUFFER, sClutFbo[sClutGpu & 1]);
             gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
             gl.ReadPixels(0, (GLint)((sClutGpu >> 1) % CLUT_ROWS), 512, 1, GL_RED_INTEGER, GL_UNSIGNED_SHORT, row);
-            clut_own();
             for (h = 0; h < 512; h++) {
                 if ((sClutUnk[h >> 5] >> (h & 31)) & 1) {
                     sClut[h] = row[h];
                 }
             }
         }
-        memcpy(c->u.state.clut, sClut, sizeof sClutOwn);
+        memcpy(c->u.state.clut, sClut, sizeof sClut);
         sStates[0]++;
     }
     state_reset();
@@ -4191,11 +4285,10 @@ static void state_cmd(const Cmd *c) {
 
 /* ------------------------------------------------------------------------------------------------ entry points */
 
-void Gl_Exec(const Cmd *c) {
-    if (c->type <= CMD_SPRITE) {
-        prim(c);
-        return;
-    }
+/* The commands other than primitives, apart from Gl_Exec: inlined, their locals (over 4 KB) made Gl_Exec's frame large
+   enough that on Windows every primitive's call probed the stack (___chkstk_ms) and saved eight registers on the way
+   to prim. */
+static void __attribute__((noinline)) exec_other(const Cmd *c) {
     sSame.valid = 0; /* (the registers' outcomes are not followed through other commands) */
     switch (c->type) {
     case CMD_UPLOAD: TIMED(T_UPLOAD, upload(c)); break;
@@ -4205,6 +4298,14 @@ void Gl_Exec(const Cmd *c) {
     case CMD_STATE: state_cmd(c); break;
     default: break;
     }
+}
+
+void Gl_Exec(const Cmd *c) {
+    if (c->type <= CMD_SPRITE) {
+        prim(c);
+        return;
+    }
+    exec_other(c);
 }
 
 int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen) {
@@ -4651,19 +4752,19 @@ int Gl_SelfTest(void) {
     p.u.prim.d.zwrite = 0;
     sLastZ.valid = 0;
     key_of(&q.u.prim.d, 0, 1, 0, 1, &kq);
-    same_depth(&q, &kq);
+    same_depth(&q.u.prim.d, &q, &kq);
     key_of(&p.u.prim.d, 0, 1, 0, 1, &kp);
     gl_expect(!kp.dwrite, "no depth write of its own");
-    same_depth(&p, &kp);
+    same_depth(&p.u.prim.d, &p, &kp);
     gl_expect(kp.dwrite && memcmp(&kp, &kq, sizeof kp) == 0, "the same vertices: shares the batch's depth write");
     p.u.prim.d.scx1 = 700; /* a wider scissor: pixels Q did not write */
     key_of(&p.u.prim.d, 0, 1, 0, 1, &kp);
-    same_depth(&p, &kp);
+    same_depth(&p.u.prim.d, &p, &kp);
     gl_expect(!kp.dwrite, "a wider scissor keeps its own");
     p.u.prim.d.scx1 = 639;
     p.u.prim.v[2].z++;
     key_of(&p.u.prim.d, 0, 1, 0, 1, &kp);
-    same_depth(&p, &kp);
+    same_depth(&p.u.prim.d, &p, &kp);
     gl_expect(!kp.dwrite, "another depth keeps its own");
     sLastZ.valid = 0;
 
