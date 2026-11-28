@@ -877,6 +877,7 @@ static struct { GLint size, zbits, zmax, pass, scale, marg; } uDraw[8];
 static struct { GLint rect, target, buf, sm; } uResolve, uLoad, uStage;
 static struct { GLint rect, target, ca, cb, mode, main, tex, out; } uDisp;
 static Rt sRt[MAX_RT];
+static uint32_t sRtGen;     /* bumped when a target may come, go or change its buffer (rt_find, rt_drop): sSame */
 static struct { int c, z; GLuint fbo; } sFbo[48];
 static uint8_t sCpuDirty[512]; /* bytes of the page the CPU wrote that the mirror lacks */
 static uint8_t sGpuNewer[512]; /* bytes of the page the GPU wrote (resolves) that the CPU copy lacks */
@@ -897,6 +898,7 @@ static struct { GLint rect, target, pass; } uBits;
 static uint64_t sClutHash;     /* the CLUT buffer's content (clut_hash) */
 static uint32_t sDirtyEpoch, sCheckedEpoch; /* bumped when a target becomes dirty: sDirtyAny is then made again */
 static int sChecked;
+static uint32_t sDirtyAnyGen; /* bumped when sDirtyAny is made again */
 static uint64_t sSnapCopies, sSnapPixels; /* snapshot updates and the target pixels they copied (TTT_FRAMES report) */
 static uint32_t sSnapCheckEvery = UINT32_MAX, sSnapChecks, sSnapMismatch; /* TTT_GS_SNAPCHECK=n: every n-th update compared whole */
 static uint32_t sSelfSnaps; /* 1x: primitives that sampled the target they draw into from its snapshot (self_source) */
@@ -915,6 +917,7 @@ static uint32_t (*sPal)[256];  /* CLUT rows waiting for the next draw call */
 static uint8_t sPalA[PAL_ROWS][2]; /* per CLUT row: its entries' smallest and largest alpha */
 static uint32_t sPalNext, sPalUp;
 static struct { uint64_t ver; uint32_t cpsm, csa, bits; uint64_t texa; int row; } sPalKey = {0, 0, 0, 0, 0, -1};
+static uint32_t sPalKeySet; /* bumped when sPalKey's fields are set (pal_row's slow path, a state reset): sSame */
 static GlVtx *sV;
 static uint32_t sNv;
 static uint32_t (*sS)[12];
@@ -976,7 +979,8 @@ static int shapes_apart(const Shape *a, const Shape *b) {
     }
     return 0;
 }
-static struct { uint64_t tex0, clamp; uint32_t pages[16]; int valid; } sTexPages;
+/* The pages a texture's registers read (texture_hazard); apart: 1 + sDirtyAnyGen when sDirtyAny then missed them. */
+static struct { uint64_t tex0, clamp; uint32_t pages[16]; int valid; uint32_t apart; } sTexPages;
 /* The geometry of a primitive for same_depth(): type, vertex positions and Z, scissor. */
 typedef struct Geo {
     int type;
@@ -1006,17 +1010,17 @@ static int geo_same(const Geo *a, const Geo *b) {
 }
 
 /* Only a filter before the whole comparison (same_depth): equal geometry gives an equal hash, so which hash it is
-   changes no match. A word at a time (a byte at a time was 6% of the window thread's time in a fight). */
+   changes no match. Each word times its own odd constant, summed, then mixed: the multiplications run side by side
+   instead of one chain of nine (a byte at a time was 6% of the window thread's time in a fight, a word at a time 3%). */
 static uint32_t geo_hash(const Geo *g) {
-    uint32_t h = 2166136261u ^ (uint32_t)g->type;
-    int i, j;
-    for (i = 0; i < 3; i++) {
-        for (j = 0; j < 3; j++) {
-            h = (h ^ (uint32_t)g->xyz[i][j]) * 16777619u;
-            h ^= h >> 15;
-        }
-    }
-    return h;
+    const int32_t *x = &g->xyz[0][0];
+    uint32_t a = (uint32_t)x[0] * 0x9E3779B1u + (uint32_t)x[1] * 0x85EBCA77u + (uint32_t)x[2] * 0xC2B2AE3Du;
+    uint32_t b = (uint32_t)x[3] * 0x27D4EB2Fu + (uint32_t)x[4] * 0x165667B1u + (uint32_t)x[5] * 0xD3A2646Du;
+    uint32_t c = (uint32_t)x[6] * 0xFD7046C5u + (uint32_t)x[7] * 0xB55A4F09u + (uint32_t)x[8] * 0x7FEB352Du;
+    uint32_t h = a + (b ^ (b >> 13)) * 0x846CA68Bu + (c ^ (c >> 11)) * 0x2C1B3C6Du + (uint32_t)g->type;
+    h ^= h >> 15;
+    h *= 0x297A2D39u;
+    return h ^ (h >> 16);
 }
 static struct { uint32_t batches, draws, resolves, loads, pushes, readbacks, rts, date, ad, fbmsk, colclamp, pabe, overlapZ, shows, clutGpu, uploadBits, bitPushes; } sGlStat;
 /* T39: texture packs (gs_texpack.c, docs/port/textures.md). A texture's name is computed once per its fields, its CLUT
@@ -1496,6 +1500,7 @@ static const uint32_t *dirty_any(void) {
         }
         sCheckedEpoch = sDirtyEpoch;
         sChecked = 1;
+        sDirtyAnyGen++;
     }
     return sDirtyAny;
 }
@@ -1543,6 +1548,7 @@ static void rt_drop(int i) {
     if (!sRt[i].used) {
         return;
     }
+    sRtGen++;
     sLastZ.valid = 0;
     resolve(i);
     flush(FL_TARGET);
@@ -1598,6 +1604,7 @@ static __attribute__((noinline)) int rt_find(int depth, uint32_t bp, uint32_t bw
     uint32_t ph, set[16];
     int i, slot = -1;
 
+    sRtGen++;
     last[depth].bp = bp;
     last[depth].bw = bw;
     last[depth].psm = psm;
@@ -1815,7 +1822,7 @@ static void flush(int why) {
     ring_write(GL_TEXTURE_BUFFER, sStBase == 0, (GLintptr)sStBase * 48, (GLsizeiptr)sNs * 48, sS);
     sStBase += sNs;
     if (sStBase + MAX_STATES > sStRing) {
-        sStBase = 0; /* put() numbers the next records from there */
+        sStBase = 0; /* prim() numbers the next records from there */
     }
     gl.BindBuffer(GL_ARRAY_BUFFER, sVbo);
     if (sVbBase + sNv > VB_RING) {
@@ -1960,6 +1967,7 @@ static int pal_row(const Draw *d) {
         sPalKey.texa == d->texa) {
         return sPalKey.row;
     }
+    sPalKeySet++;
     sPalKey.ver = sClutHash;
     sPalKey.cpsm = cpsm;
     sPalKey.csa = csa;
@@ -2353,11 +2361,23 @@ static void uv_span(uint32_t wm, int size, int mn, int mx, int cmin, int cmax, i
    primitive that draws into the target it samples (the frame read back by triangles) then costs no resolve each.
    `self`: the target the primitive draws into, which it may sample from its snapshot (self_source): not resolved
    either; 1 when it drew the texture's pages since its last resolve (then the snapshot is sampled). */
-static int texture_hazard(const Draw *d, const Cmd *c, int snap, int self) {
-    uint64_t t0 = d->tex0 & 0x3FFFFFFFFull;
-    uint64_t cl = (uint64_t)d->wms | (uint64_t)d->wmt << 2 | (uint64_t)d->minu << 4 | (uint64_t)d->maxu << 14 | (uint64_t)d->minv << 24 |
-                  (uint64_t)d->maxv << 34;
-    uint32_t mask = psm_bytes(d->tpsm);
+/* texture_hazard's inputs that come from the registers alone: made once for a run of primitives with the same
+   registers (sSame). */
+typedef struct HazKeys {
+    uint64_t t0, cl;
+    uint32_t mask;
+} HazKeys;
+
+static void haz_keys(const Draw *d, HazKeys *q) {
+    q->t0 = d->tex0 & 0x3FFFFFFFFull;
+    q->cl = (uint64_t)d->wms | (uint64_t)d->wmt << 2 | (uint64_t)d->minu << 4 | (uint64_t)d->maxu << 14 | (uint64_t)d->minv << 24 |
+            (uint64_t)d->maxv << 34;
+    q->mask = psm_bytes(d->tpsm);
+}
+
+static int texture_hazard(const Draw *d, const Cmd *c, int snap, int self, const HazKeys *q) {
+    uint64_t t0 = q->t0, cl = q->cl;
+    uint32_t mask = q->mask;
     int i, hit = 0;
 
     if ((c->type == CMD_SPRITE || c->type == CMD_TRIANGLE) && d->fst) {
@@ -2389,10 +2409,18 @@ static int texture_hazard(const Draw *d, const Cmd *c, int snap, int self) {
         sTexPages.tex0 = t0;
         sTexPages.clamp = cl;
         sTexPages.valid = 1;
+        sTexPages.apart = 0;
     }
     sCause = 0;
-    if (!set_overlaps(dirty_any(), sTexPages.pages)) {
-        return 0;
+    {
+        const uint32_t *dirty = dirty_any();
+        if (sTexPages.valid && sTexPages.apart == sDirtyAnyGen + 1) {
+            return 0; /* the same pages against the same union: apart again (most textured primitives) */
+        }
+        if (!set_overlaps(dirty, sTexPages.pages)) {
+            sTexPages.apart = sTexPages.valid ? sDirtyAnyGen + 1 : 0;
+            return 0;
+        }
     }
     for (i = 0; i < MAX_RT; i++) {
         if (i != snap && drew_over(i, sTexPages.pages, mask)) {
@@ -2563,15 +2591,19 @@ static void self_axis(uint32_t wm, int size, int mn, int mx, int known, int c0, 
    for UV triangles and sprites by the vertices' UV, for STQ triangles by S / Q and T / Q of the vertices (with the Qs
    of one sign the coordinates inside lie between the vertices'; two texels more each side for the rounding of the
    per-pixel division); else by the wrap modes' whole ranges. */
+/* self_source's test of the registers and the target alone: 0 when it returns -1 whatever the vertices. */
+static int self_may(const Draw *d, int rt) {
+    const Rt *r = &sRt[rt];
+    return !(snapping() || r->depth || d->tbits < 16 || r->bp != d->tbp || r->bw != (d->tbw != 0 ? d->tbw : 1) ||
+             !(r->psm == d->tpsm || (r->psm == 0x00 && d->tpsm == 0x01)));
+}
+
+/* (only where self_may) */
 static int self_source(const Draw *d, const Cmd *c, int rt) {
     const Rt *r = &sRt[rt];
     const Vtx *v = c->u.prim.v;
     int n = c->type == CMD_TRIANGLE ? 3 : 2, known = 0, i, u[2], t[2];
     int32_t u0 = 0, u1 = 0, t0 = 0, t1 = 0;
-    if (snapping() || r->depth || d->tbits < 16 || r->bp != d->tbp || r->bw != (d->tbw != 0 ? d->tbw : 1) ||
-        !(r->psm == d->tpsm || (r->psm == 0x00 && d->tpsm == 0x01))) {
-        return -1;
-    }
     if ((c->type == CMD_SPRITE || c->type == CMD_TRIANGLE) && d->fst) {
         u0 = u1 = v[0].u;
         t0 = t1 = v[0].v;
@@ -2811,16 +2843,26 @@ static int tc_place(int w, int h, int *ax, int *ay) {
    it reads GS memory (the cache off, a texture in a target's pages, too large). Queued draws read an entry until the
    next flush: one decoded again while they wait flushes them first (pages only change after a flush, so this is not
    expected), and the atlas starts again only after a flush. */
-static uint32_t tc_lookup(const Draw *d, int palRow) {
-    uint32_t x0, y0, w, h, i, hash;
-    uint64_t k0 = (uint64_t)(d->tbp & 0x3FFF) | (uint64_t)(d->tbw & 63) << 14 | (uint64_t)(d->tpsm & 63) << 20;
-    uint64_t k1, k2 = 0;
+/* The parts of a texture's cache key that come from its registers alone (tc_lookup adds the CLUT row's part): made
+   once for a run of primitives with the same registers (sSame). */
+typedef struct TcKeys {
+    uint64_t k0, k1;
+    uint32_t x0, y0, w, h;
+} TcKeys;
+
+static void tc_keys(const Draw *d, TcKeys *q) {
+    q->k0 = (uint64_t)(d->tbp & 0x3FFF) | (uint64_t)(d->tbw & 63) << 14 | (uint64_t)(d->tpsm & 63) << 20;
+    tc_axis(d->wms & 3, d->lw & 15, d->minu & 1023, d->maxu & 1023, &q->x0, &q->w);
+    tc_axis(d->wmt & 3, d->lh & 15, d->minv & 1023, d->maxv & 1023, &q->y0, &q->h);
+    q->k1 = (uint64_t)q->x0 | (uint64_t)q->y0 << 11 | (uint64_t)q->w << 22 | (uint64_t)q->h << 33;
+}
+
+static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q) {
+    uint32_t x0 = q->x0, y0 = q->y0, w = q->w, h = q->h, i, hash;
+    uint64_t k0 = q->k0, k1 = q->k1, k2 = 0;
     TcSlot *t;
     int stale = 0;
 
-    tc_axis(d->wms & 3, d->lw & 15, d->minu & 1023, d->maxu & 1023, &x0, &w);
-    tc_axis(d->wmt & 3, d->lh & 15, d->minv & 1023, d->maxv & 1023, &y0, &h);
-    k1 = (uint64_t)x0 | (uint64_t)y0 << 11 | (uint64_t)w << 22 | (uint64_t)h << 33;
     if (d->tbits <= 8) { /* the CLUT row's entries (rows are made again for the same entries); made on the GPU: the row */
         k2 = sPalGpu[palRow] ? 1ull << 63 | (uint64_t)sPalEpoch << 16 | (uint64_t)palRow : sPalSum[palRow] & ~(1ull << 63);
     } else if (d->tbits != 32) {
@@ -2969,58 +3011,124 @@ int Gl_AspectMargin(const char *aspect) {
     return num == 0 ? 0 : (448 * num / den - 640 + 1) / 2;
 }
 
-static void put(const Vtx *v, uint32_t z, uint32_t rgba, uint32_t s, uint32_t t, uint32_t q, uint32_t fog, int32_t x, int32_t y, int fst) {
-    GlVtx *o = &sV[sNv++];
+static inline void vtx_set(GlVtx *o, int32_t x, int32_t y, uint32_t z, uint32_t rgba, uint32_t s, uint32_t t, uint32_t q, uint32_t fog,
+                           uint32_t state) {
     o->x = x;
     o->y = y;
     o->z = z;
     o->rgba = rgba;
-    if (fst) {
-        o->s = (uint32_t)s;
-        o->t = (uint32_t)t;
-        o->q = 0;
-    } else {
-        o->s = s;
-        o->t = t;
-        o->q = q;
-    }
+    o->s = s;
+    o->t = t;
+    o->q = q;
     o->fog = fog;
-    o->state = sStBase + sNs - 1;
-    (void)v;
+    o->state = state;
+}
+
+/* Whether state record st differs from the newest one (memcmp's answer, inline). */
+static int state_new(const uint32_t *st) {
+    const uint32_t *l;
+    uint32_t diff = 0;
+    int i;
+    if (sNs == 0) {
+        return 1;
+    }
+    l = sS[sNs - 1];
+    for (i = 0; i < 12; i++) {
+        diff |= st[i] ^ l[i];
+    }
+    return diff != 0;
 }
 
 static void early_present(int t);
 static GsField sField; /* the field of the flicker filter's last copy, in order with the drawing (early presents) */
 
+/* Most primitives come with the registers of the one before them (the triangles of a strip, the sprites of a line of
+   text: 79% in a fight). What prim() makes of the registers alone is kept for the next primitive with the same Draw,
+   byte for byte, and each part taken again only where its own lookup would answer the same: the targets while none
+   came, went or changed (sRtGen: rt_get's last answers stand); the snapshot source and self_may, which read only
+   the targets and the video options; the keys of the texture lookups; the CLUT row while the key pal_row's first test
+   compares stands (sPalKeySet) and the CLUT buffer's content is the same (pal_row's own test then); the
+   fixed-function key for the same kind and alpha test outcome (its counts of approximations still count each
+   primitive); the state record for the same inputs. Any other command drops it (Gl_Exec). */
+enum { SAME_TEX = 1, SAME_PAL = 2, SAME_ST = 4, SAME_KEY = 8 };
+static struct {
+    int valid, has;         /* has: the SAME_* parts made since the registers changed */
+    uint32_t rtGen, palSet;
+    int rt, zrt;
+    int snap, selfMay;      /* snap_source's answer, self_may's */
+    HazKeys haz;
+    TcKeys tc;
+    int stRow, stOut, stWide, stSrc; /* the state record st's inputs: CLUT row, a known alpha test outcome, widescreen, */
+    uint32_t stTc;          /* snapshot source, texture cache entry */
+    uint32_t st[12];        /* the state record */
+    uint32_t stAt;          /* sNs after the last primitive with it (then the newest record) */
+    int kind, outcome;      /* k's arguments */
+    Key k;
+    int kStatAny;
+    uint32_t kStat[5];      /* what key_of added to the counts of C = Ad, PABE, COLCLAMP 0, FBMSK bytes and DATE */
+    Draw d;
+} sSame;
+
+/* Whether two primitives' registers are the same (memcmp's answer: the whole Draw, its padding included). The raw
+   registers come first, so different ones mostly differ within the first 96 bytes. */
+static int draw_same(const Draw *a, const Draw *b) {
+    const uint64_t *p = (const uint64_t *)(const void *)a, *q = (const uint64_t *)(const void *)b;
+    uint64_t diff = 0;
+    size_t i;
+    _Static_assert(sizeof(Draw) % 8 == 0 && sizeof(Draw) > 96, "Draw: whole 64-bit words");
+    for (i = 0; i < 12; i++) {
+        diff |= p[i] ^ q[i];
+    }
+    if (diff != 0) {
+        return 0;
+    }
+    for (; i < sizeof(Draw) / 8; i++) {
+        diff |= p[i] ^ q[i];
+    }
+    return diff == 0;
+}
+
 static void prim(const Cmd *c) {
     const Draw *d = &c->u.prim.d;
     const Vtx *v = c->u.prim.v;
-    uint32_t rows = (uint32_t)d->scy1 + 1, st[12];
-    int kind = c->type == CMD_LINE ? 1 : c->type == CMD_POINT ? 2 : 0;
-    int outcome = 0, newState, zneed = (d->ztest && d->ztst != 1) || d->zwrite, rt, zrt = -1, palRow = 0, need = c->type == CMD_SPRITE ? 6 : 3;
+    int kind = c->type == CMD_LINE ? 1 : c->type == CMD_POINT ? 2 : 0, nv = c->type == CMD_TRIANGLE ? 3 : c->type == CMD_POINT ? 1 : 2;
+    int outcome = 0, newState, rt, zrt = -1, palRow = 0, need = c->type == CMD_SPRITE ? 6 : 3, bx0, bx1, by0, by1;
     int src = -1, wide = 0, present = 0;
     GLuint repl = 0;
     uint32_t replS[2] = {0, 0}, tc = 0, alo = 0, ahi = 255;
     Key k;
     Vtx ext[2];
-    uint32_t fpsm = d->fpsm;
 
-    if (fpsm != 0x00 && fpsm != 0x01 && fpsm != 0x02 && fpsm != 0x0A) {
-        fpsm = 0x00; /* the formats inside a 32-bit pixel: drawn as 32 bits */
-    }
     sCause = 4;
     if (c->type == CMD_SPRITE) {
         Gs_FieldSprite(&sField, d, v);
     }
-    rt = rt_get(0, d->fbp, d->fbw, fpsm, rows);
-    if (zneed) {
-        zrt = rt_get(1, d->zbp, d->fbw, d->zpsm, rows);
-        if (!sRt[rt].used || sRt[rt].bp != d->fbp || sRt[rt].depth) { /* the depth buffer lies over the frame */
-            sGlStat.overlapZ++;
-            rt_drop(zrt);
-            zrt = -1;
-            rt = rt_get(0, d->fbp, d->fbw, fpsm, rows);
+    if (sSame.valid && sSame.rtGen == sRtGen && draw_same(d, &sSame.d)) {
+        rt = sSame.rt;
+        zrt = sSame.zrt;
+    } else {
+        uint32_t rows = (uint32_t)d->scy1 + 1, fpsm = d->fpsm;
+        int zneed = (d->ztest && d->ztst != 1) || d->zwrite, overlap = 0;
+        if (fpsm != 0x00 && fpsm != 0x01 && fpsm != 0x02 && fpsm != 0x0A) {
+            fpsm = 0x00; /* the formats inside a 32-bit pixel: drawn as 32 bits */
         }
+        rt = rt_get(0, d->fbp, d->fbw, fpsm, rows);
+        if (zneed) {
+            zrt = rt_get(1, d->zbp, d->fbw, d->zpsm, rows);
+            if (!sRt[rt].used || sRt[rt].bp != d->fbp || sRt[rt].depth) { /* the depth buffer lies over the frame */
+                sGlStat.overlapZ++;
+                rt_drop(zrt);
+                zrt = -1;
+                rt = rt_get(0, d->fbp, d->fbw, fpsm, rows);
+                overlap = 1; /* (made and dropped again for each such primitive: not kept) */
+            }
+        }
+        sSame.d = *d;
+        sSame.valid = !overlap;
+        sSame.has = 0;
+        sSame.rtGen = sRtGen;
+        sSame.rt = rt;
+        sSame.zrt = zrt;
     }
     if (sCopyPend >= 0 && rt != sCopyPend) { /* the game copied its frame into the display buffer: the next frame begins */
         int t = sCopyPend;
@@ -3031,14 +3139,27 @@ static void prim(const Cmd *c) {
     }
     if (d->tex) {
         int self;
-        src = snap_source(d);
-        self = src < 0 ? self_source(d, c, rt) : -1;
-        if (texture_hazard(d, c, src, self)) {
+        if (!(sSame.has & SAME_TEX)) {
+            sSame.snap = snap_source(d);
+            sSame.selfMay = self_may(d, rt);
+            haz_keys(d, &sSame.haz);
+            tc_keys(d, &sSame.tc);
+            sSame.has |= SAME_TEX;
+        }
+        src = sSame.snap;
+        self = src < 0 && sSame.selfMay ? self_source(d, c, rt) : -1;
+        if (texture_hazard(d, c, src, self, &sSame.haz)) {
             src = self; /* its snapshot, not a resolve (issue 12) */
             sSelfSnaps++;
         }
         if (d->tbits <= 8) {
-            palRow = pal_row(d);
+            if ((sSame.has & SAME_PAL) && sSame.palSet == sPalKeySet && sPalKey.row >= 0 && sPalKey.ver == sClutHash) {
+                palRow = sPalKey.row; /* pal_row's first test, on the fields of these registers */
+            } else {
+                palRow = pal_row(d);
+                sSame.palSet = sPalKeySet;
+                sSame.has |= SAME_PAL;
+            }
         }
         if (src >= 0) {
             snap_update(src);
@@ -3047,7 +3168,7 @@ static void prim(const Cmd *c) {
             repl = tp_lookup(d, palRow, &replS[0], &replS[1]);
         }
         if (sTcOn && src < 0 && repl == 0) {
-            tc = tc_lookup(d, palRow);
+            tc = tc_lookup(d, palRow, &sSame.tc);
         }
     }
     /* The game's flicker filter: its frame (448 lines) copied into the display buffer (224) by UV sprites, two lines
@@ -3101,8 +3222,8 @@ static void prim(const Cmd *c) {
         v = ext;
     }
     if (wide) { /* drawn into the margins: they are shown with this picture */
-        int n = c->type == CMD_TRIANGLE ? 3 : c->type == CMD_POINT ? 1 : 2, i;
-        for (i = 0; i < n; i++) {
+        int i;
+        for (i = 0; i < nv; i++) {
             if (v[i].x < 0 || v[i].x > sRt[rt].w * 16) {
                 sRt[rt].mgen = sFrame;
                 break;
@@ -3118,7 +3239,29 @@ static void prim(const Cmd *c) {
             outcome = 0; /* the replacement's alpha is not known here: tested per pixel */
         }
     }
-    key_of(d, rt, zrt, kind, outcome, &k);
+    if ((sSame.has & SAME_KEY) && sSame.kind == kind && sSame.outcome == outcome) {
+        k = sSame.k;
+        if (sSame.kStatAny) {
+            sGlStat.ad += sSame.kStat[0];
+            sGlStat.pabe += sSame.kStat[1];
+            sGlStat.colclamp += sSame.kStat[2];
+            sGlStat.fbmsk += sSame.kStat[3];
+            sGlStat.date += sSame.kStat[4];
+        }
+    } else {
+        uint32_t s0 = sGlStat.ad, s1 = sGlStat.pabe, s2 = sGlStat.colclamp, s3 = sGlStat.fbmsk, s4 = sGlStat.date;
+        key_of(d, rt, zrt, kind, outcome, &k);
+        sSame.kStat[0] = sGlStat.ad - s0;
+        sSame.kStat[1] = sGlStat.pabe - s1;
+        sSame.kStat[2] = sGlStat.colclamp - s2;
+        sSame.kStat[3] = sGlStat.fbmsk - s3;
+        sSame.kStat[4] = sGlStat.date - s4;
+        sSame.kStatAny = (sSame.kStat[0] | sSame.kStat[1] | sSame.kStat[2] | sSame.kStat[3] | sSame.kStat[4]) != 0;
+        sSame.k = k;
+        sSame.kind = kind;
+        sSame.outcome = outcome;
+        sSame.has |= SAME_KEY;
+    }
     k.src = src;
     k.repl = repl;
     k.prog = !d->tex || tc != 0 ? PROG_CACHED : src >= 0 ? PROG_SNAP : 0;
@@ -3142,52 +3285,63 @@ static void prim(const Cmd *c) {
         sTcDrawn->flushes = sFlushes; /* after the last flush: the primitive waits in this window */
     }
     same_depth(c, &k);
-    state_of(d, palRow, st);
-    if (outcome != 0) {
-        st[0] &= ~(1u << 10); /* no test in the shader */
-    }
-    { /* the scissor in the target's pixels, margin included */
-        int m = sRt[rt].m, x0 = wide ? -m : d->scx0, x1 = wide ? sRt[rt].w - 1 + m : d->scx1;
-        st[6] = (uint32_t)(x0 + m) | (uint32_t)(x1 + m) << 16;
-    }
-    if (src >= 0) {
-        st[0] |= 1u << 31; /* from the snapshot of target src */
-        st[9] = (uint32_t)sRt[src].m;
-    } else if (tc != 0) {
-        st[9] = tc; /* from the texture cache */
-    }
-    if (repl != 0) {
-        st[10] = replS[0]; /* from the replacement (uRepl) */
-        st[11] = replS[1];
-        sTpStat.replaced++;
-    }
-    newState = 1;
-    if (sNs != 0) { /* the last state record again? (memcmp's answer, inline) */
-        const uint32_t *l = sS[sNs - 1];
-        uint32_t diff = 0;
-        int i;
-        for (i = 0; i < 12; i++) {
-            diff |= st[i] ^ l[i];
+    /* The state record, made again only when one of its inputs changed (with a replacement always); the newest one
+       already is it when the last primitive with these inputs left it newest (stAt: sNs then), else compared. */
+    if ((sSame.has & SAME_ST) && sSame.stRow == palRow && sSame.stOut == (outcome != 0) && sSame.stWide == wide &&
+        sSame.stSrc == src && sSame.stTc == tc && repl == 0) {
+        newState = sNs == 0 || sSame.stAt != sNs ? state_new(sSame.st) : 0;
+    } else {
+        uint32_t *st = sSame.st;
+        state_of(d, palRow, st);
+        if (outcome != 0) {
+            st[0] &= ~(1u << 10); /* no test in the shader */
         }
-        newState = diff != 0;
+        { /* the scissor in the target's pixels, margin included */
+            int m = sRt[rt].m, x0 = wide ? -m : d->scx0, x1 = wide ? sRt[rt].w - 1 + m : d->scx1;
+            st[6] = (uint32_t)(x0 + m) | (uint32_t)(x1 + m) << 16;
+        }
+        if (src >= 0) {
+            st[0] |= 1u << 31; /* from the snapshot of target src */
+            st[9] = (uint32_t)sRt[src].m;
+        } else if (tc != 0) {
+            st[9] = tc; /* from the texture cache */
+        }
+        sSame.has |= SAME_ST;
+        if (repl != 0) {
+            st[10] = replS[0]; /* from the replacement (uRepl) */
+            st[11] = replS[1];
+            sTpStat.replaced++;
+            sSame.has &= ~SAME_ST;
+        }
+        sSame.stRow = palRow;
+        sSame.stOut = outcome != 0;
+        sSame.stWide = wide;
+        sSame.stSrc = src;
+        sSame.stTc = tc;
+        newState = state_new(st);
+    }
+    { /* the vertices' pixels (rounded out), for the shapes of two-pass batches and the drawn rectangles */
+        int i;
+        bx0 = v[0].x >> 4, bx1 = (v[0].x + 15) >> 4, by0 = v[0].y >> 4, by1 = (v[0].y + 15) >> 4;
+        for (i = 1; i < nv; i++) {
+            bx0 = (v[i].x >> 4) < bx0 ? v[i].x >> 4 : bx0;
+            bx1 = ((v[i].x + 15) >> 4) > bx1 ? (v[i].x + 15) >> 4 : bx1;
+            by0 = (v[i].y >> 4) < by0 ? v[i].y >> 4 : by0;
+            by1 = ((v[i].y + 15) >> 4) > by1 ? (v[i].y + 15) >> 4 : by1;
+        }
     }
     { /* A two-pass batch draws all its passing pixels, then all its failing ones. A primitive with a new state record
          joins it only where it meets none of the batch's pixels, so that order changes nothing; FB_ONLY alpha-tested
          stages then draw in a few batches, not one per primitive with depth writes switched twice each. */
-        int n = c->type == CMD_TRIANGLE ? 3 : c->type == CMD_POINT ? 1 : 2, i, apart = 0;
+        int i, apart = 0;
         Batch *b = sNb > 0 ? &sB[sNb - 1] : NULL;
         Shape sh;
         if (k.pass == 2) {
             sh.tri = c->type == CMD_TRIANGLE;
-            sh.bx0 = v[0].x >> 4, sh.bx1 = (v[0].x + 15) >> 4, sh.by0 = v[0].y >> 4, sh.by1 = (v[0].y + 15) >> 4;
-            for (i = 0; i < n; i++) {
+            for (i = 0; i < nv; i++) {
                 sh.x[i] = v[i].x, sh.y[i] = v[i].y;
-                sh.bx0 = (v[i].x >> 4) < sh.bx0 ? v[i].x >> 4 : sh.bx0;
-                sh.bx1 = ((v[i].x + 15) >> 4) > sh.bx1 ? (v[i].x + 15) >> 4 : sh.bx1;
-                sh.by0 = (v[i].y >> 4) < sh.by0 ? v[i].y >> 4 : sh.by0;
-                sh.by1 = ((v[i].y + 15) >> 4) > sh.by1 ? (v[i].y + 15) >> 4 : sh.by1;
             }
-            sh.bx0--, sh.bx1++, sh.by0--, sh.by1++;
+            sh.bx0 = bx0 - 1, sh.bx1 = bx1 + 1, sh.by0 = by0 - 1, sh.by1 = by1 + 1;
             if (b != NULL && b->disjoint && sShapes < MAX_SHAPES && key_eq(&k, &b->k)) {
                 for (apart = 1, i = 0; i < sShapes && apart; i++) {
                     apart = shapes_apart(&sh, &sShape[i]);
@@ -3213,18 +3367,12 @@ static void prim(const Cmd *c) {
         b->count += (uint32_t)need;
     }
     if (newState) {
-        memcpy(sS[sNs++], st, sizeof st);
+        memcpy(sS[sNs++], sSame.st, sizeof sSame.st);
     }
+    sSame.stAt = sNs;
     {
-        int n = c->type == CMD_TRIANGLE ? 3 : c->type == CMD_POINT ? 1 : 2, i, y0 = v[0].y >> 4, y1 = (v[0].y + 15) >> 4;
-        int x0 = v[0].x >> 4, x1 = (v[0].x + 15) >> 4, m = sRt[rt].m;
-        int sx0 = wide ? -m : d->scx0, sx1 = wide ? sRt[rt].w - 1 + m : d->scx1;
-        for (i = 1; i < n; i++) {
-            y0 = (v[i].y >> 4) < y0 ? v[i].y >> 4 : y0;
-            y1 = ((v[i].y + 15) >> 4) > y1 ? (v[i].y + 15) >> 4 : y1;
-            x0 = (v[i].x >> 4) < x0 ? v[i].x >> 4 : x0;
-            x1 = ((v[i].x + 15) >> 4) > x1 ? (v[i].x + 15) >> 4 : x1;
-        }
+        int m = sRt[rt].m, sx0 = wide ? -m : d->scx0, sx1 = wide ? sRt[rt].w - 1 + m : d->scx1;
+        int x0 = bx0, x1 = bx1, y0 = by0, y1 = by1;
         /* one pixel more each side (lines, points and edges at scale), within the scissor */
         x0 = x0 - 1 < sx0 ? sx0 : x0 - 1;
         x1 = x1 + 1 > sx1 ? sx1 : x1 + 1;
@@ -3238,33 +3386,43 @@ static void prim(const Cmd *c) {
             }
         }
     }
-    switch (c->type) {
-    case CMD_TRIANGLE: {
-        int i;
-        for (i = 0; i < 3; i++) {
-            put(&v[i], v[i].z, v[i].rgba, d->fst ? (uint32_t)v[i].u : v[i].s, d->fst ? (uint32_t)v[i].v : v[i].t, v[i].q, v[i].f, v[i].x, v[i].y, d->fst);
+    { /* the vertices, written through locals (stores into sV may alias the statics: put() read them again for each) */
+        GlVtx *o = &sV[sNv];
+        uint32_t state = sStBase + sNs - 1;
+        int fst = d->fst;
+        switch (c->type) {
+        case CMD_TRIANGLE: {
+            int i;
+            for (i = 0; i < 3; i++) {
+                vtx_set(&o[i], v[i].x, v[i].y, v[i].z, v[i].rgba, fst ? (uint32_t)v[i].u : v[i].s, fst ? (uint32_t)v[i].v : v[i].t,
+                        fst ? 0 : v[i].q, v[i].f, state);
+            }
+            sNv += 3;
+            break;
         }
-        break;
-    }
-    case CMD_SPRITE: { /* two triangles; colour, Z, fog and Q of the second vertex */
-        const Vtx *a = &v[0], *b = &v[1];
-        uint32_t sa = d->fst ? (uint32_t)a->u : a->s, ta = d->fst ? (uint32_t)a->v : a->t;
-        uint32_t sb = d->fst ? (uint32_t)b->u : b->s, tb = d->fst ? (uint32_t)b->v : b->t;
-        put(a, b->z, b->rgba, sa, ta, b->q, b->f, a->x, a->y, d->fst);
-        put(a, b->z, b->rgba, sb, ta, b->q, b->f, b->x, a->y, d->fst);
-        put(a, b->z, b->rgba, sa, tb, b->q, b->f, a->x, b->y, d->fst);
-        put(a, b->z, b->rgba, sb, ta, b->q, b->f, b->x, a->y, d->fst);
-        put(a, b->z, b->rgba, sa, tb, b->q, b->f, a->x, b->y, d->fst);
-        put(a, b->z, b->rgba, sb, tb, b->q, b->f, b->x, b->y, d->fst);
-        break;
-    }
-    case CMD_LINE:
-        put(&v[0], v[1].z, v[1].rgba, v[0].s, v[0].t, v[0].q, v[1].f, v[0].x, v[0].y, d->fst);
-        put(&v[1], v[1].z, v[1].rgba, v[1].s, v[1].t, v[1].q, v[1].f, v[1].x, v[1].y, d->fst);
-        break;
-    default:
-        put(&v[0], v[0].z, v[0].rgba, v[0].s, v[0].t, v[0].q, v[0].f, v[0].x, v[0].y, d->fst);
-        break;
+        case CMD_SPRITE: { /* two triangles; colour, Z, fog and Q of the second vertex */
+            const Vtx *a = &v[0], *b = &v[1];
+            uint32_t sa = fst ? (uint32_t)a->u : a->s, ta = fst ? (uint32_t)a->v : a->t;
+            uint32_t sb = fst ? (uint32_t)b->u : b->s, tb = fst ? (uint32_t)b->v : b->t, q = fst ? 0 : b->q;
+            vtx_set(&o[0], a->x, a->y, b->z, b->rgba, sa, ta, q, b->f, state);
+            vtx_set(&o[1], b->x, a->y, b->z, b->rgba, sb, ta, q, b->f, state);
+            vtx_set(&o[2], a->x, b->y, b->z, b->rgba, sa, tb, q, b->f, state);
+            o[3] = o[1];
+            o[4] = o[2];
+            vtx_set(&o[5], b->x, b->y, b->z, b->rgba, sb, tb, q, b->f, state);
+            sNv += 6;
+            break;
+        }
+        case CMD_LINE:
+            vtx_set(&o[0], v[0].x, v[0].y, v[1].z, v[1].rgba, v[0].s, v[0].t, fst ? 0 : v[0].q, v[1].f, state);
+            vtx_set(&o[1], v[1].x, v[1].y, v[1].z, v[1].rgba, v[1].s, v[1].t, fst ? 0 : v[1].q, v[1].f, state);
+            sNv += 2;
+            break;
+        default:
+            vtx_set(&o[0], v[0].x, v[0].y, v[0].z, v[0].rgba, v[0].s, v[0].t, fst ? 0 : v[0].q, v[0].f, state);
+            sNv += 1;
+            break;
+        }
     }
     if (present) {
         early_present(rt);
@@ -3986,6 +4144,7 @@ static void state_reset(void) {
     sClutHash = clut_hash();
     memset(&sLastGpuLoad, 0, sizeof sLastGpuLoad);
     sPalKey.row = -1;
+    sPalKeySet++;
     sTexPages.valid = 0;
     sLastZ.valid = 0;
 }
@@ -4033,13 +4192,12 @@ static void state_cmd(const Cmd *c) {
 /* ------------------------------------------------------------------------------------------------ entry points */
 
 void Gl_Exec(const Cmd *c) {
-    switch (c->type) {
-    case CMD_POINT:
-    case CMD_LINE:
-    case CMD_TRIANGLE:
-    case CMD_SPRITE:
+    if (c->type <= CMD_SPRITE) {
         prim(c);
         return;
+    }
+    sSame.valid = 0; /* (the registers' outcomes are not followed through other commands) */
+    switch (c->type) {
     case CMD_UPLOAD: TIMED(T_UPLOAD, upload(c)); break;
     case CMD_COPY: TIMED(T_COPY, copy(c)); break;
     case CMD_CLUT: TIMED(T_CLUT, clut(c)); break;
