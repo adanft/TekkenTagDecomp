@@ -10,9 +10,15 @@ Usage: python3 port/tools/vu1gen.py            write the header when its text ch
 Each instruction becomes the statements run_fast (port/src/vu_fast.c) runs for it, with its fields as constants and
 in its order: the step, the I bit, the upper result (MAC or clipping flags queued), the lower half reading its
 operands, the upper result written. What goes away is the fetch / compare / decode and the two dispatches per
-instruction; and, none of it visible in the results, the registers live in locals while the program runs (written
-back at its end and where it hands over), and the add / multiply's operand mapping (v4_op_in) is left out for an
-operand that a dataflow analysis over the program shows is its own image on every path (translate(), clean()).
+instruction; and, none of it visible in the results (old-hw-perf T5, T12):
+  - the registers live in locals while the program runs (written back at its end and where it hands over);
+  - the add / multiply takes its operands as they are, under the denormals-are-zero bit (exponent 0 is a zero of its
+    sign, v4_op_in's mapping), instead of mapping each one: only values from outside can have exponent 255 (results
+    never do), so a backward analysis (back()) finds the register lanes an add / multiply may use, through copies, and
+    those are checked where such a value comes in (a load, MFIR, MFP, FTOI: N1_CHECK at the end of the instruction,
+    which hands over to the interpreter at the next one; the registers, Q and I at the entry);
+  - the MAC flags' entries are kept aside and only the last eight of a stretch of straight code are written into the
+    queue, before a flag read, a jump, a label, a hand-over or the end (Mac).
 Control flow:
   - a branch's condition is taken from the vi registers before its delay slot, the delay slot runs, then the jump
     (branch targets are static: there is no jr / jalr in the VU1 listings; a program with one is not translated);
@@ -22,7 +28,8 @@ Control flow:
     interpreter at that instruction (run_fast with the steps so far), which then stops where it would have;
   - flow that leaves the program's micro-memory range hands over to the interpreter the same way.
 Constructs the interpreter runs differently from this flow (a branch or an E bit in a branch's delay slot, an E bit's
-delay slot outside the program, jr / jalr) make the generator leave that program to the interpreter; it says so.
+delay slot outside the program, jr / jalr, a branch whose own upper half brings in a value to check) make the
+generator leave that program to the interpreter; it says so.
 The output depends only on the listings (deterministic)."""
 import struct
 import sys
@@ -211,62 +218,104 @@ def mem(base, off=0):
     return f"N1_MEM((int32_t){vi(base)} + {off})" if off else f"N1_MEM({vi(base)})"
 
 
-def clean(w):
-    """Whether a word is its own image under the add / multiply's operand mapping (vu_simd_inl.h v4_op_in): exponent 255
-    becomes the largest number, exponent 0 a zero of its sign; so not exponent 255, and exponent 0 only as a zero."""
-    e = w >> 23 & 0xFF
-    return e != 255 and not (e == 0 and w & 0x7FFFFF)
+def bad(w):
+    """Exponent 255: the one operand value the host's add / multiply cannot take as it is (vu_simd_inl.h v4_op_in makes
+    it the largest number; exponent 0, a zero of its sign, is what the denormals-are-zero bit gives)."""
+    return (w >> 23 & 0xFF) == 255
 
 
-def operands(o, st):
-    """(code, clean) of the upper half's two operands; clean: every lane (or the broadcast one) is known to be its own
-    image under the mapping (st: the cleanliness analysis's state before the instruction, translate())."""
-    fs, ft, v = o["fs"], o["ft"], st["v"]
-    a = (f"v[{fs}]", v[fs] == 15)
-    bk = o["bk"]
-    if bk == "vec":
-        b = (f"v[{ft}]", v[ft] == 15)
-    elif bk == "bc":
-        b = (f"N1_BC({ft}, {o['bc']})", bool(v[ft] >> (3 - o["bc"]) & 1))
+FMAC = ("add", "sub", "mul", "madd", "msub", "opmula", "opmsub")  # the operations with MAC flags (and a mapping)
+PRODUCERS = ("lq", "lqi", "lqd", "mfir", "mfp")  # lower halves that bring in a value nothing here proved
+def bits(cs):
+    """Lanes (x = 0) as a dest mask (x = bit 3)."""
+    return sum(1 << (3 - c) for c in set(cs))
+
+
+def lanes_of(d):
+    return [c for c in range(4) if d >> (3 - c) & 1]
+
+
+def operands(o, ibad, mapall):
+    """The upper half's operands: [dict(code, kind (v, acc, q, i), reg, lanes, raw)], lanes the register lanes (dest
+    mask notation) the operation reads: all four (the host computes every lane, and the lanes outside the dest mask
+    reach the MAC queue's entries, which the self-test compares byte for byte), the one lane of a broadcast. raw: used
+    as it is; otherwise mapped (N1_IN): an I that may hold an exponent-255 constant (ibad), or every operand of an E
+    bit's delay slot (mapall: the program cannot hand over there, so nothing is checked for it)."""
+    up, fs, ft, bk = o["up"], o["fs"], o["ft"], o["bk"]
+
+    def x(code, kind, reg=None, ln=0):
+        return dict(code=code, kind=kind, reg=reg, lanes=ln, raw=not mapall and not (kind == "i" and ibad))
+    if up in ("opmula", "opmsub"):
+        out = [x(f"N1_YZX({fs})", "v", fs, 15), x(f"N1_ZXY({ft})", "v", ft, 15)]
     else:
-        b = ("N1_Q", False) if bk == "q" else ("N1_I", st["i"])
-    return a, b
+        out = [x(f"v[{fs}]", "v", fs, 15)]
+        if up != "abs":
+            out.append(x(f"v[{ft}]", "v", ft, 15) if bk == "vec" else
+                       x(f"N1_BC({ft}, {o['bc']})", "v", ft, bits([o["bc"]])) if bk == "bc" else
+                       x("N1_Q", "q") if bk == "q" else x("N1_I", "i"))
+    if up in ("madd", "msub", "opmsub"):
+        out.insert(0, x("acc", "acc", None, 15))
+    return out
 
 
-def mapped(x):
-    """An operand of the host's add / multiply: mapped (v4_op_in) unless known to be its own image already."""
-    return x[0] if x[1] else f"N1_IN({x[0]})"
+def opnd(x):
+    return x["code"] if x["raw"] else f"N1_IN({x['code']})"
 
 
-def upper(o, st):
-    """(statements computing r and queueing flags, statement writing the result). v4_add / v4_sub / v4_mul are
-    written out as the mapping of each operand (N1_IN) and the host's operation, the mapping left out for an operand
-    the analysis knows is its own image (a result of an add or multiply: rounded toward zero and flushed to zero, it
-    never has exponent 255 nor exponent 0 with a fraction)."""
-    up, fs, ft = o["up"], o["fs"], o["ft"]
+class Mac:
+    """The MAC flags' entries of the straight code since the last flush (n0_mac / n0_flush of vu0_native_inl.h, done
+    here): each result is kept aside in local m0..m7 (N1_MP, slot = its number & 7), and a flush writes only the last
+    eight into the queue (N1_MS, the step it was queued at counted back from the flush's) then moves mt / mc on as the
+    pushes one by one would (N1_MF): the earlier ones would have been overwritten there before anything could read
+    them. Flushes: before a flag read (MACSYNC), before every jump, hand-over or end, and before a label (so nothing
+    is kept aside where paths join)."""
+
+    def __init__(self):
+        self.pend, self.steps = [], 0
+
+    def push(self, d):
+        self.pend.append((self.steps, d))
+        return f" N1_MP({(len(self.pend) - 1) & 7});"
+
+    def flush(self, keep=False):
+        n = len(self.pend)
+        if n == 0:
+            return ""
+        out = "".join(f"N1_MS({i}, {i & 7}, {d}, {self.steps - sp}); " for i, (sp, d) in enumerate(self.pend)
+                      if i >= n - 8) + f"N1_MF({n}); "
+        if not keep:
+            self.pend = []
+        return out
+
+
+def upper(o, ibad, mapall, mac):
+    """(statements computing r and keeping its MAC flags' entry aside, statement writing the result). v4_add / v4_sub /
+    v4_mul are the host's operation on the operands as they are (the denormals-are-zero bit maps exponent 0; an operand
+    that may have exponent 255 was checked where it came in, or is mapped: operands())."""
+    up, fs = o["up"], o["fs"]
     if up == "nop":
         return "", ""
     if up == "unknown":
         return f"u->unknown[0][{o['bc']}]++; ", ""
-    a, b = operands(o, st) if up in ("add", "sub", "mul", "madd", "msub", "max", "min") else \
-        ((f"v[{fs}]", st["v"][fs] == 15), None)
-    acc = ("acc", st["acc"] == 15)
-    mac = f" N1_MAC({o['dest']});"
-    if up in ("add", "sub", "mul"):
-        s = f"r = N1_{up.upper()}({mapped(a)}, {mapped(b)});{mac}"
-    elif up in ("madd", "msub"):
-        s = f"r = N1_{'ADD' if up == 'madd' else 'SUB'}({mapped(acc)}, N1_MUL({mapped(a)}, {mapped(b)}));{mac}"
-    elif up in ("opmula", "opmsub"):
-        prod = f"N1_MUL({mapped((f'N1_YZX({fs})', a[1]))}, {mapped((f'N1_ZXY({ft})', st['v'][ft] == 15))})"
-        s = f"r = {prod};{mac}" if up == "opmula" else f"r = N1_SUB({mapped(acc)}, {prod});{mac}"
+    if up in FMAC:
+        ops = operands(o, ibad, mapall)
+        a, b = ops[-2:]
+        if up in ("add", "sub"):
+            s = f"N1_{up.upper()}({opnd(a)}, {opnd(b)})"
+        else:
+            s = f"N1_MUL({opnd(a)}, {opnd(b)})"
+            if up in ("madd", "msub", "opmsub"):
+                s = f"N1_{'ADD' if up == 'madd' else 'SUB'}({opnd(ops[0])}, {s})"
+        s = f"r = {s};{mac.push(o['dest'])}"
     elif up in ("max", "min"):
-        s = f"r = v4_{up}({a[0]}, {b[0]});"
+        a, b = operands(o, ibad, mapall)
+        s = f"r = v4_{up}({a['code']}, {b['code']});"
     elif up == "abs":
-        s = f"r = _mm_and_si128({a[0]}, V4_SET1(0x7FFFFFFF));"
+        s = f"r = _mm_and_si128(v[{fs}], V4_SET1(0x7FFFFFFF));"
     elif up in ("itof", "ftoi"):
-        s = f"r = v4_{up}({a[0]}, {o['bc']});"
+        s = f"r = v4_{up}(v[{fs}], {o['bc']});"
     elif up == "clip":
-        return f"n1_clip(u, v[{fs}], v[{ft}], cycle); ", ""
+        return f"n1_clip(u, v[{fs}], v[{o['ft']}], cycle); ", ""
     else:
         raise AssertionError(up)
     tgt = o["tgt"]
@@ -277,51 +326,84 @@ def upper(o, st):
     return s + " ", (f"{p} = r;" if d == 15 else f"{p} = N1_SEL({d}, r, {p});")
 
 
-def transfer(o, st):
-    """The cleanliness state after the instruction (per register, the lanes known to be their own image under the
-    operand mapping, x = bit 3; acc; I): run_fast's order, the lower half's writes, then the upper result."""
-    v, acc, i = list(st["v"]), st["acc"], st["i"]
-    if o["ibit"]:
-        i = clean(o["lo"])
-    up, lw, it, is_, ld = o["up"], o["lw"], o["it"], o["is_"], o["ld"]
-    res = 0
-    if up in ("add", "sub", "mul", "madd", "msub", "opmula", "opmsub", "itof"):
-        res = 15
-    elif up in ("max", "min"):
-        a, b = operands(o, dict(st, i=i))
-        bl = {"vec": st["v"][o["ft"]], "bc": 15 if b[1] else 0, "q": 0, "i": 15 if b[1] else 0}[o["bk"]]
-        res = st["v"][o["fs"]] & bl
-    elif up == "abs":
-        res = st["v"][o["fs"]]
-    if lw in ("lq", "lqi", "lqd", "mfir", "mfp") and it:
+def back(o, need, ibad, mapall):
+    """The operand-check analysis, backward over one instruction (run_fast's order: the upper half reads, the lower half
+    reads and writes, the upper result is written). need: (32 lane masks, acc's, I) after it, the lanes whose value
+    an add / multiply may still use as it is (through MOVE / MR32 / ABS / MAX / MIN copies). Returns (need before it,
+    {register or "acc": lanes} to check at its end: the needed lanes of a value it brings in that may have exponent
+    255 (a load, MFIR, MFP, FTOI, MAX / MIN with such an I), whether Q is used as it is)."""
+    v, acc, i = list(need[0]), need[1], need[2]
+    chk, q, prop = {}, False, 0
+    up, tgt, d, bk = o["up"], o["tgt"], o["dest"], o["bk"]
+    if tgt is not None:
+        t = "acc" if tgt == "acc" else o[tgt]
+        cur = acc if t == "acc" else v[t]
+        if t == "acc":
+            acc &= ~d & 15
+        else:
+            v[t] &= ~d & 15
+        if cur & d:
+            if up == "ftoi" or (up in ("max", "min") and bk == "i" and ibad):
+                chk[t] = cur & d
+            elif up in ("abs", "max", "min"):
+                prop = cur & d
+    lw, it, is_, ld = o["lw"], o["it"], o["is_"], o["ld"]
+    if it and lw in PRODUCERS:
+        if v[it] & ld:
+            chk[it] = chk.get(it, 0) | (v[it] & ld)
         v[it] &= ~ld & 15
-    elif lw == "move" and it:
-        v[it] = (v[it] & ~ld & 15) | (st["v"][is_] & ld)
-    elif lw == "mr32" and it:
-        src = st["v"][is_]
-        rot = sum(1 << (3 - c) for c in range(4) if src >> (3 - ((c + 1) & 3)) & 1)
-        v[it] = (v[it] & ~ld & 15) | (rot & ld)
-    tgt, d = o["tgt"], o["dest"]
-    if tgt == "acc":
-        acc = (acc & ~d & 15) | (res & d)
-    elif tgt is not None:
-        v[o[tgt]] = (v[o[tgt]] & ~d & 15) | (res & d)
-    return {"v": tuple(v), "acc": acc, "i": i}
+    elif it and lw in ("move", "mr32"):
+        moved = v[it] & ld
+        v[it] &= ~ld & 15
+        v[is_] |= moved if lw == "move" else bits((c + 1) & 3 for c in lanes_of(moved))
+    if prop:
+        v[o["fs"]] |= prop
+        if up != "abs":
+            if bk == "vec":
+                v[o["ft"]] |= prop
+            elif bk == "bc":
+                v[o["ft"]] |= bits([o["bc"]])
+            elif bk == "q":
+                q = True
+            else:
+                i = True
+    if up in FMAC:
+        for x in operands(o, ibad, mapall):
+            if x["raw"]:
+                if x["kind"] == "v":
+                    v[x["reg"]] |= x["lanes"]
+                elif x["kind"] == "acc":
+                    acc |= x["lanes"]
+                elif x["kind"] == "q":
+                    q = True
+                else:
+                    i = True
+    if o["ibit"]:
+        i = False  # (written before the upper half reads it)
+    v[0] = 0  # vf0 is 0, 0, 0, 1 throughout (Vu1_RunNative)
+    return (tuple(v), acc, i), chk, q
 
 
-def meet(a, b):
-    if a is None:
-        return b
-    return {"v": tuple(x & y for x, y in zip(a["v"], b["v"])), "acc": a["acc"] & b["acc"], "i": a["i"] and b["i"]}
+NONE = ((0,) * 32, 0, False)
 
 
-# where a run starts: nothing known but vf0 (Vu1_RunNative runs a program in C only with vf0 = 0, 0, 0, 1)
-ENTRY = {"v": (15,) + (0,) * 31, "acc": 0, "i": False}
+def union(a, b):
+    return tuple(x | y for x, y in zip(a[0], b[0])), a[1] | b[1], a[2] or b[2]
 
 
-def lower(o, mode):
+def check(chk):
+    """N1_CHECK's operand: the lanes of chk with exponent 255, as all-ones lanes."""
+    terms = [f"N1_BADL({'acc' if r == 'acc' else f'v[{r}]'}, {m})" for r, m in
+             sorted(chk.items(), key=lambda kv: -1 if kv[0] == "acc" else kv[0])]
+    e = terms[0]
+    for t in terms[1:]:
+        e = f"_mm_or_si128({e}, {t})"
+    return e
+
+
+def lower(o, mode, mac):
     """The lower half's statements. mode: "run" (a branch's condition into t), "link" (a branch that does not jump:
-    only BAL's / JALR's link register)."""
+    only BAL's / JALR's link register). mac: the MAC entries kept aside, written before a flag read."""
     lw, it, is_, ld, imm = o["lw"], o["it"], o["is_"], o["ld"], o["imm"]
     fsf, ftf, pc = o["fsf"], o["ftf"], o["pc"]
     link = f"{(pc + 2) & MM}"
@@ -366,11 +448,11 @@ def lower(o, mode):
     if lw == "fcget":
         return "clip_now(u, cycle); " + setvi(it, "u->clip & 0xFFF")
     if lw == "fmeq":
-        return "N1_MACSYNC(); " + setvi(it, f"(mac_now(u) & 0xFFFF) == ({vi(is_)} & 0xFFFF)")
+        return mac.flush() + "N1_MACSYNC(); " + setvi(it, f"(mac_now(u) & 0xFFFF) == ({vi(is_)} & 0xFFFF)")
     if lw == "fmand":
-        return "N1_MACSYNC(); " + setvi(it, f"mac_now(u) & {vi(is_)}")
+        return mac.flush() + "N1_MACSYNC(); " + setvi(it, f"mac_now(u) & {vi(is_)}")
     if lw == "fmor":
-        return "N1_MACSYNC(); " + setvi(it, f"mac_now(u) | {vi(is_)}")
+        return mac.flush() + "N1_MACSYNC(); " + setvi(it, f"mac_now(u) | {vi(is_)}")
     if lw in ("iadd", "isub", "iand", "ior"):
         opr = {"iadd": "+", "isub": "-", "iand": "&", "ior": "|"}[lw]
         return setvi(o["id"], f"{vi(is_)} {opr} {vi(o['it'])}")
@@ -428,11 +510,14 @@ def lower(o, mode):
     raise AssertionError(lw)
 
 
-def step(o, st, mode="run"):
+def step(o, ibad, mapall, mac, mode="run"):
     """One instruction, run_fast's order: the step, I, the upper result, the lower half, the upper result written.
-    st: the cleanliness state before it."""
-    up, write = upper(o, dict(st, i=clean(o["lo"])) if o["ibit"] else st)
-    s = "N1_T; " + (f"u->i = 0x{o['lo']:08X}u; " if o["ibit"] else "") + up + lower(o, mode) + write
+    ibad: whether I may hold an exponent-255 constant before it."""
+    if o["ibit"]:
+        ibad = bad(o["lo"])
+    mac.steps += 1
+    up, write = upper(o, ibad, mapall, mac)
+    s = "N1_T; " + (f"u->i = 0x{o['lo']:08X}u; " if o["ibit"] else "") + up + lower(o, mode, mac) + write
     return s.rstrip()
 
 
@@ -447,7 +532,7 @@ def translate(name, start, words):
     entries = [start] + [p + 2 for p in ops if ops[p]["ebit"] and inside(p + 2)]
     entries = sorted(set(entries), key=lambda p: (p != start, p))
     # the instructions reached from the entries other than as a delay slot ("stream" positions)
-    stream, todo, targets = set(), list(entries), set()
+    stream, todo = set(), list(entries)
     while todo:
         p = todo.pop()
         if p in stream or not inside(p):
@@ -467,78 +552,166 @@ def translate(name, start, words):
         if is_branch(p):
             if o["lw"] in ("jr", "jalr"):
                 raise Refused(f"{o['lw']} at {p:#05x}")
-            targets.add(o["aux"])
             todo.append(o["aux"])
             if o["lw"] not in ("b", "bal"):
                 todo.append(p + 2)
         else:
             todo.append(p + 1)
     order = sorted(stream)
-    # the cleanliness analysis: the state at each stream position, the meet over the paths reaching it (iterated until
-    # nothing changes; the states only lose lanes, so it ends)
-    state = {p: (ENTRY if p in entries else None) for p in stream}
+
+    def body_of(p):
+        """The instructions run at stream position p: [(op, mapall)], with its delay slot after a branch or E bit."""
+        o = ops[p]
+        return [(o, False)] + ([(ops[p + 1], o["ebit"])] if o["ebit"] or is_branch(p) else [])
+
+    def succ(p):
+        o = ops[p]
+        if o["ebit"]:
+            return []
+        if is_branch(p):
+            return [o["aux"]] + ([p + 2] if o["lw"] not in ("b", "bal") else [])
+        return [p + 1]
+
+    # forward: whether I may hold an exponent-255 constant (its value at an entry is checked there), the union over
+    # the paths reaching each position
+    ibad = {p: (False if p in entries else None) for p in stream}
     work = sorted(stream)
     while work:
         p = work.pop()
-        o, st = ops[p], state[p]
-        if st is None:
+        if ibad[p] is None:
             continue
-        out = transfer(o, st)
+        x = ibad[p]
+        for o, _ in body_of(p):
+            x = bad(o["lo"]) if o["ibit"] else x
+        for q in succ(p):
+            if q in stream and (ibad[q] is None or (x and not ibad[q])):
+                ibad[q] = bool(ibad[q]) or x
+                work.append(q)
+    for p in stream:
+        ibad[p] = bool(ibad[p])
+
+    # backward: the lanes an add / multiply may use as they are (back()), the union over the paths leaving each
+    # position (nothing after the end or a hand-over: the interpreter maps its operands itself)
+    need = {p: NONE for p in stream}
+    rawq = False
+    changed = True
+    while changed:
+        changed = False
+        for p in reversed(order):
+            n = NONE
+            for q in succ(p):
+                if q in stream and inside(q):
+                    n = union(n, need[q])
+            ib = [ibad[p]]
+            for o, _ in body_of(p):
+                ib.append(bad(o["lo"]) if o["ibit"] else ib[-1])
+            for k, (o, mapall) in reversed(list(enumerate(body_of(p)))):
+                n, _, q_used = back(o, n, ib[k + 1], mapall)
+                rawq |= q_used
+            if n != need[p]:
+                need[p], changed = n, True
+
+    def checks_of(p):
+        """The checks at the end of each instruction of position p: [{register: lanes}]."""
+        n = NONE
+        for q in succ(p):
+            if q in stream and inside(q):
+                n = union(n, need[q])
+        ib = [ibad[p]]
+        for o, _ in body_of(p):
+            ib.append(bad(o["lo"]) if o["ibit"] else ib[-1])
+        out = []
+        for k, (o, mapall) in reversed(list(enumerate(body_of(p)))):
+            n, chk, _ = back(o, n, ib[k + 1], mapall)
+            out.insert(0, chk)
+        return out
+
+    labels = set(entries)
+    for k, p in enumerate(order):
+        o, nxt = ops[p], (order[k + 1] if k + 1 < len(order) else None)
         if o["ebit"]:
             continue
-        succ = [p + 1]
-        if is_branch(p):
-            out = transfer(ops[p + 1], out)
-            succ = [o["aux"]] + ([p + 2] if o["lw"] not in ("b", "bal") else [])
-        for q in succ:
-            if q in stream:
-                new = meet(state[q], out)
-                if new != state[q]:
-                    state[q] = new
-                    work.append(q)
-    used = set(entries[1:]) | {entries[0]}
+        nx = [o["aux"]] + ([p + 2] if o["lw"] not in ("b", "bal") and nxt != p + 2 else []) if is_branch(p) else \
+            ([p + 1] if nxt != p + 1 else [])
+        labels |= {t for t in nx if inside(t) and t in stream}
     bails = []
     body = []
+    mac = Mac()
 
-    def go(t, backward):
+    def go(t, backward, keep=False):
+        f = mac.flush(keep)
         if inside(t) and t in stream:
-            used.add(t)
             if backward:
                 bails.append(t)  # (N1_CAP hands over through the same exit)
-            return (f"N1_CAP(0x{t:03X}); " if backward else "") + f"goto L_{t:03X};"
+            return f + (f"N1_CAP(0x{t:03X}); " if backward else "") + f"goto L_{t:03X};"
         bails.append(t)
-        return f"N1_BAIL(0x{t:03X});"
+        return f + f"N1_BAIL(0x{t:03X});"
 
-    for i, p in enumerate(order):
+    def guard(chk, target):
+        """Hand over at the instruction boundary `target` when a value just brought in has exponent 255 in a lane an
+        add / multiply would use as it is: the interpreter maps it."""
+        bails.append(target)
+        return f"if (N1_CHECK({check(chk)})) {{ {mac.flush(keep=True)}N1_BAIL({target}); }}"
+
+    for k, p in enumerate(order):
         o = ops[p]
-        nxt = order[i + 1] if i + 1 < len(order) else None
-        lines = []
+        nxt = order[k + 1] if k + 1 < len(order) else None
+        lines, pre = [], mac.flush() if p in labels else ""  # falling into a label: nothing kept aside where paths join
+        chk = checks_of(p)
+        ib = ibad[p]
+        ib1 = bad(o["lo"]) if o["ibit"] else ib
         if o["ebit"]:
-            lines.append(step(o, state[p], "link"))
-            lines.append(step(ops[p + 1], transfer(o, state[p]), "link") + "  /* delay slot */")
-            lines.append(f"u->pc = 0x{(p + 2) & MM:03X}; goto end;")
+            if any(chk):
+                raise AssertionError(f"{name}: a check at the E bit at {p:#05x}")
+            lines.append(step(o, ib, False, mac, "link"))
+            lines.append(step(ops[p + 1], ib1, True, mac, "link") + "  /* delay slot */")
+            lines.append(f"{mac.flush()}u->pc = 0x{(p + 2) & MM:03X}; goto end;")
         elif is_branch(p):
-            lines.append(step(o, state[p], "run"))
-            lines.append(step(ops[p + 1], transfer(o, state[p]), "run") + "  /* delay slot */")
+            if chk[0]:
+                raise Refused(f"a value to check brought in by the branch at {p:#05x} itself")
+            lines.append(step(o, ib, False, mac, "run"))
+            lines.append(step(ops[p + 1], ib1, False, mac, "run") + "  /* delay slot */")
             t = o["aux"]
             if o["lw"] in ("b", "bal"):
+                if chk[1]:
+                    lines.append(guard(chk[1], f"0x{t:03X}"))
                 lines.append(go(t, t <= p + 1))
             else:
-                lines.append(f"if (t) {{ {go(t, t <= p + 1)} }}")
+                if chk[1]:
+                    lines.append(guard(chk[1], f"t ? 0x{t:03X} : 0x{(p + 2) & MM:03X}"))
+                lines.append(f"if (t) {{ {go(t, t <= p + 1, keep=True)} }}")
                 if nxt != p + 2:
                     lines.append(go(p + 2, False))
         else:
-            lines.append(step(o, state[p], "run"))
+            lines.append(step(o, ib, False, mac, "run"))
+            if chk[0]:
+                lines.append(guard(chk[0], f"0x{(p + 1) & MM:03X}"))
             if nxt != p + 1:
                 lines.append(go(p + 1, False))
-        body.append((p, lines))
+        body.append((p, pre, lines))
+    if mac.pend:
+        raise AssertionError(f"{name}: falls off its last instruction")
     out = [f"/* {name}.vsm: slots 0x{start:03X}-0x{end - 1:03X} */",
-           f"static __attribute__((noinline)) int n1_{name}(VuCore *u, int entry, uint32_t cap) {{", "    N1_ENTER;", "    switch (entry) {"]
+           f"static __attribute__((noinline)) int n1_{name}(VuCore *u, int entry, uint32_t cap) {{", "    N1_ENTER;",
+           "    switch (entry) {"]
     for k, p in enumerate(entries):
-        out.append(f"    {'default' if k == 0 else f'case {k}'}: goto L_{p:03X};")
+        n = need[p]
+        terms = [f"N1_ANY({check({r: m for r, m in enumerate(n[0]) if m} | ({'acc': n[1]} if n[1] else {}))})"] \
+            if any(n[0]) or n[1] else []
+        terms += ["N1_QBAD"] if rawq else []
+        terms += ["N1_IBAD"] if n[2] else []
+        lab = "default" if k == 0 else f"case {k}"
+        if terms:
+            bails.append(p)
+            bad_in = " | ".join(terms)
+            out.append(f"    {lab}: if (__builtin_expect({bad_in}, 0)) {{ N1_BAIL(0x{p:03X}); }} goto L_{p:03X};")
+        else:
+            out.append(f"    {lab}: goto L_{p:03X};")
     out.append("    }")
-    for p, lines in body:
-        if p in used:
+    for p, pre, lines in body:
+        if pre:
+            out.append(f"              {pre.rstrip()}")
+        if p in labels:
             out.append(f"L_{p:03X}:")
         out.append(f"    /* {p:03X} */ {lines[0]}")
         out += [f"              {ln}" for ln in lines[1:]]

@@ -507,6 +507,7 @@ static void label_packet(uint32_t qw, uint32_t id) {
    interpreter runs it); and in a quarter of the runs a lowered step-count check, so that the C program hands over to
    the interpreter part way. */
 static uint32_t sSeed = 0x2545F491u, sEdge;
+static int sMemOnly; /* old-hw-perf T12: the edge values (sEdge) only in VU memory, the registers and pipeline clean */
 static uint32_t rnd(void) {
     sSeed ^= sSeed << 13;
     sSeed ^= sSeed >> 17;
@@ -537,7 +538,24 @@ typedef struct TestUnit {
 static TestUnit sTu[3]; /* reference, C, predecoded */
 static VuOp sTestOps[0x800];
 static void tu_kick0(uint32_t qw) { hash_packet(0, sTu[0].data, qw); }
-static void tu_kick1(uint32_t qw) { hash_packet(1, sTu[1].data, qw); }
+/* old-hw-perf T12: the host's MXCSR around a program in C (Vu1_RunNative sets its own and puts the host's back, also
+   around each XGKICK); inline asm, as this file is not built with SSE on the 32-bit variants */
+#define CSR_PROBE 0x9FC0u /* all masked, DAZ, flush to zero, round to nearest: none of the programs' bits but the masks */
+static int sCsrProbe;
+static uint32_t sCsrKicks, sCsrBad;
+static uint32_t csr_get(void) {
+    uint32_t v;
+    __asm__ volatile("stmxcsr %0" : "=m"(v));
+    return v;
+}
+static void csr_set(uint32_t v) { __asm__ volatile("ldmxcsr %0" : : "m"(v)); }
+static void tu_kick1(uint32_t qw) {
+    if (sCsrProbe) {
+        sCsrKicks++;
+        sCsrBad += (csr_get() & ~0x3Fu) != CSR_PROBE; /* the host's mode inside the kick */
+    }
+    hash_packet(1, sTu[1].data, qw);
+}
 static void tu_kick2(uint32_t qw) { hash_packet(2, sTu[2].data, qw); }
 
 static void unit_bind(int w) {
@@ -559,6 +577,9 @@ static void unit_bind(int w) {
 
 static void random_state(TestUnit *a) {
     uint32_t k, c, cyc, wide = rnd() % 8 == 0;
+    const uint32_t edge = sEdge;
+
+    sEdge = sMemOnly ? 0 : edge;
 
     for (k = 0; k < 32; k++) {
         for (c = 0; c < 4; c++) {
@@ -587,6 +608,7 @@ static void random_state(TestUnit *a) {
             a->vf[0][c] = rfloat();
         }
     }
+    sEdge = edge;
     for (k = 0; k < 0x400; k++) {
         for (c = 0; c < 4; c++) {
             uint32_t w = rfloat();
@@ -599,10 +621,11 @@ static void random_state(TestUnit *a) {
             memcpy(a->data + k * 16 + c * 4, &w, 4);
         }
     }
+    sEdge = sMemOnly ? 0 : edge;
     memset(&a->c, 0, sizeof a->c);
     a->c.top = rnd() & 0x3FF;
     a->c.itop = rnd() & 0x3FF;
-    a->c.i = rnd();
+    a->c.i = sMemOnly ? rfloat() : rnd();
     a->c.p = rnd();
     cyc = (rnd() & 0x0FFFFFFFu) | 0x100;
     a->c.cycle = cyc;
@@ -637,6 +660,7 @@ static void random_state(TestUnit *a) {
     a->c.settle = rnd() % 8 != 0;
     a->c.pc = rnd() & 0x7FF;
     a->c.instr = rnd();
+    sEdge = edge;
 }
 
 /* the same bytes: registers, VU memory, I / P and the whole pipeline with the queues' old entries */
@@ -700,9 +724,51 @@ static uint64_t now_ns(void) {
     return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
 }
 
+/* One trial from sTu[0]'s state at entry k: the reference, the program in C (under the host MXCSR CSR_PROBE when
+   sCsrProbe) and the predecoded interpreter; 1 when they differ (reported for the first three of *bad). */
+static int native_trial(int k, uint32_t i, uint32_t *bad) {
+    const uint32_t pc = gVu1NativeEntry[k].pc;
+    uint32_t host = 0;
+    int r0, r1, r2, sb, ss;
+
+    sTu[1] = sTu[0];
+    sTu[2] = sTu[0];
+    unit_bind(0);
+    unit_bind(1);
+    unit_bind(2);
+    sHash[0] = sHash[1] = sHash[2] = 0;
+    r0 = Vu_RunRef(&sTu[0].c, pc);
+    if (sCsrProbe) {
+        host = csr_get();
+        csr_set(CSR_PROBE);
+    }
+    r1 = Vu1_RunNative(&sTu[1].c, k);
+    if (sCsrProbe) {
+        sCsrBad += (csr_get() & ~0x3Fu) != CSR_PROBE; /* put back after the program */
+        csr_set(host);
+    }
+    r2 = Vu_Run(&sTu[2].c, pc);
+    sb = same_bytes(&sTu[1], &sTu[2]); /* (first: Vu_SameState works the MAC flags out) */
+    if (!sb && *bad < 3) {
+        bytes_diff(&sTu[1], &sTu[2]);
+    }
+    ss = Vu_SameState(&sTu[0].c, &sTu[1].c);
+    if (r0 != r1 || r1 != r2 || sHash[0] != sHash[1] || sHash[1] != sHash[2] || !ss || !sb) {
+        if ((*bad)++ < 3) {
+            printf("ttt: vu1 native: entry 0x%03X (%s), trial %u differs: rc %d / %d / %d, packets %s, "
+                   "reference state %s, predecoded bytes %s\n", pc, gVu1NativeProg[gVu1NativeEntry[k].prog].name, i,
+                   r0, r1, r2, sHash[0] == sHash[1] && sHash[1] == sHash[2] ? "same" : "differ", ss ? "same" : "differs",
+                   sb ? "same" : "differ");
+        }
+        return 1;
+    }
+    return 0;
+}
+
 static int native_selftest(void) {
     const uint32_t cap = gVu1NativeCap, bail0 = gVu1NativeBail, vf00 = gVu1NativeVf0;
     uint32_t runs = 0, bad = 0, seen[8] = {0}, word[2], t[2] = {0, 0}, steps = 0;
+    uint32_t memRuns = 0, memBail = 0, memBad = 0, qRuns = 0, qBad = 0;
     int k, i, progs = 0, entries = 0, fails = 0, mesh = -1, me, moved;
 
     Gs_Vu1Reset();
@@ -738,39 +804,47 @@ static int native_selftest(void) {
         fails++;
     }
     for (k = 0; k < gVu1NativeEntries; k++) {
-        const uint32_t pc = gVu1NativeEntry[k].pc;
         for (i = 0; i < 700; i++) {
-            int r0, r1, r2, sb, ss;
             sEdge = i % 4 == 0 ? 8 + rnd() % 200 : 0;
             random_state(&sTu[0]);
-            sTu[1] = sTu[0];
-            sTu[2] = sTu[0];
-            unit_bind(0);
-            unit_bind(1);
-            unit_bind(2);
             gVu1NativeCap = i % 4 == 1 ? rnd() % 400 : cap;
-            sHash[0] = sHash[1] = sHash[2] = 0;
-            r0 = Vu_RunRef(&sTu[0].c, pc);
-            r1 = Vu1_RunNative(&sTu[1].c, k);
-            r2 = Vu_Run(&sTu[2].c, pc);
+            native_trial(k, i, &bad);
             runs++;
-            sb = same_bytes(&sTu[1], &sTu[2]); /* (first: Vu_SameState works the MAC flags out) */
-            if (!sb && bad < 3) {
-                bytes_diff(&sTu[1], &sTu[2]);
-            }
-            ss = Vu_SameState(&sTu[0].c, &sTu[1].c);
-            if (r0 != r1 || r1 != r2 || sHash[0] != sHash[1] || sHash[1] != sHash[2] || !ss || !sb) {
-                if (bad++ < 3) {
-                    printf("ttt: vu1 native: entry 0x%03X (%s), trial %u differs: rc %d / %d / %d, packets %s, "
-                           "reference state %s, predecoded bytes %s\n", pc,
-                           gVu1NativeProg[gVu1NativeEntry[k].prog].name, i, r0, r1, r2,
-                           sHash[0] == sHash[1] && sHash[1] == sHash[2] ? "same" : "differ", ss ? "same" : "differs",
-                           sb ? "same" : "differ");
-                }
-            }
         }
     }
     gVu1NativeCap = cap;
+    /* old-hw-perf T12: (1) exponent-255 / denormal / -0 values in VU memory only, the registers clean, so that the
+       programs in C meet them in their loads and hand over part way (N1_CHECK), not at the entry; (2) Q on its way
+       with exponent 255 (qPending 0x7F800001, arriving 1-14 steps in), the registers clean (the entry's N1_QBAD);
+       (3) under both, the host's MXCSR CSR_PROBE: unchanged after the program, and the host's inside each XGKICK */
+    sMemOnly = 1;
+    sCsrProbe = 1;
+    for (k = 0; k < gVu1NativeEntries; k++) {
+        for (i = 0; i < 700; i++) {
+            const uint32_t b0 = gVu1NativeBail;
+            sEdge = 2 + rnd() % 30;
+            random_state(&sTu[0]);
+            memBad += native_trial(k, i, &bad);
+            memBail += gVu1NativeBail != b0;
+            memRuns++;
+        }
+        for (i = 1; i <= 14; i++) {
+            sEdge = 0;
+            random_state(&sTu[0]);
+            sTu[0].c.qPending = 0x7F800001u;
+            sTu[0].c.qReady = sTu[0].c.cycle + i;
+            qBad += native_trial(k, 1000 + i, &bad);
+            qRuns++;
+        }
+    }
+    sMemOnly = 0;
+    sCsrProbe = 0;
+    printf("ttt: vu1 native: %u runs with edge values in VU memory only (%u handed over part way, %u differ), %u with "
+           "Q on its way at exponent 255 (%u differ), host MXCSR %u kicks, %u wrong\n", memRuns, memBail, memBad, qRuns,
+           qBad, sCsrKicks, sCsrBad);
+    if (memBail == 0 || sCsrKicks == 0 || sCsrBad != 0) {
+        fails++;
+    }
     if (progs != gVu1NativeProgs || entries != gVu1NativeEntries || gVu1NativeBail == bail0 || gVu1NativeVf0 == vf00) {
         fails++;
     }

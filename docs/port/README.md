@@ -1042,14 +1042,19 @@ with `port/src/vu_micro.c` (`Vu_RunRef`) as its reference ([Speed](#speed)). The
   with pc after it, and each such slot is an entry (MSCNT; 32 entries). A jump backward checks the step count and hands
   over to the interpreter near its cap (2^22 steps), as does flow leaving the program's slots; the generator leaves a
   program to the interpreter if it meets a construct it does not translate (none in the game's). The registers are
-  locals while a program runs, and the add / multiply's operand mapping is left out for operands a dataflow analysis
-  proves are their own image (results of add / multiply / ITOF, on every path). `gs_vu1.c` starts a program in C when
+  locals while a program runs. Since old-hw-perf T12 the add / multiply takes its operands as they are under the
+  denormals-are-zero bit (which is the mapping of exponent 0; a CPU without it runs every program on the
+  interpreter): the lanes an add / multiply may use are checked for exponent 255 where a value comes in from outside
+  (a load, MFIR, MFP, FTOI, and the registers, Q and I at the entry), and one with it hands the program over to the
+  interpreter at the next instruction; and the MAC flags' results are kept aside, only the last eight of a stretch of
+  straight code written into the queue (before a flag read, a jump, a label, a hand-over or the end). `gs_vu1.c` starts a program in C when
   the run's start slot is one of its entries and micro memory holds its words: each program's FNV-1a hash, worked out
   again after an MPG, a reset or a state load, and the entry's own word at every run; else, or with vf0 / vi0 out of
   place, the interpreter. `build.py` regenerates the header when the listings change (it is checked in;
   `tests/test_port_gs.py` checks it is current). `TTT_VU1_NATIVE=0` turns it off; `TTT_VU_CHECK=1` and
   `TTT_SELFTEST=vu1` compare it with the reference interpreter (and the self-test with the predecoded one, byte for
-  byte).
+  byte; since T12 also with edge values only in VU memory, Q on its way with exponent 255, and the host's MXCSR
+  checked after each program and inside each XGKICK).
 - **Cost.** About 1.35 million program runs and 2.8 billion VU instructions in 3000 VBlanks of the attract path
   (`mesh.vsm`, entry 0x050, is almost all of it). See [Speed](#speed) for the run times since T30.
 - The reference project's interpreter computes with the host's float unit, so its structure and decoding were

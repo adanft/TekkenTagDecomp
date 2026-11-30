@@ -101,8 +101,8 @@ class Vu1SelfTest(unittest.TestCase):
         """old-hw-perf T5: every VU1 program of src/vu1/vu1.vsm in C (port/tools/vu1gen.py) is recognised in micro
         memory (and no more after one changed word), then runs from random states (registers, VU memory, results in
         flight, vf0 / vi0 out of place, settling on or off) from each of its entries, also handing over to the
-        interpreter part way (a lowered step-count check), and leaves the same registers, memory, pipeline state and
-        kicked packets as the reference interpreter."""
+        interpreter part way (a lowered step-count check, an exponent-255 value met in VU memory), and leaves the same
+        registers, memory, pipeline state and kicked packets as the reference interpreter, the host's MXCSR as it was."""
         r = run_ttt(timeout=300, TTT_SELFTEST="vu1")
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
         m = re.search(r"ttt: vu1 native: (\d+) programs \((\d+) entries\) recognised; (\d+) random runs, (\d+) handed "
@@ -114,6 +114,19 @@ class Vu1SelfTest(unittest.TestCase):
         self.assertGreater(int(m.group(4)), 0)
         self.assertGreater(int(m.group(5)), 0)
         self.assertEqual(m.group(6), "0")
+        # old-hw-perf T12: edge values only in VU memory (the C programs hand over part way at their loads), Q on its
+        # way with exponent 255 from each entry, and the host's MXCSR kept around the programs and inside XGKICK
+        e = re.search(r"ttt: vu1 native: (\d+) runs with edge values in VU memory only \((\d+) handed over part way, "
+                      r"(\d+) differ\), (\d+) with Q on its way at exponent 255 \((\d+) differ\), host MXCSR (\d+) kicks, "
+                      r"(\d+) wrong", r.stdout)
+        self.assertTrue(e, r.stdout[-2000:])
+        self.assertGreaterEqual(int(e.group(1)), 20000)
+        self.assertGreater(int(e.group(2)), 5000)
+        self.assertEqual(e.group(3), "0")
+        self.assertEqual(int(e.group(4)), 14 * 32)
+        self.assertEqual(e.group(5), "0")
+        self.assertGreater(int(e.group(6)), 0)
+        self.assertEqual(e.group(7), "0")
         self.assertIn("ttt: vu1 self-test OK", r.stdout)
 
 
@@ -212,6 +225,25 @@ class Vu1Generator(unittest.TestCase):
         self.assertEqual(a, b)
         self.assertNotIn("left to the interpreter", a)
         self.assertEqual(len(re.findall(r"^static __attribute__\(\(noinline\)\) int n1_\w+\(", a, re.M)), 15)
+
+    def test_mesh_program_maps_no_operand_and_queues_only_visible_flags(self):
+        """old-hw-perf T12: the mesh program (most of the GS thread's time) uses its add / multiply operands as they
+        are (the denormals-are-zero bit, values from outside checked for exponent 255 where they come in, N1_CHECK /
+        the entry) instead of mapping each one (N1_IN), and keeps its MAC flags' results aside (N1_MP) to write only
+        the last eight of each stretch into the queue (N1_MS) where it is read or control flow joins."""
+        a = subprocess.run([sys.executable, str(ROOT / "port/tools/vu1gen.py"), "--stdout"], cwd=ROOT,
+                           capture_output=True, text=True, check=True).stdout
+        mesh = a[a.index("int n1_mesh("):]
+        mesh = mesh[:mesh.index("\n}\n")]
+        self.assertEqual(mesh.count("N1_IN("), 0)
+        self.assertEqual(mesh.count("N1_MAC("), 0)
+        self.assertGreaterEqual(mesh.count("N1_MP("), 150)
+        self.assertIn("N1_CHECK(", mesh)
+        flushes = re.findall(r"((?:N1_MS\(\d+, \d+, \d+, \d+\); )*)N1_MF\((\d+)\)", mesh)
+        self.assertTrue(flushes)
+        for stores, n in flushes:
+            self.assertEqual(stores.count("N1_MS("), min(int(n), 8), stores)
+        self.assertGreater(max(int(n) for _, n in flushes), 8)  # (a stretch whose earlier entries are never written)
 
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")

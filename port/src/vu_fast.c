@@ -742,30 +742,39 @@ __attribute__((noinline, force_align_arg_pointer)) int Vu0_RunNative(VuCore *u, 
      - vf0 / vi0 are not reset after each instruction: no instruction writes them (the lower half skips register 0,
        the upper half drops a vf0 target), and Vu1_RunNative runs a program in C only when they hold what the
        interpreter keeps there;
-     - v4_add / v4_sub / v4_mul are written out as their parts, the operand mapping (N1_IN: v4_op_in) and the host's
-       operation, and the generator leaves out the mapping of an operand it knows is its own image (vu1gen.py
-       clean(): a result of an add / multiply / ITOF, which the rounding toward zero and the flush to zero never give
-       exponent 255 or a denormal; vf0) on every path to the instruction. */
+     - v4_add / v4_sub / v4_mul are the host's operation on the operands as they are (old-hw-perf T12, as the VU0
+       programs do): the denormals-are-zero bit (N1_CSR) reads exponent 0 as a zero of its sign, which is v4_op_in's
+       mapping; its other half (exponent 255 is the largest number) the host cannot do, but results never have
+       exponent 255, so only values from outside can: the lanes an add / multiply may use are checked where they come
+       in (N1_CHECK after a load, MFIR, MFP, FTOI; the registers, Q and I at the entry), and one with exponent 255
+       hands the program over to the interpreter at the next instruction (which maps it). The few operands that cannot
+       be checked so (an I that may hold such a constant, an E bit's delay slot) keep the mapping (N1_IN). Only the
+       result lanes of the dest mask are visible (registers, MAC flags), so only theirs are checked;
+     - the MAC flags' entries are kept aside (N1_MP) and only the last eight of a stretch of straight code written
+       into the queue (N1_MS / N1_MF), before a flag read, a jump, a label, a hand-over or the end: the earlier ones
+       would have been overwritten there before anything read them (n0_mac / n0_flush, done by the generator). */
 #define N1_CAPN ((1u << 22) - (2u * 2048u + 8u)) /* steps after which a jump backward hands over (vu1gen.py CAP_SLACK) */
 uint32_t gVu1NativeCap = N1_CAPN;
 uint32_t gVu1NativeBail;  /* runs handed over to the interpreter part way */
-uint32_t gVu1NativeVf0;   /* runs on the interpreter because vf0 / vi0 were out of place */
+uint32_t gVu1NativeVf0;   /* runs on the interpreter because vf0 / vi0 were out of place (or the CPU has no DAZ) */
 
 #define N1_V32(X)                                                                                                      \
     X(0) X(1) X(2) X(3) X(4) X(5) X(6) X(7) X(8) X(9) X(10) X(11) X(12) X(13) X(14) X(15) X(16) X(17) X(18) X(19)      \
     X(20) X(21) X(22) X(23) X(24) X(25) X(26) X(27) X(28) X(29) X(30) X(31)
 #define N1_IN1(k) v[k] = V4_LOAD(u->vf[k]);
 #define N1_OUT1(k) V4_STORE(u->vf[k], v[k]);
+#define N1_CSR (V4_MXCSR | N0_DAZ) /* the programs' float mode: V4_MXCSR with denormals-are-zero */
 #define N1_ENTER                                                                                                       \
     V4 v[32], acc = V4_LOAD(u->acc), r = _mm_setzero_si128();                                                          \
+    V4 m0 = r, m1 = r, m2 = r, m3 = r, m4 = r, m5 = r, m6 = r, m7 = r; /* the MAC entries kept aside (N1_MP) */       \
     uint16_t vi[16];                                                                                                   \
     const uint32_t csr = _mm_getcsr(), c0 = u->cycle;                                                                  \
     uint32_t cycle = c0, mt = (uint32_t)(u->macHead + u->macCount) & 7, npc = 0;                                       \
     int mc = u->macCount, t = 0;                                                                                       \
     N1_V32(N1_IN1)                                                                                                     \
     memcpy(vi, u->vi, sizeof vi);                                                                                      \
-    (void)t, (void)r, (void)npc;                                                                                       \
-    _mm_setcsr(V4_MXCSR)
+    (void)t, (void)r, (void)npc, (void)m0, (void)m1, (void)m2, (void)m3, (void)m4, (void)m5, (void)m6, (void)m7;      \
+    _mm_setcsr(N1_CSR)
 #define N1_OUT                                                                                                         \
     N1_V32(N1_OUT1)                                                                                                    \
     V4_STORE(u->acc, acc);                                                                                             \
@@ -808,15 +817,31 @@ uint32_t gVu1NativeVf0;   /* runs on the interpreter because vf0 / vi0 were out 
 /* the dest-mask lanes (x = bit 3) of a, the others of b; the mask a constant */
 #define N1_MASK(d) _mm_set_epi32(-((d) & 1), -(((d) >> 1) & 1), -(((d) >> 2) & 1), -(((d) >> 3) & 1))
 #define N1_SEL(d, a, b) ((d) == 15 ? (a) : v4_sel(N1_MASK(d), a, b))
-#define N1_MAC(d)                                                                                                      \
+/* the MAC flags' entry of result r kept aside in m<k>; N1_MS: entry i of the stretch (in m<k>, queued `back` steps
+   before this one) written where the pushes one by one would have left it; N1_MF: mt / mc moved on past n pushes */
+#define N1_MP(k) (m##k = r)
+#define N1_MS(i, k, d, back)                                                                                           \
     do {                                                                                                               \
-        VuMacStep *st_ = &u->macQueue[mt];                                                                             \
-        st_->cycle = cycle + 4;                                                                                        \
+        VuMacStep *st_ = &u->macQueue[(mt + (i)) & 7];                                                                 \
+        st_->cycle = cycle + 4 - (back);                                                                               \
         st_->mask = (d);                                                                                               \
-        V4_STORE(st_->res, r);                                                                                         \
-        mt = (mt + 1) & 7;                                                                                             \
-        mc += mc < 8;                                                                                                  \
+        V4_STORE(st_->res, m##k);                                                                                      \
     } while (0)
+#define N1_MF(n)                                                                                                       \
+    do {                                                                                                               \
+        mt = (mt + (n)) & 7;                                                                                           \
+        mc = mc + (n) < 8 ? mc + (n) : 8;                                                                              \
+    } while (0)
+/* the lanes of the dest mask m (x = bit 3) of x with exponent 255, as all-ones lanes; N1_CHECK: whether any */
+#define N1_EXP V4_SET1(0x7F800000u)
+#define N1_BADL(x, m)                                                                                                  \
+    ((m) == 15 ? _mm_cmpeq_epi32(_mm_and_si128(x, N1_EXP), N1_EXP)                                                     \
+               : _mm_and_si128(_mm_cmpeq_epi32(_mm_and_si128(x, N1_EXP), N1_EXP), N1_MASK(m)))
+#define N1_ANY(x) (_mm_movemask_epi8(x) != 0)
+#define N1_CHECK(x) __builtin_expect(N1_ANY(x), 0)
+#define N1_XBAD(w) (((w) & 0x7F800000u) == 0x7F800000u)
+#define N1_QBAD (N1_XBAD(*u->q) | (u->qReady != 0 && N1_XBAD(u->qPending))) /* Q now or on its way */
+#define N1_IBAD N1_XBAD(u->i)
 #define N1_MACSYNC()                                                                                                   \
     do {                                                                                                               \
         u->macCount = mc;                                                                                              \
@@ -854,7 +879,7 @@ uint32_t gVu1NativeVf0;   /* runs on the interpreter because vf0 / vi0 were out 
         if (u->kick != NULL) {                                                                                         \
             _mm_setcsr(csr); /* the host's own mode outside the program */                                             \
             u->kick(x);                                                                                                \
-            _mm_setcsr(V4_MXCSR);                                                                                      \
+            _mm_setcsr(N1_CSR);                                                                                        \
         } else {                                                                                                       \
             u->unknown[1][0x6C]++;                                                                                     \
         }                                                                                                              \
@@ -874,10 +899,12 @@ N1_INL void n1_isw(uint8_t *m, uint32_t x, uint32_t ld) { /* ISW / ISWR: LANES, 
     uint32_t c;
     LANES(ld) memcpy(m + c * 4, &x, 4);
 }
-N1_INL void n1_clip(VuCore *u, V4 a, V4 b, uint32_t cycle) { /* run_fast's K_CLIP */
-    int32_t w = sf_key(n1_lane(b, 3) & 0x7FFFFFFFu), x = sf_key(n1_lane(a, 0)), y = sf_key(n1_lane(a, 1)),
-            z = sf_key(n1_lane(a, 2));
-    uint32_t fl = (x > w) | (x < -w) << 1 | (y > w) << 2 | (y < -w) << 3 | (z > w) << 4 | (z < -w) << 5;
+N1_INL void n1_clip(VuCore *u, V4 a, V4 b, uint32_t cycle) { /* run_fast's K_CLIP, the keys on four lanes */
+    V4 k = v4_key(a), w = _mm_shuffle_epi32(v4_key(_mm_and_si128(b, V4_SET1(0x7FFFFFFF))), 0xFF);
+    V4 gt = _mm_cmpgt_epi32(k, w), lt = _mm_cmpgt_epi32(_mm_sub_epi32(_mm_setzero_si128(), w), k);
+    /* x > w, x < -w, y > w, y < -w (bits 0-3), then z's pair (bits 4-5) */
+    uint32_t fl = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(_mm_unpacklo_epi32(gt, lt))) |
+                  ((uint32_t)_mm_movemask_ps(_mm_castsi128_ps(_mm_unpackhi_epi32(gt, lt))) & 3) << 4;
     u->clipLatest = ((u->clipLatest << 6) | fl) & 0xFFFFFF;
     queue(u->clipQueue, &u->clipHead, &u->clipCount, cycle, u->clipLatest);
 }
@@ -923,12 +950,16 @@ static int n1_bail(VuCore *u, uint32_t csr, uint32_t cycle, uint32_t c0, uint32_
 
 /* Entry k of gVu1NativeEntry on the unit, as Vu_Run(u, gVu1NativeEntry[k].pc) runs the words the caller checked are in
    micro memory (gs_vu1.c). A unit that is not VU1's (sizes, no predecoded cache to hand over to) or whose vf0 / vi0 are
-   not what the interpreter keeps there runs on the interpreter. */
+   not what the interpreter keeps there runs on the interpreter, and so does every program on a CPU without the
+   denormals-are-zero bit (N1_CSR). */
 __attribute__((noinline, force_align_arg_pointer)) int Vu1_RunNative(VuCore *u, int k) {
     const Vu1NativeEntry *e = &gVu1NativeEntry[k];
 
+    if (n0_daz < 0) {
+        n0_daz = n0_has_daz();
+    }
     if (u->ops == NULL || !u->vu1 || u->microMask != 0x7FF || u->dataMask != 0x3FF || u->vi[0] != 0 ||
-        u->vf[0][0] != 0 || u->vf[0][1] != 0 || u->vf[0][2] != 0 || u->vf[0][3] != 0x3F800000u) {
+        u->vf[0][0] != 0 || u->vf[0][1] != 0 || u->vf[0][2] != 0 || u->vf[0][3] != 0x3F800000u || !n0_daz) {
         gVu1NativeVf0++;
         return Vu_Run(u, e->pc);
     }

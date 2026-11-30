@@ -30,45 +30,45 @@ static __attribute__((noinline)) int n1_init(VuCore *u, int entry, uint32_t cap)
     default: goto L_004;
     }
 L_004:
-    /* 004 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[1] = (uint16_t)(0); v[1] = r;
-    /* 005 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[2] = (uint16_t)(0); v[2] = r;
-    /* 006 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[3] = (uint16_t)(0); v[3] = r;
-    /* 007 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[4] = (uint16_t)(0); v[4] = r;
-    /* 008 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[5] = (uint16_t)(0); v[5] = r;
-    /* 009 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[6] = (uint16_t)(0); v[6] = r;
-    /* 00A */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[7] = (uint16_t)(0); v[7] = r;
-    /* 00B */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[8] = (uint16_t)(0); v[8] = r;
-    /* 00C */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[9] = (uint16_t)(0); v[9] = r;
-    /* 00D */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[10] = (uint16_t)(0); v[10] = r;
-    /* 00E */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[11] = (uint16_t)(0); v[11] = r;
-    /* 00F */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[12] = (uint16_t)(0); v[12] = r;
-    /* 010 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[13] = (uint16_t)(0); v[13] = r;
-    /* 011 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[14] = (uint16_t)(0); v[14] = r;
-    /* 012 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[15] = r;
-    /* 013 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[16] = r;
-    /* 014 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[17] = r;
-    /* 015 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[18] = r;
-    /* 016 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[19] = r;
-    /* 017 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[20] = r;
-    /* 018 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[21] = r;
-    /* 019 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[22] = r;
-    /* 01A */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[23] = r;
-    /* 01B */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[24] = r;
-    /* 01C */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[25] = r;
-    /* 01D */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[26] = r;
-    /* 01E */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[27] = r;
-    /* 01F */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[28] = r;
-    /* 020 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[29] = r;
-    /* 021 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[30] = r;
-    /* 022 */ N1_T; u->i = 0x437F0000u; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[31] = r;
+    /* 004 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(0); vi[1] = (uint16_t)(0); v[1] = r;
+    /* 005 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(1); vi[2] = (uint16_t)(0); v[2] = r;
+    /* 006 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(2); vi[3] = (uint16_t)(0); v[3] = r;
+    /* 007 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(3); vi[4] = (uint16_t)(0); v[4] = r;
+    /* 008 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(4); vi[5] = (uint16_t)(0); v[5] = r;
+    /* 009 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(5); vi[6] = (uint16_t)(0); v[6] = r;
+    /* 00A */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(6); vi[7] = (uint16_t)(0); v[7] = r;
+    /* 00B */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(7); vi[8] = (uint16_t)(0); v[8] = r;
+    /* 00C */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(0); vi[9] = (uint16_t)(0); v[9] = r;
+    /* 00D */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(1); vi[10] = (uint16_t)(0); v[10] = r;
+    /* 00E */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(2); vi[11] = (uint16_t)(0); v[11] = r;
+    /* 00F */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(3); vi[12] = (uint16_t)(0); v[12] = r;
+    /* 010 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(4); vi[13] = (uint16_t)(0); v[13] = r;
+    /* 011 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(5); vi[14] = (uint16_t)(0); v[14] = r;
+    /* 012 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(6); v[15] = r;
+    /* 013 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(7); v[16] = r;
+    /* 014 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(0); v[17] = r;
+    /* 015 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(1); v[18] = r;
+    /* 016 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(2); v[19] = r;
+    /* 017 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(3); v[20] = r;
+    /* 018 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(4); v[21] = r;
+    /* 019 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(5); v[22] = r;
+    /* 01A */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(6); v[23] = r;
+    /* 01B */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(7); v[24] = r;
+    /* 01C */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(0); v[25] = r;
+    /* 01D */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(1); v[26] = r;
+    /* 01E */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(2); v[27] = r;
+    /* 01F */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(3); v[28] = r;
+    /* 020 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(4); v[29] = r;
+    /* 021 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(5); v[30] = r;
+    /* 022 */ N1_T; u->i = 0x437F0000u; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(6); v[31] = r;
     /* 023 */ N1_T; vi[5] = (uint16_t)(u->top);
     /* 024 */ N1_T; u->i = 0x43000000u;
-    /* 025 */ N1_T; r = N1_ADD(v[1], N1_BC(0, 3)); N1_MAC(15); v[9] = N1_LQ(u->data + 0, v[9], 15); v[1] = r;
+    /* 025 */ N1_T; r = N1_ADD(v[1], N1_BC(0, 3)); N1_MP(7); v[9] = N1_LQ(u->data + 0, v[9], 15); v[1] = r;
     /* 026 */ N1_T; v[31] = N1_LQ(u->data + 16, v[31], 15);
     /* 027 */ N1_T; vi[12] = (uint16_t)(32767);
     /* 028 */ N1_T; vi[13] = (uint16_t)(vi[12] + 1);
               N1_T;  /* delay slot */
-              u->pc = 0x02A; goto end;
+              N1_MS(24, 0, 15, 13); N1_MS(25, 1, 15, 12); N1_MS(26, 2, 15, 11); N1_MS(27, 3, 15, 10); N1_MS(28, 4, 15, 9); N1_MS(29, 5, 15, 8); N1_MS(30, 6, 15, 7); N1_MS(31, 7, 15, 4); N1_MF(32); u->pc = 0x02A; goto end;
     N1_END;
 }
 
@@ -90,31 +90,33 @@ L_032:
     /* 03A */ N1_T; v[5] = N1_LQ(N1_MEM((int32_t)vi[5] + 8), v[5], 15);
     /* 03B */ N1_T; v[6] = N1_LQ(N1_MEM((int32_t)vi[5] + 9), v[6], 15);
     /* 03C */ N1_T; v[7] = N1_LQ(N1_MEM((int32_t)vi[5] + 10), v[7], 15);
+              if (N1_CHECK(N1_BADL(v[7], 1))) { N1_BAIL(0x03D); }
     /* 03D */ N1_T; v[8] = N1_LQ(N1_MEM((int32_t)vi[5] + 11), v[8], 15);
     /* 03E */ N1_T; v[28] = N1_LQ(N1_MEM((int32_t)vi[5] + 12), v[28], 15);
     /* 03F */ N1_T; v[29] = N1_LQ(N1_MEM((int32_t)vi[5] + 13), v[29], 15);
-    /* 040 */ N1_T; r = N1_ADD(v[0], N1_IN(N1_BC(7, 3))); N1_MAC(2); v[30] = N1_LQ(N1_MEM((int32_t)vi[5] + 14), v[30], 15); v[31] = N1_SEL(2, r, v[31]);
+    /* 040 */ N1_T; r = N1_ADD(v[0], N1_BC(7, 3)); N1_MP(0); v[30] = N1_LQ(N1_MEM((int32_t)vi[5] + 14), v[30], 15); v[31] = N1_SEL(2, r, v[31]);
     /* 041 */ N1_T; v[21] = N1_LQ(N1_MEM((int32_t)vi[5] + 15), v[21], 15);
     /* 042 */ N1_T; vi[7] = (uint16_t)(774);
     /* 043 */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x045; goto end;
+              N1_MS(0, 0, 2, 4); N1_MF(1); u->pc = 0x045; goto end;
     N1_END;
+    N1_BAILOUT;
 }
 
 /* mesh.vsm: slots 0x050-0x247 */
 static __attribute__((noinline)) int n1_mesh(VuCore *u, int entry, uint32_t cap) {
     N1_ENTER;
     switch (entry) {
-    default: goto L_050;
-    case 1: goto L_0B4;
-    case 2: goto L_0DA;
-    case 3: goto L_100;
-    case 4: goto L_126;
-    case 5: goto L_16C;
-    case 6: goto L_193;
-    case 7: goto L_1BA;
-    case 8: goto L_246;
+    default: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[23], 5)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x050); } goto L_050;
+    case 1: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[23], 5)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x0B4); } goto L_0B4;
+    case 2: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[23], 5)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x0DA); } goto L_0DA;
+    case 3: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[23], 5)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x100); } goto L_100;
+    case 4: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[23], 5)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x126); } goto L_126;
+    case 5: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[23], 5)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x16C); } goto L_16C;
+    case 6: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[23], 5)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x193); } goto L_193;
+    case 7: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[23], 5)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x1BA); } goto L_1BA;
+    case 8: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[23], 5)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x246); } goto L_246;
     }
 L_050:
     /* 050 */ N1_T; N1_KICK(vi[7]);
@@ -125,16 +127,22 @@ L_054:
     /* 054 */ N1_T; n1_clip(u, v[31], v[0], cycle); vi[10] = (uint16_t)(N1_W(N1_MEM(vi[5]), 0));
     /* 055 */ N1_T; v[20] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[20], 15);
     /* 056 */ N1_T; v[25] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[25], 15);
+              if (N1_CHECK(N1_BADL(v[25], 1))) { N1_BAIL(0x057); }
     /* 057 */ N1_T; v[26] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[26], 15);
+              if (N1_CHECK(N1_BADL(v[26], 1))) { N1_BAIL(0x058); }
     /* 058 */ N1_T; n1_clip(u, v[31], v[0], cycle); v[19] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[19], 15);
+              if (N1_CHECK(N1_BADL(v[19], 5))) { N1_BAIL(0x059); }
     /* 059 */ N1_T; N1_SQ(N1_MEM(vi[6]), v[20], 15);
     /* 05A */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[25], 15);
     /* 05B */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[26], 15);
     /* 05C */ N1_T; n1_clip(u, v[31], v[0], cycle); vi[9] = (uint16_t)(N1_W(N1_MEM((int32_t)vi[5] + 5), 0));
     /* 05D */ N1_T; v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 5), v[24], 15);
+              if (N1_CHECK(N1_BADL(v[24], 13))) { N1_BAIL(0x05E); }
     /* 05E */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 3), v[19], 15);
     /* 05F */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 9), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_BAIL(0x060); }
     /* 060 */ N1_T; v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 8), v[18], 15);
+              if (N1_CHECK(N1_BADL(v[18], 14))) { N1_BAIL(0x061); }
     /* 061 */ N1_T; vi[8] = (uint16_t)(vi[9] & vi[12]);
     /* 062 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 4), v[24], 15);
     /* 063 */ N1_T; t = vi[8] == 0;
@@ -188,31 +196,34 @@ L_054:
               N1_T;  /* delay slot */
               if (t) { goto L_102; }
 L_08B:
-    /* 08B */ N1_T; r = N1_MUL(N1_IN(v[2]), N1_IN(N1_BC(18, 0))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 08C */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[3]), N1_IN(N1_BC(18, 1)))); N1_MAC(15); acc = r;
-    /* 08D */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[4]), N1_IN(N1_BC(18, 2)))); N1_MAC(15); v[19] = r;
-    /* 08E */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); acc = r;
-    /* 08F */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); v[26] = N1_LQ(N1_MEM(vi[5]), v[26], 15); acc = r;
-    /* 090 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); acc = r;
-    /* 091 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); v[15] = r;
+    /* 08B */ N1_T; r = N1_MUL(v[2], N1_BC(18, 0)); N1_MP(0); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 08C */ N1_T; r = N1_ADD(acc, N1_MUL(v[3], N1_BC(18, 1))); N1_MP(1); acc = r;
+    /* 08D */ N1_T; r = N1_ADD(acc, N1_MUL(v[4], N1_BC(18, 2))); N1_MP(2); v[19] = r;
+    /* 08E */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(3); acc = r;
+    /* 08F */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(4); v[26] = N1_LQ(N1_MEM(vi[5]), v[26], 15); acc = r;
+    /* 090 */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(5); acc = r;
+    /* 091 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(6); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); v[15] = r;
+              if (N1_CHECK(N1_BADL(v[24], 13))) { N1_MS(0, 0, 15, 6); N1_MS(1, 1, 15, 5); N1_MS(2, 2, 15, 4); N1_MS(3, 3, 15, 3); N1_MS(4, 4, 15, 2); N1_MS(5, 5, 15, 1); N1_MS(6, 6, 15, 0); N1_MF(7); N1_BAIL(0x092); }
     /* 092 */ N1_T; r = v4_max(v[19], N1_BC(0, 0)); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15); v[19] = r;
-    /* 093 */ N1_T; r = N1_MUL(v[0], N1_IN(v[8])); N1_MAC(1); v[20] = N1_SEL(1, r, v[20]);
-    /* 094 */ N1_T; r = N1_ADD(N1_IN(v[6]), N1_BC(0, 0)); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 095 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[5]), v[15])); N1_MAC(1); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
-    /* 096 */ N1_T; r = N1_MUL(N1_IN(v[5]), N1_BC(19, 0)); N1_MAC(15); acc = r;
-    /* 097 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[6]), N1_BC(19, 1))); N1_MAC(15); v[24] = N1_SEL(2, v[1], v[24]); acc = r;
-    /* 098 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[7]), N1_BC(19, 2))); N1_MAC(14); v[20] = N1_SEL(14, r, v[20]);
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(0, 0, 15, 7); N1_MS(1, 1, 15, 6); N1_MS(2, 2, 15, 5); N1_MS(3, 3, 15, 4); N1_MS(4, 4, 15, 3); N1_MS(5, 5, 15, 2); N1_MS(6, 6, 15, 1); N1_MF(7); N1_BAIL(0x093); }
+    /* 093 */ N1_T; r = N1_MUL(v[0], v[8]); N1_MP(7); v[20] = N1_SEL(1, r, v[20]);
+    /* 094 */ N1_T; r = N1_ADD(v[6], N1_BC(0, 0)); N1_MP(0); acc = N1_SEL(1, r, acc);
+    /* 095 */ N1_T; r = N1_ADD(acc, N1_MUL(v[5], v[15])); N1_MP(1); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
+    /* 096 */ N1_T; r = N1_MUL(v[5], N1_BC(19, 0)); N1_MP(2); acc = r;
+    /* 097 */ N1_T; r = N1_ADD(acc, N1_MUL(v[6], N1_BC(19, 1))); N1_MP(3); v[24] = N1_SEL(2, v[1], v[24]); acc = r;
+    /* 098 */ N1_T; r = N1_ADD(acc, N1_MUL(v[7], N1_BC(19, 2))); N1_MP(4); v[20] = N1_SEL(14, r, v[20]);
     /* 099 */ N1_T; r = v4_min(v[16], N1_BC(9, 2)); v[16] = N1_SEL(1, r, v[16]);
     /* 09A */ N1_T; r = v4_itof(v[26], 0); v[18] = r;
-    /* 09B */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 09C */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
-    /* 09D */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); v[26] = N1_SEL(14, v[1], v[26]); v[24] = N1_SEL(14, r, v[24]);
+    /* 09B */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MP(5); acc = N1_SEL(14, r, acc);
+    /* 09C */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(6); v[16] = N1_SEL(14, r, v[16]);
+    /* 09D */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(7); v[26] = N1_SEL(14, v[1], v[26]); v[24] = N1_SEL(14, r, v[24]);
     /* 09E */ N1_T; r = v4_max(v[16], N1_BC(0, 0)); v[16] = N1_SEL(1, r, v[16]);
     /* 09F */ N1_T; v[26] = N1_SEL(1, N1_ROT(v[0]), v[26]);
-    /* 0A0 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), N1_IN(v[16]))); N1_MAC(14); v[17] = N1_SEL(14, r, v[17]);
-    /* 0A1 */ N1_T; r = N1_MUL(v[20], v[18]); N1_MAC(15); N1_SQ(N1_MEM(vi[6]), v[24], 15); acc = r;
+    /* 0A0 */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[16])); N1_MP(0); v[17] = N1_SEL(14, r, v[17]);
+    /* 0A1 */ N1_T; r = N1_MUL(v[20], v[18]); N1_MP(1); N1_SQ(N1_MEM(vi[6]), v[24], 15); acc = r;
     /* 0A2 */ N1_T; r = v4_ftoi(v[16], 4); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 6), v[18], 15); v[16] = r;
-    /* 0A3 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[26]), N1_IN(v[8]))); N1_MAC(15); vi[5] = (uint16_t)(vi[5] + 4); v[20] = r;
+              if (N1_CHECK(_mm_or_si128(N1_BADL(v[16], 1), N1_BADL(v[18], 14)))) { N1_MS(10, 2, 15, 12); N1_MS(11, 3, 15, 11); N1_MS(12, 4, 14, 10); N1_MS(13, 5, 14, 7); N1_MS(14, 6, 14, 6); N1_MS(15, 7, 14, 5); N1_MS(16, 0, 14, 2); N1_MS(17, 1, 15, 1); N1_MF(18); N1_BAIL(0x0A3); }
+    /* 0A3 */ N1_T; r = N1_ADD(acc, N1_MUL(v[26], v[8])); N1_MP(2); vi[5] = (uint16_t)(vi[5] + 4); v[20] = r;
     /* 0A4 */ N1_T; n1_clip(u, v[17], v[1], cycle); vi[3] = (uint16_t)(vi[6] + 0);
     /* 0A5 */ N1_T; vi[6] = (uint16_t)(vi[6] + 3);
     /* 0A6 */ N1_T; vi[2] = (uint16_t)(N1_LANE(16, 3));
@@ -225,10 +236,11 @@ L_08B:
     /* 0AD */ N1_T;
     /* 0AE */ N1_T; t = vi[8] != 0;
               N1_T; N1_SQ(N1_MEM((int32_t)vi[3] + 1), v[20], 15);  /* delay slot */
-              if (t) { N1_CAP(0x08B); goto L_08B; }
+              if (t) { N1_MS(11, 3, 15, 24); N1_MS(12, 4, 14, 23); N1_MS(13, 5, 14, 20); N1_MS(14, 6, 14, 19); N1_MS(15, 7, 14, 18); N1_MS(16, 0, 14, 15); N1_MS(17, 1, 15, 14); N1_MS(18, 2, 15, 12); N1_MF(19); N1_CAP(0x08B); goto L_08B; }
     /* 0B0 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x054); goto L_054; }
+              if (t) { N1_MS(11, 3, 15, 26); N1_MS(12, 4, 14, 25); N1_MS(13, 5, 14, 22); N1_MS(14, 6, 14, 21); N1_MS(15, 7, 14, 20); N1_MS(16, 0, 14, 17); N1_MS(17, 1, 15, 16); N1_MS(18, 2, 15, 14); N1_MF(19); N1_CAP(0x054); goto L_054; }
+              N1_MS(11, 3, 15, 26); N1_MS(12, 4, 14, 25); N1_MS(13, 5, 14, 22); N1_MS(14, 6, 14, 21); N1_MS(15, 7, 14, 20); N1_MS(16, 0, 14, 17); N1_MS(17, 1, 15, 16); N1_MS(18, 2, 15, 14); N1_MF(19);
 L_0B2:
     /* 0B2 */ N1_T;
               N1_T;  /* delay slot */
@@ -238,26 +250,29 @@ L_0B4:
               N1_T;  /* delay slot */
               N1_CAP(0x050); goto L_050;
 L_0B6:
-    /* 0B6 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[20] = N1_LQ(N1_MEM(vi[5]), v[20], 15); acc = r;
-    /* 0B7 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); acc = r;
-    /* 0B8 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 0B9 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); v[15] = r;
+    /* 0B6 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); v[20] = N1_LQ(N1_MEM(vi[5]), v[20], 15); acc = r;
+    /* 0B7 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); acc = r;
+    /* 0B8 */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 0B9 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(3); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); v[15] = r;
+              if (N1_CHECK(N1_BADL(v[24], 13))) { N1_MS(0, 0, 15, 3); N1_MS(1, 1, 15, 2); N1_MS(2, 2, 15, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x0BA); }
     /* 0BA */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(0, 0, 15, 4); N1_MS(1, 1, 15, 3); N1_MS(2, 2, 15, 2); N1_MS(3, 3, 15, 1); N1_MF(4); N1_BAIL(0x0BB); }
     /* 0BB */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15);
-    /* 0BC */ N1_T; r = N1_ADD(N1_IN(v[6]), N1_BC(0, 0)); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 0BD */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[5]), v[15])); N1_MAC(1); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
+    /* 0BC */ N1_T; r = N1_ADD(v[6], N1_BC(0, 0)); N1_MP(4); acc = N1_SEL(1, r, acc);
+    /* 0BD */ N1_T; r = N1_ADD(acc, N1_MUL(v[5], v[15])); N1_MP(5); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
     /* 0BE */ N1_T;
     /* 0BF */ N1_T; v[24] = N1_SEL(2, v[1], v[24]);
     /* 0C0 */ N1_T;
     /* 0C1 */ N1_T; r = v4_min(v[16], N1_BC(9, 2)); v[16] = N1_SEL(1, r, v[16]);
     /* 0C2 */ N1_T;
-    /* 0C3 */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 0C4 */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
+    /* 0C3 */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MP(6); acc = N1_SEL(14, r, acc);
+    /* 0C4 */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(7); v[16] = N1_SEL(14, r, v[16]);
     /* 0C5 */ N1_T; r = v4_max(v[16], N1_BC(0, 0)); v[16] = N1_SEL(1, r, v[16]);
-    /* 0C6 */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); v[24] = N1_SEL(14, r, v[24]);
+    /* 0C6 */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(0); v[24] = N1_SEL(14, r, v[24]);
     /* 0C7 */ N1_T;
-    /* 0C8 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), N1_IN(v[16]))); N1_MAC(14); v[17] = N1_SEL(14, r, v[17]);
+    /* 0C8 */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[16])); N1_MP(1); v[17] = N1_SEL(14, r, v[17]);
     /* 0C9 */ N1_T; r = v4_ftoi(v[16], 4); v[16] = r;
+              if (N1_CHECK(N1_BADL(v[16], 1))) { N1_MS(2, 2, 15, 17); N1_MS(3, 3, 15, 16); N1_MS(4, 4, 1, 13); N1_MS(5, 5, 1, 12); N1_MS(6, 6, 14, 6); N1_MS(7, 7, 14, 5); N1_MS(8, 0, 14, 3); N1_MS(9, 1, 14, 1); N1_MF(10); N1_BAIL(0x0CA); }
     /* 0CA */ N1_T; N1_SQ(N1_MEM(vi[6]), v[24], 15);
     /* 0CB */ N1_T; vi[5] = (uint16_t)(vi[5] + 4);
     /* 0CC */ N1_T; n1_clip(u, v[17], v[1], cycle); vi[3] = (uint16_t)(vi[6] + 0);
@@ -270,38 +285,41 @@ L_0B6:
     /* 0D3 */ N1_T; vi[1] = (uint16_t)(vi[1] | vi[2]);
     /* 0D4 */ N1_T; t = vi[8] != 0;
               N1_T; N1_ISW(N1_MEM((int32_t)vi[3] + 2), vi[1], 1);  /* delay slot */
-              if (t) { N1_CAP(0x0B6); goto L_0B6; }
+              if (t) { N1_MS(2, 2, 15, 29); N1_MS(3, 3, 15, 28); N1_MS(4, 4, 1, 25); N1_MS(5, 5, 1, 24); N1_MS(6, 6, 14, 18); N1_MS(7, 7, 14, 17); N1_MS(8, 0, 14, 15); N1_MS(9, 1, 14, 13); N1_MF(10); N1_CAP(0x0B6); goto L_0B6; }
     /* 0D6 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x054); goto L_054; }
+              if (t) { N1_MS(2, 2, 15, 31); N1_MS(3, 3, 15, 30); N1_MS(4, 4, 1, 27); N1_MS(5, 5, 1, 26); N1_MS(6, 6, 14, 20); N1_MS(7, 7, 14, 19); N1_MS(8, 0, 14, 17); N1_MS(9, 1, 14, 15); N1_MF(10); N1_CAP(0x054); goto L_054; }
     /* 0D8 */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x0DA; goto end;
+              N1_MS(2, 2, 15, 33); N1_MS(3, 3, 15, 32); N1_MS(4, 4, 1, 29); N1_MS(5, 5, 1, 28); N1_MS(6, 6, 14, 22); N1_MS(7, 7, 14, 21); N1_MS(8, 0, 14, 19); N1_MS(9, 1, 14, 17); N1_MF(10); u->pc = 0x0DA; goto end;
 L_0DA:
     /* 0DA */ N1_T;
               N1_T;  /* delay slot */
               N1_CAP(0x050); goto L_050;
 L_0DC:
-    /* 0DC */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[20] = N1_LQ(N1_MEM(vi[5]), v[20], 15); acc = r;
-    /* 0DD */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); acc = r;
-    /* 0DE */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 0DF */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); v[15] = r;
+    /* 0DC */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); v[20] = N1_LQ(N1_MEM(vi[5]), v[20], 15); acc = r;
+    /* 0DD */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); acc = r;
+    /* 0DE */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 0DF */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(3); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); v[15] = r;
+              if (N1_CHECK(N1_BADL(v[24], 13))) { N1_MS(0, 0, 15, 3); N1_MS(1, 1, 15, 2); N1_MS(2, 2, 15, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x0E0); }
     /* 0E0 */ N1_T; r = v4_itof(v[20], 0); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15); v[20] = r;
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(0, 0, 15, 4); N1_MS(1, 1, 15, 3); N1_MS(2, 2, 15, 2); N1_MS(3, 3, 15, 1); N1_MF(4); N1_BAIL(0x0E1); }
     /* 0E1 */ N1_T;
-    /* 0E2 */ N1_T; r = N1_ADD(N1_IN(v[6]), N1_BC(0, 0)); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 0E3 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[5]), v[15])); N1_MAC(1); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
-    /* 0E4 */ N1_T; r = N1_ADD(v[20], N1_IN(v[8])); N1_MAC(14); v[20] = N1_SEL(14, r, v[20]);
+    /* 0E2 */ N1_T; r = N1_ADD(v[6], N1_BC(0, 0)); N1_MP(4); acc = N1_SEL(1, r, acc);
+    /* 0E3 */ N1_T; r = N1_ADD(acc, N1_MUL(v[5], v[15])); N1_MP(5); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
+    /* 0E4 */ N1_T; r = N1_ADD(v[20], v[8]); N1_MP(6); v[20] = N1_SEL(14, r, v[20]);
     /* 0E5 */ N1_T; v[24] = N1_SEL(2, v[1], v[24]);
     /* 0E6 */ N1_T;
     /* 0E7 */ N1_T; r = v4_min(v[16], N1_BC(9, 2)); v[16] = N1_SEL(1, r, v[16]);
     /* 0E8 */ N1_T; r = v4_min(v[20], N1_BC(9, 2)); v[20] = N1_SEL(14, r, v[20]);
-    /* 0E9 */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 0EA */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
+    /* 0E9 */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MP(7); acc = N1_SEL(14, r, acc);
+    /* 0EA */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(0); v[16] = N1_SEL(14, r, v[16]);
     /* 0EB */ N1_T; r = v4_max(v[16], N1_BC(0, 0)); v[16] = N1_SEL(1, r, v[16]);
-    /* 0EC */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); v[24] = N1_SEL(14, r, v[24]);
+    /* 0EC */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(1); v[24] = N1_SEL(14, r, v[24]);
     /* 0ED */ N1_T;
-    /* 0EE */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), N1_IN(v[16]))); N1_MAC(14); v[17] = N1_SEL(14, r, v[17]);
+    /* 0EE */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[16])); N1_MP(2); v[17] = N1_SEL(14, r, v[17]);
     /* 0EF */ N1_T; r = v4_ftoi(v[16], 4); vi[5] = (uint16_t)(vi[5] + 4); v[16] = r;
+              if (N1_CHECK(N1_BADL(v[16], 1))) { N1_MS(3, 3, 15, 16); N1_MS(4, 4, 1, 13); N1_MS(5, 5, 1, 12); N1_MS(6, 6, 14, 11); N1_MS(7, 7, 14, 6); N1_MS(8, 0, 14, 5); N1_MS(9, 1, 14, 3); N1_MS(10, 2, 14, 1); N1_MF(11); N1_BAIL(0x0F0); }
     /* 0F0 */ N1_T; r = v4_ftoi(v[20], 0); N1_SQ(N1_MEM(vi[6]), v[24], 15); v[20] = r;
     /* 0F1 */ N1_T; vi[3] = (uint16_t)(vi[6] + 0);
     /* 0F2 */ N1_T; n1_clip(u, v[17], v[1], cycle); vi[6] = (uint16_t)(vi[6] + 3);
@@ -314,42 +332,45 @@ L_0DC:
     /* 0F9 */ N1_T; vi[1] = (uint16_t)(vi[1] | vi[2]);
     /* 0FA */ N1_T; t = vi[8] != 0;
               N1_T; N1_ISW(N1_MEM((int32_t)vi[3] + 2), vi[1], 1);  /* delay slot */
-              if (t) { N1_CAP(0x0DC); goto L_0DC; }
+              if (t) { N1_MS(3, 3, 15, 28); N1_MS(4, 4, 1, 25); N1_MS(5, 5, 1, 24); N1_MS(6, 6, 14, 23); N1_MS(7, 7, 14, 18); N1_MS(8, 0, 14, 17); N1_MS(9, 1, 14, 15); N1_MS(10, 2, 14, 13); N1_MF(11); N1_CAP(0x0DC); goto L_0DC; }
     /* 0FC */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x054); goto L_054; }
+              if (t) { N1_MS(3, 3, 15, 30); N1_MS(4, 4, 1, 27); N1_MS(5, 5, 1, 26); N1_MS(6, 6, 14, 25); N1_MS(7, 7, 14, 20); N1_MS(8, 0, 14, 19); N1_MS(9, 1, 14, 17); N1_MS(10, 2, 14, 15); N1_MF(11); N1_CAP(0x054); goto L_054; }
     /* 0FE */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x100; goto end;
+              N1_MS(3, 3, 15, 32); N1_MS(4, 4, 1, 29); N1_MS(5, 5, 1, 28); N1_MS(6, 6, 14, 27); N1_MS(7, 7, 14, 22); N1_MS(8, 0, 14, 21); N1_MS(9, 1, 14, 19); N1_MS(10, 2, 14, 17); N1_MF(11); u->pc = 0x100; goto end;
 L_100:
     /* 100 */ N1_T;
               N1_T;  /* delay slot */
               N1_CAP(0x050); goto L_050;
 L_102:
-    /* 102 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[20] = N1_LQ(N1_MEM(vi[5]), v[20], 15); acc = r;
-    /* 103 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); acc = r;
-    /* 104 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 105 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); v[15] = r;
+    /* 102 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); v[20] = N1_LQ(N1_MEM(vi[5]), v[20], 15); acc = r;
+    /* 103 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); acc = r;
+    /* 104 */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 105 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(3); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); v[15] = r;
+              if (N1_CHECK(N1_BADL(v[24], 13))) { N1_MS(0, 0, 15, 3); N1_MS(1, 1, 15, 2); N1_MS(2, 2, 15, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x106); }
     /* 106 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(0, 0, 15, 4); N1_MS(1, 1, 15, 3); N1_MS(2, 2, 15, 2); N1_MS(3, 3, 15, 1); N1_MF(4); N1_BAIL(0x107); }
     /* 107 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15);
     /* 108 */ N1_T; vi[3] = (uint16_t)(16);
-    /* 109 */ N1_T; r = N1_SUB(v[15], N1_BC(0, 0)); N1_MAC(15); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7);
-    /* 10A */ N1_T; r = N1_ADD(v[0], N1_BC(0, 3)); N1_MAC(15); v[22] = r;
+    /* 109 */ N1_T; r = N1_SUB(v[15], N1_BC(0, 0)); N1_MP(4); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7);
+    /* 10A */ N1_T; r = N1_ADD(v[0], N1_BC(0, 3)); N1_MP(5); v[22] = r;
     /* 10B */ N1_T; v[24] = N1_SEL(2, v[1], v[24]);
     /* 10C */ N1_T;
-    /* 10D */ N1_T; N1_MACSYNC(); vi[2] = (uint16_t)(mac_now(u) & vi[3]);
+    /* 10D */ N1_T; N1_MS(0, 0, 15, 11); N1_MS(1, 1, 15, 10); N1_MS(2, 2, 15, 9); N1_MS(3, 3, 15, 8); N1_MS(4, 4, 15, 4); N1_MS(5, 5, 15, 3); N1_MF(6); N1_MACSYNC(); vi[2] = (uint16_t)(mac_now(u) & vi[3]);
     /* 10E */ N1_T; v[19] = N1_SEL(2, V4_SET1((uint32_t)(int32_t)(int16_t)vi[2]), v[19]);
-    /* 10F */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(12); v[19] = N1_SEL(12, r, v[19]);
-    /* 110 */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
-    /* 111 */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); v[24] = N1_SEL(14, r, v[24]);
+    /* 10F */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(0); v[19] = N1_SEL(12, r, v[19]);
+    /* 110 */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(1); v[16] = N1_SEL(14, r, v[16]);
+    /* 111 */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(2); v[24] = N1_SEL(14, r, v[24]);
     /* 112 */ N1_T; r = v4_itof(v[19], 0); v[19] = N1_SEL(2, r, v[19]);
     /* 113 */ N1_T;
-    /* 114 */ N1_T; r = N1_MUL(N1_IN(v[31]), N1_IN(v[16])); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 115 */ N1_T; r = N1_SUB(acc, N1_MUL(v[22], N1_BC(0, 3))); N1_MAC(14); v[16] = N1_SEL(2, v[0], v[16]); acc = N1_SEL(14, r, acc);
-    /* 116 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[19]), N1_BC(0, 3))); N1_MAC(14); N1_SQ(N1_MEM(vi[6]), v[24], 15); v[17] = N1_SEL(14, r, v[17]);
+    /* 114 */ N1_T; r = N1_MUL(v[31], v[16]); N1_MP(3); acc = N1_SEL(14, r, acc);
+    /* 115 */ N1_T; r = N1_SUB(acc, N1_MUL(v[22], N1_BC(0, 3))); N1_MP(4); v[16] = N1_SEL(2, v[0], v[16]); acc = N1_SEL(14, r, acc);
+    /* 116 */ N1_T; r = N1_ADD(acc, N1_MUL(v[19], N1_BC(0, 3))); N1_MP(5); N1_SQ(N1_MEM(vi[6]), v[24], 15); v[17] = N1_SEL(14, r, v[17]);
     /* 117 */ N1_T;
     /* 118 */ N1_T;
     /* 119 */ N1_T; r = v4_ftoi(v[16], 4); v[16] = r;
+              if (N1_CHECK(N1_BADL(v[16], 1))) { N1_MS(0, 0, 12, 10); N1_MS(1, 1, 14, 9); N1_MS(2, 2, 14, 8); N1_MS(3, 3, 14, 5); N1_MS(4, 4, 14, 4); N1_MS(5, 5, 14, 3); N1_MF(6); N1_BAIL(0x11A); }
     /* 11A */ N1_T; n1_clip(u, v[17], v[0], cycle); vi[5] = (uint16_t)(vi[5] + 4);
     /* 11B */ N1_T; vi[3] = (uint16_t)(vi[6] + 0);
     /* 11C */ N1_T; vi[6] = (uint16_t)(vi[6] + 3);
@@ -358,121 +379,131 @@ L_102:
     /* 11F */ N1_T; vi[1] = (uint16_t)(0 - vi[1]);
     /* 120 */ N1_T; t = vi[8] != 0;
               N1_T; N1_ISW(N1_MEM((int32_t)vi[3] + 2), vi[1], 1);  /* delay slot */
-              if (t) { N1_CAP(0x102); goto L_102; }
+              if (t) { N1_MS(0, 0, 12, 18); N1_MS(1, 1, 14, 17); N1_MS(2, 2, 14, 16); N1_MS(3, 3, 14, 13); N1_MS(4, 4, 14, 12); N1_MS(5, 5, 14, 11); N1_MF(6); N1_CAP(0x102); goto L_102; }
     /* 122 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x054); goto L_054; }
+              if (t) { N1_MS(0, 0, 12, 20); N1_MS(1, 1, 14, 19); N1_MS(2, 2, 14, 18); N1_MS(3, 3, 14, 15); N1_MS(4, 4, 14, 14); N1_MS(5, 5, 14, 13); N1_MF(6); N1_CAP(0x054); goto L_054; }
     /* 124 */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x126; goto end;
+              N1_MS(0, 0, 12, 22); N1_MS(1, 1, 14, 21); N1_MS(2, 2, 14, 20); N1_MS(3, 3, 14, 17); N1_MS(4, 4, 14, 16); N1_MS(5, 5, 14, 15); N1_MF(6); u->pc = 0x126; goto end;
 L_126:
     /* 126 */ N1_T;
               N1_T;  /* delay slot */
               N1_CAP(0x050); goto L_050;
 L_128:
-    /* 128 */ N1_T; r = N1_SUB(N1_IN(v[21]), N1_IN(v[14])); N1_MAC(14); v[22] = N1_SEL(14, r, v[22]);
-    /* 129 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[20] = N1_LQ(N1_MEM(vi[5]), v[20], 15); acc = r;
-    /* 12A */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 12B */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[18], 15); acc = r;
-    /* 12C */ N1_T; r = N1_MUL(N1_IN(v[22]), N1_IN(N1_BC(31, 3))); N1_MAC(4); v[22] = N1_SEL(4, r, v[22]);
-    /* 12D */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[15] = r;
+    /* 128 */ N1_T; r = N1_SUB(v[21], v[14]); N1_MP(0); v[22] = N1_SEL(14, r, v[22]);
+    /* 129 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(1); v[20] = N1_LQ(N1_MEM(vi[5]), v[20], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[20], 14))) { N1_MS(0, 0, 14, 1); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x12A); }
+    /* 12A */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(2); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 12B */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(3); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[18], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[18], 15))) { N1_MS(0, 0, 14, 3); N1_MS(1, 1, 15, 2); N1_MS(2, 2, 15, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x12C); }
+    /* 12C */ N1_T; r = N1_MUL(v[22], N1_BC(31, 3)); N1_MP(4); v[22] = N1_SEL(4, r, v[22]);
+    /* 12D */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(5); v[15] = r;
     /* 12E */ N1_T; r = v4_itof(v[20], 0); v[20] = N1_SEL(1, r, v[20]);
-    /* 12F */ N1_T; r = N1_ADD(v[0], N1_IN(N1_BC(3, 3))); N1_MAC(8); v[27] = N1_SEL(15, v[1], v[27]); v[23] = N1_SEL(8, r, v[23]);
-    /* 130 */ N1_T; r = N1_SUB(v[0], N1_IN(N1_BC(2, 3))); N1_MAC(2); PSETF(v1_div(0x3F800000u, v1_sqrt(n1_esum2(v[22]))), 24); v[23] = N1_SEL(2, r, v[23]);
-    /* 131 */ N1_T; r = N1_ADD(v[0], N1_IN(N1_BC(2, 3))); N1_MAC(8); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[19] = N1_SEL(8, r, v[19]);
-    /* 132 */ N1_T; r = N1_MUL(N1_IN(v[20]), N1_IN(v[8])); N1_MAC(1); v[20] = N1_SEL(1, r, v[20]);
-    /* 133 */ N1_T; r = N1_ADD(v[0], N1_IN(N1_BC(3, 3))); N1_MAC(2); v[19] = N1_SEL(2, r, v[19]);
+    /* 12F */ N1_T; r = N1_ADD(v[0], N1_BC(3, 3)); N1_MP(6); v[27] = N1_SEL(15, v[1], v[27]); v[23] = N1_SEL(8, r, v[23]);
+    /* 130 */ N1_T; r = N1_SUB(v[0], N1_BC(2, 3)); N1_MP(7); PSETF(v1_div(0x3F800000u, v1_sqrt(n1_esum2(v[22]))), 24); v[23] = N1_SEL(2, r, v[23]);
+    /* 131 */ N1_T; r = N1_ADD(v[0], N1_BC(2, 3)); N1_MP(0); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[19] = N1_SEL(8, r, v[19]);
+    /* 132 */ N1_T; r = N1_MUL(v[20], v[8]); N1_MP(1); v[20] = N1_SEL(1, r, v[20]);
+    /* 133 */ N1_T; r = N1_ADD(v[0], N1_BC(3, 3)); N1_MP(2); v[19] = N1_SEL(2, r, v[19]);
     /* 134 */ N1_T;
-    /* 135 */ N1_T; r = N1_ADD(N1_IN(v[6]), N1_BC(0, 0)); N1_MAC(1); acc = N1_SEL(1, r, acc);
+    /* 135 */ N1_T; r = N1_ADD(v[6], N1_BC(0, 0)); N1_MP(3); acc = N1_SEL(1, r, acc);
     /* 136 */ N1_T; r = v4_ftoi(v[20], 0); v[20] = N1_SEL(1, r, v[20]);
-    /* 137 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[5]), v[15])); N1_MAC(1); v[16] = N1_SEL(1, r, v[16]);
-    /* 138 */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
+    /* 137 */ N1_T; r = N1_ADD(acc, N1_MUL(v[5], v[15])); N1_MP(4); v[16] = N1_SEL(1, r, v[16]);
+    /* 138 */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(5); v[16] = N1_SEL(14, r, v[16]);
     /* 139 */ N1_T;
-    /* 13A */ N1_T; r = N1_MUL(N1_IN(v[23]), N1_BC(22, 0)); N1_MAC(10); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = N1_SEL(10, r, acc);
-    /* 13B */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[19]), N1_BC(22, 2))); N1_MAC(10); v[22] = N1_SEL(10, r, v[22]);
-    /* 13C */ N1_T; r = N1_MUL(N1_IN(v[31]), v[16]); N1_MAC(15); acc = r;
-    /* 13D */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[27]), N1_BC(0, 3))); N1_MAC(15); v[17] = r;
+    /* 13A */ N1_T; r = N1_MUL(v[23], N1_BC(22, 0)); N1_MP(6); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = N1_SEL(10, r, acc);
+    /* 13B */ N1_T; r = N1_ADD(acc, N1_MUL(v[19], N1_BC(22, 2))); N1_MP(7); v[22] = N1_SEL(10, r, v[22]);
+    /* 13C */ N1_T; r = N1_MUL(v[31], v[16]); N1_MP(0); acc = r;
+    /* 13D */ N1_T; r = N1_SUB(acc, N1_MUL(v[27], N1_BC(0, 3))); N1_MP(1); v[17] = r;
     /* 13E */ N1_T; r = v4_min(v[16], N1_BC(9, 2)); v[16] = N1_SEL(1, r, v[16]);
-    /* 13F */ N1_T; r = N1_MUL(N1_IN(v[23]), N1_IN(N1_BC(18, 0))); N1_MAC(10); acc = N1_SEL(10, r, acc);
+    /* 13F */ N1_T; r = N1_MUL(v[23], N1_BC(18, 0)); N1_MP(2); acc = N1_SEL(10, r, acc);
     /* 140 */ N1_T;
     /* 141 */ N1_T; n1_clip(u, v[17], v[1], cycle);
     /* 142 */ N1_T; r = v4_max(v[16], N1_BC(0, 0)); v[16] = N1_SEL(1, r, v[16]);
     /* 143 */ N1_T;
     /* 144 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_MS(11, 3, 1, 15); N1_MS(12, 4, 1, 13); N1_MS(13, 5, 14, 12); N1_MS(14, 6, 10, 10); N1_MS(15, 7, 10, 9); N1_MS(16, 0, 15, 8); N1_MS(17, 1, 15, 7); N1_MS(18, 2, 10, 5); N1_MF(19); N1_BAIL(0x145); }
     /* 145 */ N1_T; clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0);
     /* 146 */ N1_T; r = v4_ftoi(v[16], 4); vi[1] = (uint16_t)(0 - vi[1]); v[16] = r;
+              if (N1_CHECK(N1_BADL(v[16], 1))) { N1_MS(11, 3, 1, 17); N1_MS(12, 4, 1, 15); N1_MS(13, 5, 14, 14); N1_MS(14, 6, 10, 12); N1_MS(15, 7, 10, 11); N1_MS(16, 0, 15, 10); N1_MS(17, 1, 15, 9); N1_MS(18, 2, 10, 7); N1_MF(19); N1_BAIL(0x147); }
     /* 147 */ N1_T; vi[1] = (uint16_t)(vi[1] & vi[13]);
     /* 148 */ N1_T; p_now(u, cycle); v[26] = N1_SEL(8, V4_SET1(u->p), v[26]);
+              if (N1_CHECK(N1_BADL(v[26], 8))) { N1_MS(11, 3, 1, 19); N1_MS(12, 4, 1, 17); N1_MS(13, 5, 14, 16); N1_MS(14, 6, 10, 14); N1_MS(15, 7, 10, 13); N1_MS(16, 0, 15, 12); N1_MS(17, 1, 15, 11); N1_MS(18, 2, 10, 9); N1_MF(19); N1_BAIL(0x149); }
     /* 149 */ N1_T;
     /* 14A */ N1_T; vi[2] = (uint16_t)(N1_LANE(16, 3));
     /* 14B */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[16], 14);
-    /* 14C */ N1_T; r = N1_MUL(N1_IN(v[22]), N1_IN(N1_BC(26, 0))); N1_MAC(14); v[25] = N1_SEL(14, r, v[25]);
+    /* 14C */ N1_T; r = N1_MUL(v[22], N1_BC(26, 0)); N1_MP(3); v[25] = N1_SEL(14, r, v[25]);
     /* 14D */ N1_T; vi[3] = (uint16_t)(vi[1] + 0);
     /* 14E */ N1_T; vi[1] = (uint16_t)(vi[1] | vi[2]);
     /* 14F */ N1_T; N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[1], 1);
-    /* 150 */ N1_T; r = N1_MUL(N1_IN(v[25]), N1_IN(v[18])); N1_MAC(6); t = vi[3] != 0; v[26] = N1_SEL(6, r, v[26]);
+    /* 150 */ N1_T; r = N1_MUL(v[25], v[18]); N1_MP(4); t = vi[3] != 0; v[26] = N1_SEL(6, r, v[26]);
               N1_T;  /* delay slot */
-              if (t) { goto L_163; }
+              if (t) { N1_MS(13, 5, 14, 25); N1_MS(14, 6, 10, 23); N1_MS(15, 7, 10, 22); N1_MS(16, 0, 15, 21); N1_MS(17, 1, 15, 20); N1_MS(18, 2, 10, 18); N1_MS(19, 3, 14, 5); N1_MS(20, 4, 6, 1); N1_MF(21); goto L_163; }
     /* 152 */ N1_T;
-    /* 153 */ N1_T; r = N1_MUL(N1_IN(v[25]), N1_IN(N1_BC(18, 0))); N1_MAC(8); acc = N1_SEL(8, r, acc);
-    /* 154 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[1]), N1_BC(26, 1))); N1_MAC(8); acc = N1_SEL(8, r, acc);
-    /* 155 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[1]), N1_BC(26, 2))); N1_MAC(8); v[26] = N1_SEL(8, r, v[26]);
-    /* 156 */ N1_T; r = N1_ADD(N1_IN(v[18]), N1_IN(v[18])); N1_MAC(14); v[18] = N1_SEL(14, r, v[18]);
+    /* 153 */ N1_T; r = N1_MUL(v[25], N1_BC(18, 0)); N1_MP(5); acc = N1_SEL(8, r, acc);
+    /* 154 */ N1_T; r = N1_ADD(acc, N1_MUL(v[1], N1_BC(26, 1))); N1_MP(6); acc = N1_SEL(8, r, acc);
+    /* 155 */ N1_T; r = N1_ADD(acc, N1_MUL(v[1], N1_BC(26, 2))); N1_MP(7); v[26] = N1_SEL(8, r, v[26]);
+    /* 156 */ N1_T; r = N1_ADD(v[18], v[18]); N1_MP(0); v[18] = N1_SEL(14, r, v[18]);
     /* 157 */ N1_T;
     /* 158 */ N1_T;
-    /* 159 */ N1_T; r = N1_SUB(v[0], N1_IN(v[25])); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 15A */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[18]), N1_BC(26, 0))); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 15B */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[1]), N1_BC(0, 3))); N1_MAC(14); v[26] = N1_SEL(14, r, v[26]);
+    /* 159 */ N1_T; r = N1_SUB(v[0], v[25]); N1_MP(1); acc = N1_SEL(14, r, acc);
+    /* 15A */ N1_T; r = N1_ADD(acc, N1_MUL(v[18], N1_BC(26, 0))); N1_MP(2); acc = N1_SEL(14, r, acc);
+    /* 15B */ N1_T; r = N1_ADD(acc, N1_MUL(v[1], N1_BC(0, 3))); N1_MP(3); v[26] = N1_SEL(14, r, v[26]);
     /* 15C */ N1_T;
-    /* 15D */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_Q)); N1_MAC(2); v[24] = N1_SEL(2, r, v[24]);
-    /* 15E */ N1_T; r = N1_MUL(N1_IN(v[9]), N1_IN(N1_Q)); N1_MAC(1); v[26] = N1_SEL(1, r, v[26]);
-    /* 15F */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_BC(26, 2)); N1_MAC(4); v[26] = N1_SEL(4, r, v[26]);
+    /* 15D */ N1_T; r = N1_MUL(v[1], N1_Q); N1_MP(4); v[24] = N1_SEL(2, r, v[24]);
+    /* 15E */ N1_T; r = N1_MUL(v[9], N1_Q); N1_MP(5); v[26] = N1_SEL(1, r, v[26]);
+    /* 15F */ N1_T; r = N1_MUL(v[1], N1_BC(26, 2)); N1_MP(6); v[26] = N1_SEL(4, r, v[26]);
     /* 160 */ N1_T;
     /* 161 */ N1_T;
     /* 162 */ N1_T;
+              N1_MS(23, 7, 8, 13); N1_MS(24, 0, 14, 12); N1_MS(25, 1, 14, 9); N1_MS(26, 2, 14, 8); N1_MS(27, 3, 14, 7); N1_MS(28, 4, 2, 5); N1_MS(29, 5, 1, 4); N1_MS(30, 6, 4, 3); N1_MF(31);
 L_163:
-    /* 163 */ N1_T; r = N1_MUL(N1_IN(v[26]), N1_IN(N1_BC(26, 3))); N1_MAC(12); vi[5] = (uint16_t)(vi[5] + 4); v[24] = N1_SEL(12, r, v[24]);
+    /* 163 */ N1_T; r = N1_MUL(v[26], N1_BC(26, 3)); N1_MP(0); vi[5] = (uint16_t)(vi[5] + 4); v[24] = N1_SEL(12, r, v[24]);
     /* 164 */ N1_T; vi[3] = (uint16_t)(vi[6] + 0);
     /* 165 */ N1_T; vi[6] = (uint16_t)(vi[6] + 3);
     /* 166 */ N1_T; t = vi[8] != 0;
               N1_T; N1_SQ(N1_MEM(vi[3]), v[24], 15);  /* delay slot */
-              if (t) { N1_CAP(0x128); goto L_128; }
+              if (t) { N1_MS(0, 0, 12, 4); N1_MF(1); N1_CAP(0x128); goto L_128; }
     /* 168 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x054); goto L_054; }
+              if (t) { N1_MS(0, 0, 12, 6); N1_MF(1); N1_CAP(0x054); goto L_054; }
     /* 16A */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x16C; goto end;
+              N1_MS(0, 0, 12, 8); N1_MF(1); u->pc = 0x16C; goto end;
 L_16C:
     /* 16C */ N1_T;
               N1_T;  /* delay slot */
               N1_CAP(0x050); goto L_050;
 L_16E:
-    /* 16E */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[18], 15); acc = r;
-    /* 16F */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); acc = r;
-    /* 170 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 171 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[15] = r;
-    /* 172 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_I)); N1_MAC(15); v[20] = r;
+    /* 16E */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[18], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[18], 14))) { N1_MS(0, 0, 15, 0); N1_MF(1); N1_BAIL(0x16F); }
+    /* 16F */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[24], 1))) { N1_MS(0, 0, 15, 1); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x170); }
+    /* 170 */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 171 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(3); v[15] = r;
+    /* 172 */ N1_T; r = N1_MUL(v[1], N1_I); N1_MP(4); v[20] = r;
     /* 173 */ N1_T;
-    /* 174 */ N1_T; r = N1_ADD(N1_IN(v[6]), N1_BC(0, 0)); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 175 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[5]), v[15])); N1_MAC(1); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
-    /* 176 */ N1_T; r = N1_MUL(N1_IN(v[28]), N1_IN(N1_BC(18, 0))); N1_MAC(15); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15); acc = r;
-    /* 177 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[29]), N1_IN(N1_BC(18, 1)))); N1_MAC(15); v[24] = N1_SEL(2, v[1], v[24]); acc = r;
-    /* 178 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[30]), N1_IN(N1_BC(18, 2)))); N1_MAC(15); v[25] = r;
+    /* 174 */ N1_T; r = N1_ADD(v[6], N1_BC(0, 0)); N1_MP(5); acc = N1_SEL(1, r, acc);
+    /* 175 */ N1_T; r = N1_ADD(acc, N1_MUL(v[5], v[15])); N1_MP(6); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
+    /* 176 */ N1_T; r = N1_MUL(v[28], N1_BC(18, 0)); N1_MP(7); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(0, 0, 15, 8); N1_MS(1, 1, 15, 7); N1_MS(2, 2, 15, 6); N1_MS(3, 3, 15, 5); N1_MS(4, 4, 15, 4); N1_MS(5, 5, 1, 2); N1_MS(6, 6, 1, 1); N1_MS(7, 7, 15, 0); N1_MF(8); N1_BAIL(0x177); }
+    /* 177 */ N1_T; r = N1_ADD(acc, N1_MUL(v[29], N1_BC(18, 1))); N1_MP(0); v[24] = N1_SEL(2, v[1], v[24]); acc = r;
+    /* 178 */ N1_T; r = N1_ADD(acc, N1_MUL(v[30], N1_BC(18, 2))); N1_MP(1); v[25] = r;
     /* 179 */ N1_T; r = v4_min(v[16], N1_BC(9, 2)); v[16] = N1_SEL(1, r, v[16]);
-    /* 17A */ N1_T; r = N1_MUL(v[20], N1_IN(v[8])); N1_MAC(1); v[20] = N1_SEL(1, r, v[20]);
-    /* 17B */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 17C */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
+    /* 17A */ N1_T; r = N1_MUL(v[20], v[8]); N1_MP(2); v[20] = N1_SEL(1, r, v[20]);
+    /* 17B */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MP(3); acc = N1_SEL(14, r, acc);
+    /* 17C */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(4); v[16] = N1_SEL(14, r, v[16]);
     /* 17D */ N1_T; r = v4_max(v[16], N1_BC(0, 0)); v[16] = N1_SEL(1, r, v[16]);
-    /* 17E */ N1_T; r = N1_MUL(v[25], N1_IN(N1_BC(9, 0))); N1_MAC(12); v[25] = N1_SEL(12, r, v[25]);
+    /* 17E */ N1_T; r = N1_MUL(v[25], N1_BC(9, 0)); N1_MP(5); v[25] = N1_SEL(12, r, v[25]);
     /* 17F */ N1_T;
-    /* 180 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), N1_IN(v[16]))); N1_MAC(14); v[17] = N1_SEL(14, r, v[17]);
+    /* 180 */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[16])); N1_MP(6); v[17] = N1_SEL(14, r, v[17]);
     /* 181 */ N1_T; r = v4_ftoi(v[16], 4); v[16] = r;
-    /* 182 */ N1_T; r = N1_ADD(v[25], N1_IN(N1_BC(9, 3))); N1_MAC(12); vi[5] = (uint16_t)(vi[5] + 4); v[24] = N1_SEL(12, r, v[24]);
+              if (N1_CHECK(N1_BADL(v[16], 1))) { N1_MS(7, 7, 15, 11); N1_MS(8, 0, 15, 10); N1_MS(9, 1, 15, 9); N1_MS(10, 2, 1, 7); N1_MS(11, 3, 14, 6); N1_MS(12, 4, 14, 5); N1_MS(13, 5, 12, 3); N1_MS(14, 6, 14, 1); N1_MF(15); N1_BAIL(0x182); }
+    /* 182 */ N1_T; r = N1_ADD(v[25], N1_BC(9, 3)); N1_MP(7); vi[5] = (uint16_t)(vi[5] + 4); v[24] = N1_SEL(12, r, v[24]);
     /* 183 */ N1_T; r = v4_ftoi(v[20], 0); vi[3] = (uint16_t)(vi[6] + 0); v[20] = r;
     /* 184 */ N1_T; n1_clip(u, v[17], v[1], cycle); vi[6] = (uint16_t)(vi[6] + 3);
     /* 185 */ N1_T; vi[2] = (uint16_t)(N1_LANE(16, 3));
-    /* 186 */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); N1_SQ(N1_MEM((int32_t)vi[3] + 2), v[16], 14); v[24] = N1_SEL(14, r, v[24]);
+    /* 186 */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(0); N1_SQ(N1_MEM((int32_t)vi[3] + 2), v[16], 14); v[24] = N1_SEL(14, r, v[24]);
     /* 187 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[3] + 1), v[20], 15);
     /* 188 */ N1_T; clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0);
     /* 189 */ N1_T; vi[1] = (uint16_t)(0 - vi[1]);
@@ -481,43 +512,47 @@ L_16E:
     /* 18C */ N1_T; vi[1] = (uint16_t)(vi[1] | vi[2]);
     /* 18D */ N1_T; t = vi[8] != 0;
               N1_T; N1_ISW(N1_MEM((int32_t)vi[3] + 2), vi[1], 1);  /* delay slot */
-              if (t) { N1_CAP(0x16E); goto L_16E; }
+              if (t) { N1_MS(9, 1, 15, 22); N1_MS(10, 2, 1, 20); N1_MS(11, 3, 14, 19); N1_MS(12, 4, 14, 18); N1_MS(13, 5, 12, 16); N1_MS(14, 6, 14, 14); N1_MS(15, 7, 12, 12); N1_MS(16, 0, 14, 8); N1_MF(17); N1_CAP(0x16E); goto L_16E; }
     /* 18F */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x054); goto L_054; }
+              if (t) { N1_MS(9, 1, 15, 24); N1_MS(10, 2, 1, 22); N1_MS(11, 3, 14, 21); N1_MS(12, 4, 14, 20); N1_MS(13, 5, 12, 18); N1_MS(14, 6, 14, 16); N1_MS(15, 7, 12, 14); N1_MS(16, 0, 14, 10); N1_MF(17); N1_CAP(0x054); goto L_054; }
     /* 191 */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x193; goto end;
+              N1_MS(9, 1, 15, 26); N1_MS(10, 2, 1, 24); N1_MS(11, 3, 14, 23); N1_MS(12, 4, 14, 22); N1_MS(13, 5, 12, 20); N1_MS(14, 6, 14, 18); N1_MS(15, 7, 12, 16); N1_MS(16, 0, 14, 12); N1_MF(17); u->pc = 0x193; goto end;
 L_193:
     /* 193 */ N1_T;
               N1_T;  /* delay slot */
               N1_CAP(0x050); goto L_050;
 L_195:
-    /* 195 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[18], 15); acc = r;
-    /* 196 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); acc = r;
-    /* 197 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 198 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[15] = r;
-    /* 199 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_I)); N1_MAC(15); v[20] = r;
+    /* 195 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[18], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[18], 14))) { N1_MS(0, 0, 15, 0); N1_MF(1); N1_BAIL(0x196); }
+    /* 196 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[24], 13))) { N1_MS(0, 0, 15, 1); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x197); }
+    /* 197 */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 198 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(3); v[15] = r;
+    /* 199 */ N1_T; r = N1_MUL(v[1], N1_I); N1_MP(4); v[20] = r;
     /* 19A */ N1_T;
-    /* 19B */ N1_T; r = N1_ADD(N1_IN(v[6]), N1_BC(0, 0)); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 19C */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[5]), v[15])); N1_MAC(1); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
-    /* 19D */ N1_T; r = N1_MUL(N1_IN(v[28]), N1_IN(N1_BC(18, 0))); N1_MAC(15); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15); acc = r;
-    /* 19E */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[29]), N1_IN(N1_BC(18, 1)))); N1_MAC(15); v[24] = N1_SEL(2, v[1], v[24]); acc = r;
-    /* 19F */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[30]), N1_IN(N1_BC(18, 2)))); N1_MAC(15); v[25] = r;
+    /* 19B */ N1_T; r = N1_ADD(v[6], N1_BC(0, 0)); N1_MP(5); acc = N1_SEL(1, r, acc);
+    /* 19C */ N1_T; r = N1_ADD(acc, N1_MUL(v[5], v[15])); N1_MP(6); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
+    /* 19D */ N1_T; r = N1_MUL(v[28], N1_BC(18, 0)); N1_MP(7); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(0, 0, 15, 8); N1_MS(1, 1, 15, 7); N1_MS(2, 2, 15, 6); N1_MS(3, 3, 15, 5); N1_MS(4, 4, 15, 4); N1_MS(5, 5, 1, 2); N1_MS(6, 6, 1, 1); N1_MS(7, 7, 15, 0); N1_MF(8); N1_BAIL(0x19E); }
+    /* 19E */ N1_T; r = N1_ADD(acc, N1_MUL(v[29], N1_BC(18, 1))); N1_MP(0); v[24] = N1_SEL(2, v[1], v[24]); acc = r;
+    /* 19F */ N1_T; r = N1_ADD(acc, N1_MUL(v[30], N1_BC(18, 2))); N1_MP(1); v[25] = r;
     /* 1A0 */ N1_T; r = v4_min(v[16], N1_BC(9, 2)); v[16] = N1_SEL(1, r, v[16]);
-    /* 1A1 */ N1_T; r = N1_MUL(v[20], N1_IN(v[8])); N1_MAC(1); v[20] = N1_SEL(1, r, v[20]);
-    /* 1A2 */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 1A3 */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
+    /* 1A1 */ N1_T; r = N1_MUL(v[20], v[8]); N1_MP(2); v[20] = N1_SEL(1, r, v[20]);
+    /* 1A2 */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MP(3); acc = N1_SEL(14, r, acc);
+    /* 1A3 */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(4); v[16] = N1_SEL(14, r, v[16]);
     /* 1A4 */ N1_T; r = v4_max(v[16], N1_BC(0, 0)); v[16] = N1_SEL(1, r, v[16]);
-    /* 1A5 */ N1_T; r = N1_MUL(v[25], N1_IN(N1_BC(9, 0))); N1_MAC(12); v[25] = N1_SEL(12, r, v[25]);
+    /* 1A5 */ N1_T; r = N1_MUL(v[25], N1_BC(9, 0)); N1_MP(5); v[25] = N1_SEL(12, r, v[25]);
     /* 1A6 */ N1_T;
-    /* 1A7 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), N1_IN(v[16]))); N1_MAC(14); v[17] = N1_SEL(14, r, v[17]);
+    /* 1A7 */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[16])); N1_MP(6); v[17] = N1_SEL(14, r, v[17]);
     /* 1A8 */ N1_T; r = v4_ftoi(v[16], 4); v[16] = r;
-    /* 1A9 */ N1_T; r = N1_ADD(v[25], N1_IN(v[24])); N1_MAC(12); vi[5] = (uint16_t)(vi[5] + 4); v[24] = N1_SEL(12, r, v[24]);
+              if (N1_CHECK(N1_BADL(v[16], 1))) { N1_MS(7, 7, 15, 11); N1_MS(8, 0, 15, 10); N1_MS(9, 1, 15, 9); N1_MS(10, 2, 1, 7); N1_MS(11, 3, 14, 6); N1_MS(12, 4, 14, 5); N1_MS(13, 5, 12, 3); N1_MS(14, 6, 14, 1); N1_MF(15); N1_BAIL(0x1A9); }
+    /* 1A9 */ N1_T; r = N1_ADD(v[25], v[24]); N1_MP(7); vi[5] = (uint16_t)(vi[5] + 4); v[24] = N1_SEL(12, r, v[24]);
     /* 1AA */ N1_T; r = v4_ftoi(v[20], 0); vi[3] = (uint16_t)(vi[6] + 0); v[20] = r;
     /* 1AB */ N1_T; n1_clip(u, v[17], v[1], cycle); vi[6] = (uint16_t)(vi[6] + 3);
     /* 1AC */ N1_T; vi[2] = (uint16_t)(N1_LANE(16, 3));
-    /* 1AD */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); N1_SQ(N1_MEM((int32_t)vi[3] + 2), v[16], 14); v[24] = N1_SEL(14, r, v[24]);
+    /* 1AD */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(0); N1_SQ(N1_MEM((int32_t)vi[3] + 2), v[16], 14); v[24] = N1_SEL(14, r, v[24]);
     /* 1AE */ N1_T; N1_SQ(N1_MEM((int32_t)vi[3] + 1), v[20], 15);
     /* 1AF */ N1_T; clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0);
     /* 1B0 */ N1_T; vi[1] = (uint16_t)(0 - vi[1]);
@@ -526,170 +561,179 @@ L_195:
     /* 1B3 */ N1_T; vi[1] = (uint16_t)(vi[1] | vi[2]);
     /* 1B4 */ N1_T; t = vi[8] != 0;
               N1_T; N1_ISW(N1_MEM((int32_t)vi[3] + 2), vi[1], 1);  /* delay slot */
-              if (t) { N1_CAP(0x195); goto L_195; }
+              if (t) { N1_MS(9, 1, 15, 22); N1_MS(10, 2, 1, 20); N1_MS(11, 3, 14, 19); N1_MS(12, 4, 14, 18); N1_MS(13, 5, 12, 16); N1_MS(14, 6, 14, 14); N1_MS(15, 7, 12, 12); N1_MS(16, 0, 14, 8); N1_MF(17); N1_CAP(0x195); goto L_195; }
     /* 1B6 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x054); goto L_054; }
+              if (t) { N1_MS(9, 1, 15, 24); N1_MS(10, 2, 1, 22); N1_MS(11, 3, 14, 21); N1_MS(12, 4, 14, 20); N1_MS(13, 5, 12, 18); N1_MS(14, 6, 14, 16); N1_MS(15, 7, 12, 14); N1_MS(16, 0, 14, 10); N1_MF(17); N1_CAP(0x054); goto L_054; }
     /* 1B8 */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x1BA; goto end;
+              N1_MS(9, 1, 15, 26); N1_MS(10, 2, 1, 24); N1_MS(11, 3, 14, 23); N1_MS(12, 4, 14, 22); N1_MS(13, 5, 12, 20); N1_MS(14, 6, 14, 18); N1_MS(15, 7, 12, 16); N1_MS(16, 0, 14, 12); N1_MF(17); u->pc = 0x1BA; goto end;
 L_1BA:
     /* 1BA */ N1_T;
               N1_T;  /* delay slot */
               N1_CAP(0x050); goto L_050;
 L_1BC:
-    /* 1BC */ N1_T; r = N1_SUB(N1_IN(v[21]), N1_IN(v[14])); N1_MAC(15); v[22] = r;
-    /* 1BD */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[18], 15); acc = r;
-    /* 1BE */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); acc = r;
-    /* 1BF */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 1C0 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); PSETF(v1_div(0x3F800000u, v1_sqrt(n1_esum2(v[22]))), 24); v[15] = r;
-    /* 1C1 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_I)); N1_MAC(15); v[20] = r;
-    /* 1C2 */ N1_T; r = N1_ADD(v[0], N1_IN(N1_BC(3, 3))); N1_MAC(8); v[14] = N1_SEL(8, r, v[14]);
-    /* 1C3 */ N1_T; r = N1_SUB(v[0], N1_IN(N1_BC(2, 3))); N1_MAC(2); v[14] = N1_SEL(2, r, v[14]);
-    /* 1C4 */ N1_T; r = N1_ADD(v[0], N1_IN(N1_BC(2, 3))); N1_MAC(8); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[17] = N1_SEL(8, r, v[17]);
+    /* 1BC */ N1_T; r = N1_SUB(v[21], v[14]); N1_MP(0); v[22] = r;
+    /* 1BD */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(1); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[18], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[18], 15))) { N1_MS(0, 0, 15, 1); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x1BE); }
+    /* 1BE */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(2); acc = r;
+    /* 1BF */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(3); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 1C0 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(4); PSETF(v1_div(0x3F800000u, v1_sqrt(n1_esum2(v[22]))), 24); v[15] = r;
+    /* 1C1 */ N1_T; r = N1_MUL(v[1], N1_I); N1_MP(5); v[20] = r;
+    /* 1C2 */ N1_T; r = N1_ADD(v[0], N1_BC(3, 3)); N1_MP(6); v[14] = N1_SEL(8, r, v[14]);
+    /* 1C3 */ N1_T; r = N1_SUB(v[0], N1_BC(2, 3)); N1_MP(7); v[14] = N1_SEL(2, r, v[14]);
+    /* 1C4 */ N1_T; r = N1_ADD(v[0], N1_BC(2, 3)); N1_MP(0); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[17] = N1_SEL(8, r, v[17]);
     /* 1C5 */ N1_T; r = v4_ftoi(v[20], 0); v[20] = r;
-    /* 1C6 */ N1_T; r = N1_ADD(v[0], N1_IN(N1_BC(3, 3))); N1_MAC(2); v[24] = N1_SEL(2, v[1], v[24]); v[17] = N1_SEL(2, r, v[17]);
-    /* 1C7 */ N1_T; r = N1_ADD(N1_IN(v[6]), N1_BC(0, 0)); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 1C8 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[5]), v[15])); N1_MAC(1); v[16] = N1_SEL(1, r, v[16]);
+    /* 1C6 */ N1_T; r = N1_ADD(v[0], N1_BC(3, 3)); N1_MP(1); v[24] = N1_SEL(2, v[1], v[24]); v[17] = N1_SEL(2, r, v[17]);
+    /* 1C7 */ N1_T; r = N1_ADD(v[6], N1_BC(0, 0)); N1_MP(2); acc = N1_SEL(1, r, acc);
+    /* 1C8 */ N1_T; r = N1_ADD(acc, N1_MUL(v[5], v[15])); N1_MP(3); v[16] = N1_SEL(1, r, v[16]);
     /* 1C9 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15);
     /* 1CA */ N1_T;
-    /* 1CB */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
+    /* 1CB */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(4); v[16] = N1_SEL(14, r, v[16]);
     /* 1CC */ N1_T;
     /* 1CD */ N1_T;
-    /* 1CE */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MAC(14); acc = N1_SEL(14, r, acc);
+    /* 1CE */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MP(5); acc = N1_SEL(14, r, acc);
     /* 1CF */ N1_T;
     /* 1D0 */ N1_T; r = v4_min(v[16], N1_BC(9, 2)); v[16] = N1_SEL(1, r, v[16]);
-    /* 1D1 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), N1_IN(v[16]))); N1_MAC(14); vi[2] = (uint16_t)(1024); v[17] = N1_SEL(14, r, v[17]);
+    /* 1D1 */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[16])); N1_MP(6); vi[2] = (uint16_t)(1024); v[17] = N1_SEL(14, r, v[17]);
     /* 1D2 */ N1_T; vi[11] = (uint16_t)(vi[10] & vi[2]);
     /* 1D3 */ N1_T; vi[11] = (uint16_t)(vi[2] - vi[11]);
     /* 1D4 */ N1_T; r = v4_max(v[16], N1_BC(0, 0)); v[16] = N1_SEL(1, r, v[16]);
     /* 1D5 */ N1_T; n1_clip(u, v[17], v[0], cycle);
     /* 1D6 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_MS(7, 7, 2, 19); N1_MS(8, 0, 8, 18); N1_MS(9, 1, 2, 16); N1_MS(10, 2, 1, 15); N1_MS(11, 3, 1, 14); N1_MS(12, 4, 14, 11); N1_MS(13, 5, 14, 8); N1_MS(14, 6, 14, 5); N1_MF(15); N1_BAIL(0x1D7); }
     /* 1D7 */ N1_T;
     /* 1D8 */ N1_T; r = v4_ftoi(v[16], 4); p_now(u, cycle); v[22] = N1_SEL(1, V4_SET1(u->p), v[22]); v[16] = r;
+              if (N1_CHECK(_mm_or_si128(N1_BADL(v[16], 1), N1_BADL(v[22], 1)))) { N1_MS(7, 7, 2, 21); N1_MS(8, 0, 8, 20); N1_MS(9, 1, 2, 18); N1_MS(10, 2, 1, 17); N1_MS(11, 3, 1, 16); N1_MS(12, 4, 14, 13); N1_MS(13, 5, 14, 10); N1_MS(14, 6, 14, 7); N1_MF(15); N1_BAIL(0x1D9); }
     /* 1D9 */ N1_T; clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0);
     /* 1DA */ N1_T; vi[1] = (uint16_t)(0 - vi[1]);
     /* 1DB */ N1_T; vi[1] = (uint16_t)(vi[1] & vi[13]);
-    /* 1DC */ N1_T; r = N1_MUL(N1_IN(v[22]), N1_IN(N1_BC(22, 3))); N1_MAC(14); vi[2] = (uint16_t)(N1_LANE(16, 3)); v[22] = N1_SEL(14, r, v[22]);
+    /* 1DC */ N1_T; r = N1_MUL(v[22], N1_BC(22, 3)); N1_MP(7); vi[2] = (uint16_t)(N1_LANE(16, 3)); v[22] = N1_SEL(14, r, v[22]);
     /* 1DD */ N1_T; vi[3] = (uint16_t)(vi[1] + 0);
     /* 1DE */ N1_T; vi[1] = (uint16_t)(vi[1] | vi[2]);
     /* 1DF */ N1_T; N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[1], 1);
-    /* 1E0 */ N1_T; r = N1_MUL(N1_IN(v[18]), N1_IN(v[22])); N1_MAC(6); t = vi[3] != 0; v[26] = N1_SEL(6, r, v[26]);
+    /* 1E0 */ N1_T; r = N1_MUL(v[18], v[22]); N1_MP(0); t = vi[3] != 0; v[26] = N1_SEL(6, r, v[26]);
               N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[16], 14);  /* delay slot */
-              if (t) { goto L_23D; }
+              if (t) { N1_MS(9, 1, 2, 27); N1_MS(10, 2, 1, 26); N1_MS(11, 3, 1, 25); N1_MS(12, 4, 14, 22); N1_MS(13, 5, 14, 19); N1_MS(14, 6, 14, 16); N1_MS(15, 7, 14, 5); N1_MS(16, 0, 6, 1); N1_MF(17); goto L_23D; }
     /* 1E2 */ N1_T;
-    /* 1E3 */ N1_T; r = N1_MUL(N1_IN(v[18]), N1_BC(22, 0)); N1_MAC(8); acc = N1_SEL(8, r, acc);
-    /* 1E4 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[1]), N1_BC(26, 1))); N1_MAC(8); acc = N1_SEL(8, r, acc);
-    /* 1E5 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[1]), N1_BC(26, 2))); N1_MAC(8); v[26] = N1_SEL(8, r, v[26]);
-    /* 1E6 */ N1_T; r = N1_ADD(N1_IN(v[18]), N1_IN(v[18])); N1_MAC(14); v[18] = N1_SEL(14, r, v[18]);
+    /* 1E3 */ N1_T; r = N1_MUL(v[18], N1_BC(22, 0)); N1_MP(1); acc = N1_SEL(8, r, acc);
+    /* 1E4 */ N1_T; r = N1_ADD(acc, N1_MUL(v[1], N1_BC(26, 1))); N1_MP(2); acc = N1_SEL(8, r, acc);
+    /* 1E5 */ N1_T; r = N1_ADD(acc, N1_MUL(v[1], N1_BC(26, 2))); N1_MP(3); v[26] = N1_SEL(8, r, v[26]);
+    /* 1E6 */ N1_T; r = N1_ADD(v[18], v[18]); N1_MP(4); v[18] = N1_SEL(14, r, v[18]);
     /* 1E7 */ N1_T;
     /* 1E8 */ N1_T;
     /* 1E9 */ N1_T;
-    /* 1EA */ N1_T; r = N1_MUL(N1_IN(v[18]), N1_BC(26, 0)); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 1EB */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[1]), N1_IN(v[22]))); N1_MAC(14); v[18] = N1_SEL(14, r, v[18]);
+    /* 1EA */ N1_T; r = N1_MUL(v[18], N1_BC(26, 0)); N1_MP(5); acc = N1_SEL(14, r, acc);
+    /* 1EB */ N1_T; r = N1_SUB(acc, N1_MUL(v[1], v[22])); N1_MP(6); v[18] = N1_SEL(14, r, v[18]);
     /* 1EC */ N1_T;
     /* 1ED */ N1_T;
     /* 1EE */ N1_T;
     /* 1EF */ N1_T; r = _mm_and_si128(v[18], V4_SET1(0x7FFFFFFF)); v[26] = r;
-    /* 1F0 */ N1_T; r = N1_SUB(N1_IN(v[26]), N1_BC(26, 2)); N1_MAC(15);
+    /* 1F0 */ N1_T; r = N1_SUB(v[26], N1_BC(26, 2)); N1_MP(7);
     /* 1F1 */ N1_T;
     /* 1F2 */ N1_T;
     /* 1F3 */ N1_T; vi[2] = (uint16_t)(128);
-    /* 1F4 */ N1_T; N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
+    /* 1F4 */ N1_T; N1_MS(16, 0, 6, 20); N1_MS(17, 1, 8, 17); N1_MS(18, 2, 8, 16); N1_MS(19, 3, 8, 15); N1_MS(20, 4, 14, 14); N1_MS(21, 5, 14, 10); N1_MS(22, 6, 14, 9); N1_MS(23, 7, 15, 4); N1_MF(24); N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
     /* 1F5 */ N1_T;
     /* 1F6 */ N1_T; t = vi[1] != 0;
               N1_T;  /* delay slot */
               if (t) { goto L_20D; }
     /* 1F8 */ N1_T; PSETF(n1_eatanxy(v[26], 2), 54);
-    /* 1F9 */ N1_T; r = N1_SUB(N1_IN(v[18]), v[0]); N1_MAC(15);
+    /* 1F9 */ N1_T; r = N1_SUB(v[18], v[0]); N1_MP(0);
     /* 1FA */ N1_T;
     /* 1FB */ N1_T;
     /* 1FC */ N1_T; vi[2] = (uint16_t)(32);
-    /* 1FD */ N1_T; N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
+    /* 1FD */ N1_T; N1_MS(0, 0, 15, 4); N1_MF(1); N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
     /* 1FE */ N1_T;
     /* 1FF */ N1_T;
     /* 200 */ N1_T; vi[2] = (uint16_t)(128);
     /* 201 */ N1_T; N1_MACSYNC(); vi[3] = (uint16_t)(mac_now(u) & vi[2]);
     /* 202 */ N1_T; N1_WAITP();
     /* 203 */ N1_T; p_now(u, cycle); v[18] = N1_SEL(8, V4_SET1(u->p), v[18]);
+              if (N1_CHECK(N1_BADL(v[18], 8))) { N1_BAIL(0x204); }
     /* 204 */ N1_T;
     /* 205 */ N1_T;
     /* 206 */ N1_T;
-    /* 207 */ N1_T; r = N1_MUL(N1_IN(v[18]), N1_IN(N1_BC(9, 1))); N1_MAC(8); v[18] = N1_SEL(8, r, v[18]);
+    /* 207 */ N1_T; r = N1_MUL(v[18], N1_BC(9, 1)); N1_MP(0); v[18] = N1_SEL(8, r, v[18]);
     /* 208 */ N1_T;
     /* 209 */ N1_T;
     /* 20A */ N1_T;
     /* 20B */ N1_T;
               N1_T;  /* delay slot */
-              goto L_229;
+              N1_MS(0, 0, 8, 5); N1_MF(1); goto L_229;
 L_20D:
-    /* 20D */ N1_T; r = N1_ADD(v[0], N1_BC(26, 0)); N1_MAC(4); v[26] = N1_SEL(4, r, v[26]);
-    /* 20E */ N1_T; r = N1_ADD(v[0], N1_BC(26, 2)); N1_MAC(8); v[26] = N1_SEL(8, r, v[26]);
+    /* 20D */ N1_T; r = N1_ADD(v[0], N1_BC(26, 0)); N1_MP(0); v[26] = N1_SEL(4, r, v[26]);
+    /* 20E */ N1_T; r = N1_ADD(v[0], N1_BC(26, 2)); N1_MP(1); v[26] = N1_SEL(8, r, v[26]);
     /* 20F */ N1_T;
     /* 210 */ N1_T;
     /* 211 */ N1_T;
     /* 212 */ N1_T; PSETF(n1_eatanxy(v[26], 1), 54);
-    /* 213 */ N1_T; r = N1_SUB(N1_IN(v[18]), N1_BC(0, 0)); N1_MAC(15);
+    /* 213 */ N1_T; r = N1_SUB(v[18], N1_BC(0, 0)); N1_MP(2);
     /* 214 */ N1_T;
     /* 215 */ N1_T;
     /* 216 */ N1_T; vi[2] = (uint16_t)(32);
-    /* 217 */ N1_T; N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
+    /* 217 */ N1_T; N1_MS(0, 0, 4, 10); N1_MS(1, 1, 8, 9); N1_MS(2, 2, 15, 4); N1_MF(3); N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
     /* 218 */ N1_T;
     /* 219 */ N1_T;
     /* 21A */ N1_T; vi[2] = (uint16_t)(128);
     /* 21B */ N1_T; N1_MACSYNC(); vi[3] = (uint16_t)(mac_now(u) & vi[2]);
     /* 21C */ N1_T; N1_WAITP();
     /* 21D */ N1_T; p_now(u, cycle); v[18] = N1_SEL(8, V4_SET1(u->p), v[18]);
+              if (N1_CHECK(N1_BADL(v[18], 8))) { N1_BAIL(0x21E); }
     /* 21E */ N1_T;
     /* 21F */ N1_T;
     /* 220 */ N1_T;
-    /* 221 */ N1_T; r = N1_MUL(N1_IN(v[18]), N1_IN(N1_BC(9, 1))); N1_MAC(8); acc = N1_SEL(8, r, acc);
-    /* 222 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[1]), N1_IN(N1_BC(9, 3)))); N1_MAC(8); v[18] = N1_SEL(8, r, v[18]);
+    /* 221 */ N1_T; r = N1_MUL(v[18], N1_BC(9, 1)); N1_MP(0); acc = N1_SEL(8, r, acc);
+    /* 222 */ N1_T; r = N1_SUB(acc, N1_MUL(v[1], N1_BC(9, 3))); N1_MP(1); v[18] = N1_SEL(8, r, v[18]);
     /* 223 */ N1_T;
     /* 224 */ N1_T;
     /* 225 */ N1_T;
-    /* 226 */ N1_T; r = N1_SUB(v[0], N1_IN(v[18])); N1_MAC(8); v[18] = N1_SEL(8, r, v[18]);
+    /* 226 */ N1_T; r = N1_SUB(v[0], v[18]); N1_MP(2); v[18] = N1_SEL(8, r, v[18]);
     /* 227 */ N1_T;
     /* 228 */ N1_T;
+              N1_MS(0, 0, 8, 7); N1_MS(1, 1, 8, 6); N1_MS(2, 2, 8, 2); N1_MF(3);
 L_229:
     /* 229 */ N1_T; t = vi[3] == 0;
               N1_T;  /* delay slot */
               if (t) { goto L_22F; }
-    /* 22B */ N1_T; r = N1_SUB(N1_IN(v[1]), N1_IN(v[18])); N1_MAC(8); v[18] = N1_SEL(8, r, v[18]);
+    /* 22B */ N1_T; r = N1_SUB(v[1], v[18]); N1_MP(0); v[18] = N1_SEL(8, r, v[18]);
     /* 22C */ N1_T;
     /* 22D */ N1_T;
     /* 22E */ N1_T;
+              N1_MS(0, 0, 8, 3); N1_MF(1);
 L_22F:
     /* 22F */ N1_T; t = vi[1] == 0;
               N1_T;  /* delay slot */
               if (t) { goto L_233; }
-    /* 231 */ N1_T; r = N1_SUB(v[0], N1_IN(v[18])); N1_MAC(8); v[18] = N1_SEL(8, r, v[18]);
+    /* 231 */ N1_T; r = N1_SUB(v[0], v[18]); N1_MP(0); v[18] = N1_SEL(8, r, v[18]);
     /* 232 */ N1_T;
+              N1_MS(0, 0, 8, 1); N1_MF(1);
 L_233:
-    /* 233 */ N1_T; r = N1_MUL(N1_IN(v[18]), N1_IN(N1_BC(9, 3))); N1_MAC(12); acc = N1_SEL(12, r, acc);
-    /* 234 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[1]), N1_IN(N1_BC(9, 3)))); N1_MAC(12); v[24] = N1_SEL(12, r, v[24]);
+    /* 233 */ N1_T; r = N1_MUL(v[18], N1_BC(9, 3)); N1_MP(0); acc = N1_SEL(12, r, acc);
+    /* 234 */ N1_T; r = N1_ADD(acc, N1_MUL(v[1], N1_BC(9, 3))); N1_MP(1); v[24] = N1_SEL(12, r, v[24]);
     /* 235 */ N1_T; vi[2] = (uint16_t)(128);
     /* 236 */ N1_T;
-    /* 237 */ N1_T; N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
-    /* 238 */ N1_T; r = N1_SUB(v[0], N1_IN(v[24])); N1_MAC(4); vi[1] = (uint16_t)(vi[1] + vi[11]); v[24] = N1_SEL(4, r, v[24]);
+    /* 237 */ N1_T; N1_MS(0, 0, 12, 4); N1_MS(1, 1, 12, 3); N1_MF(2); N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
+    /* 238 */ N1_T; r = N1_SUB(v[0], v[24]); N1_MP(0); vi[1] = (uint16_t)(vi[1] + vi[11]); v[24] = N1_SEL(4, r, v[24]);
     /* 239 */ N1_T;
     /* 23A */ N1_T; t = vi[1] == 0;
               N1_T;  /* delay slot */
-              if (t) { goto L_23D; }
-    /* 23C */ N1_T; r = N1_ADD(N1_IN(v[24]), N1_BC(0, 3)); N1_MAC(8); v[24] = N1_SEL(8, r, v[24]);
+              if (t) { N1_MS(0, 0, 4, 3); N1_MF(1); goto L_23D; }
+    /* 23C */ N1_T; r = N1_ADD(v[24], N1_BC(0, 3)); N1_MP(1); v[24] = N1_SEL(8, r, v[24]);
+              N1_MS(0, 0, 4, 4); N1_MS(1, 1, 8, 0); N1_MF(2);
 L_23D:
-    /* 23D */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); vi[5] = (uint16_t)(vi[5] + 4); v[24] = N1_SEL(14, r, v[24]);
+    /* 23D */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(0); vi[5] = (uint16_t)(vi[5] + 4); v[24] = N1_SEL(14, r, v[24]);
     /* 23E */ N1_T; vi[3] = (uint16_t)(vi[6] + 0);
     /* 23F */ N1_T; vi[6] = (uint16_t)(vi[6] + 3);
     /* 240 */ N1_T; t = vi[8] != 0;
               N1_T; N1_SQ(N1_MEM(vi[3]), v[24], 15);  /* delay slot */
-              if (t) { N1_CAP(0x1BC); goto L_1BC; }
+              if (t) { N1_MS(0, 0, 14, 4); N1_MF(1); N1_CAP(0x1BC); goto L_1BC; }
     /* 242 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x054); goto L_054; }
+              if (t) { N1_MS(0, 0, 14, 6); N1_MF(1); N1_CAP(0x054); goto L_054; }
     /* 244 */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x246; goto end;
+              N1_MS(0, 0, 14, 8); N1_MF(1); u->pc = 0x246; goto end;
 L_246:
     /* 246 */ N1_T;
               N1_T;  /* delay slot */
@@ -702,8 +746,8 @@ L_246:
 static __attribute__((noinline)) int n1_skin2(VuCore *u, int entry, uint32_t cap) {
     N1_ENTER;
     switch (entry) {
-    default: goto L_258;
-    case 1: goto L_29E;
+    default: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[5], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x258); } goto L_258;
+    case 1: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[5], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x29E); } goto L_29E;
     }
 L_258:
     /* 258 */ N1_T; N1_KICK(vi[7]);
@@ -713,7 +757,7 @@ L_258:
     /* 25C */ N1_T; u->clip = u->clipLatest = 0u; u->clipCount = 0;
 L_25D:
     /* 25D */ N1_T; v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15);
-    /* 25E */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_I)); N1_MAC(15); v[25] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[25], 15); v[20] = r;
+    /* 25E */ N1_T; r = N1_MUL(v[1], N1_I); N1_MP(0); v[25] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[25], 15); v[20] = r;
     /* 25F */ N1_T; v[26] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[26], 15);
     /* 260 */ N1_T; v[27] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[27], 15);
     /* 261 */ N1_T; N1_SQ(N1_MEM(vi[6]), v[24], 15);
@@ -729,41 +773,53 @@ L_25D:
     /* 26B */ N1_T; vi[5] = (uint16_t)(vi[5] + 6);
     /* 26C */ N1_T; t = vi[8] == 0;
               N1_T; vi[6] = (uint16_t)(vi[6] + 5);  /* delay slot */
-              if (t) { goto L_29C; }
+              if (t) { N1_MS(0, 0, 15, 15); N1_MF(1); goto L_29C; }
+              N1_MS(0, 0, 15, 15); N1_MF(1);
 L_26E:
     /* 26E */ N1_T; vi[10] = (uint16_t)(N1_W(N1_MEM(vi[5]), 2));
     /* 26F */ N1_T; vi[11] = (uint16_t)(N1_W(N1_MEM(vi[5]), 3));
     /* 270 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_BAIL(0x271); }
     /* 271 */ N1_T; v[15] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[15], 15);
+              if (N1_CHECK(N1_BADL(v[15], 15))) { N1_BAIL(0x272); }
     /* 272 */ N1_T; vi[10] = (uint16_t)(vi[10] - 1);
     /* 273 */ N1_T; vi[11] = (uint16_t)(vi[11] - 1);
     /* 274 */ N1_T; v[10] = N1_LQ(N1_MEM(vi[10]), v[10], 15);
+              if (N1_CHECK(N1_BADL(v[10], 15))) { N1_BAIL(0x275); }
     /* 275 */ N1_T; v[11] = N1_LQ(N1_MEM((int32_t)vi[10] + 1), v[11], 15);
+              if (N1_CHECK(N1_BADL(v[11], 15))) { N1_BAIL(0x276); }
     /* 276 */ N1_T; v[12] = N1_LQ(N1_MEM((int32_t)vi[10] + 2), v[12], 15);
+              if (N1_CHECK(N1_BADL(v[12], 15))) { N1_BAIL(0x277); }
     /* 277 */ N1_T; v[13] = N1_LQ(N1_MEM((int32_t)vi[10] + 3), v[13], 15);
-    /* 278 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[24] = N1_LQ(N1_MEM(vi[11]), v[24], 15); acc = r;
-    /* 279 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); v[25] = N1_LQ(N1_MEM((int32_t)vi[11] + 1), v[25], 15); acc = r;
-    /* 27A */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); v[26] = N1_LQ(N1_MEM((int32_t)vi[11] + 2), v[26], 15); acc = r;
-    /* 27B */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_IN(N1_BC(14, 3)))); N1_MAC(15); v[27] = N1_LQ(N1_MEM((int32_t)vi[11] + 3), v[27], 15); acc = r;
-    /* 27C */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[24]), N1_IN(N1_BC(15, 0)))); N1_MAC(15); acc = r;
-    /* 27D */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[25]), N1_IN(N1_BC(15, 1)))); N1_MAC(15); acc = r;
-    /* 27E */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[26]), N1_IN(N1_BC(15, 2)))); N1_MAC(15); acc = r;
-    /* 27F */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[27]), N1_IN(N1_BC(15, 3)))); N1_MAC(15); v[16] = r;
+              if (N1_CHECK(N1_BADL(v[13], 15))) { N1_BAIL(0x278); }
+    /* 278 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); v[24] = N1_LQ(N1_MEM(vi[11]), v[24], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[24], 15))) { N1_MS(0, 0, 15, 0); N1_MF(1); N1_BAIL(0x279); }
+    /* 279 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); v[25] = N1_LQ(N1_MEM((int32_t)vi[11] + 1), v[25], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[25], 15))) { N1_MS(0, 0, 15, 1); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x27A); }
+    /* 27A */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); v[26] = N1_LQ(N1_MEM((int32_t)vi[11] + 2), v[26], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[26], 15))) { N1_MS(0, 0, 15, 2); N1_MS(1, 1, 15, 1); N1_MS(2, 2, 15, 0); N1_MF(3); N1_BAIL(0x27B); }
+    /* 27B */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(14, 3))); N1_MP(3); v[27] = N1_LQ(N1_MEM((int32_t)vi[11] + 3), v[27], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[27], 15))) { N1_MS(0, 0, 15, 3); N1_MS(1, 1, 15, 2); N1_MS(2, 2, 15, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x27C); }
+    /* 27C */ N1_T; r = N1_ADD(acc, N1_MUL(v[24], N1_BC(15, 0))); N1_MP(4); acc = r;
+    /* 27D */ N1_T; r = N1_ADD(acc, N1_MUL(v[25], N1_BC(15, 1))); N1_MP(5); acc = r;
+    /* 27E */ N1_T; r = N1_ADD(acc, N1_MUL(v[26], N1_BC(15, 2))); N1_MP(6); acc = r;
+    /* 27F */ N1_T; r = N1_ADD(acc, N1_MUL(v[27], N1_BC(15, 3))); N1_MP(7); v[16] = r;
     /* 280 */ N1_T; v[22] = N1_LQ(N1_MEM(vi[5]), v[22], 15);
+              if (N1_CHECK(N1_BADL(v[22], 13))) { N1_MS(0, 0, 15, 8); N1_MS(1, 1, 15, 7); N1_MS(2, 2, 15, 6); N1_MS(3, 3, 15, 5); N1_MS(4, 4, 15, 4); N1_MS(5, 5, 15, 3); N1_MS(6, 6, 15, 2); N1_MS(7, 7, 15, 1); N1_MF(8); N1_BAIL(0x281); }
     /* 281 */ N1_T; vi[8] = (uint16_t)(vi[8] - 1);
-    /* 282 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_BC(0, 3)); N1_MAC(2); v[22] = N1_SEL(2, r, v[22]);
+    /* 282 */ N1_T; r = N1_MUL(v[1], N1_BC(0, 3)); N1_MP(0); v[22] = N1_SEL(2, r, v[22]);
     /* 283 */ N1_T; QSETF(v1_div(N1_LANE(0, 3), N1_LANE(16, 3)), 7);
     /* 284 */ N1_T;
     /* 285 */ N1_T;
     /* 286 */ N1_T;
     /* 287 */ N1_T;
     /* 288 */ N1_T;
-    /* 289 */ N1_T; r = N1_MUL(v[0], N1_IN(v[5])); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 28A */ N1_T; r = N1_MUL(v[16], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
-    /* 28B */ N1_T; r = N1_MUL(N1_IN(v[22]), N1_IN(N1_Q)); N1_MAC(14); v[22] = N1_SEL(14, r, v[22]);
-    /* 28C */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MAC(14); acc = N1_SEL(14, r, acc);
+    /* 289 */ N1_T; r = N1_MUL(v[0], v[5]); N1_MP(1); acc = N1_SEL(1, r, acc);
+    /* 28A */ N1_T; r = N1_MUL(v[16], N1_Q); N1_MP(2); v[16] = N1_SEL(14, r, v[16]);
+    /* 28B */ N1_T; r = N1_MUL(v[22], N1_Q); N1_MP(3); v[22] = N1_SEL(14, r, v[22]);
+    /* 28C */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MP(4); acc = N1_SEL(14, r, acc);
     /* 28D */ N1_T;
-    /* 28E */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), v[16])); N1_MAC(14); N1_SQ(N1_MEM(vi[6]), v[22], 15); v[17] = N1_SEL(14, r, v[17]);
+    /* 28E */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[16])); N1_MP(5); N1_SQ(N1_MEM(vi[6]), v[22], 15); v[17] = N1_SEL(14, r, v[17]);
     /* 28F */ N1_T; r = v4_ftoi(v[16], 4); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); v[16] = r;
     /* 290 */ N1_T;
     /* 291 */ N1_T;
@@ -775,10 +831,11 @@ L_26E:
     /* 297 */ N1_T; vi[1] = (uint16_t)(0 - vi[1]);
     /* 298 */ N1_T; t = vi[8] != 0;
               N1_T; N1_ISW(N1_MEM((int32_t)vi[3] + 2), vi[1], 1);  /* delay slot */
-              if (t) { N1_CAP(0x26E); goto L_26E; }
+              if (t) { N1_MS(6, 6, 15, 27); N1_MS(7, 7, 15, 26); N1_MS(8, 0, 2, 23); N1_MS(9, 1, 1, 16); N1_MS(10, 2, 14, 15); N1_MS(11, 3, 14, 14); N1_MS(12, 4, 14, 13); N1_MS(13, 5, 14, 11); N1_MF(14); N1_CAP(0x26E); goto L_26E; }
     /* 29A */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x25D); goto L_25D; }
+              if (t) { N1_MS(6, 6, 15, 29); N1_MS(7, 7, 15, 28); N1_MS(8, 0, 2, 25); N1_MS(9, 1, 1, 18); N1_MS(10, 2, 14, 17); N1_MS(11, 3, 14, 16); N1_MS(12, 4, 14, 15); N1_MS(13, 5, 14, 13); N1_MF(14); N1_CAP(0x25D); goto L_25D; }
+              N1_MS(6, 6, 15, 29); N1_MS(7, 7, 15, 28); N1_MS(8, 0, 2, 25); N1_MS(9, 1, 1, 18); N1_MS(10, 2, 14, 17); N1_MS(11, 3, 14, 16); N1_MS(12, 4, 14, 15); N1_MS(13, 5, 14, 13); N1_MF(14);
 L_29C:
     /* 29C */ N1_T;
               N1_T;  /* delay slot */
@@ -795,8 +852,8 @@ L_29E:
 static __attribute__((noinline)) int n1_skin2_depth(VuCore *u, int entry, uint32_t cap) {
     N1_ENTER;
     switch (entry) {
-    default: goto L_2BC;
-    case 1: goto L_305;
+    default: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[5], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x2BC); } goto L_2BC;
+    case 1: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[5], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x305); } goto L_305;
     }
 L_2BC:
     /* 2BC */ N1_T; N1_KICK(vi[7]);
@@ -805,7 +862,7 @@ L_2BC:
     /* 2BF */ N1_T; vi[6] = (uint16_t)(vi[5] + 225);
 L_2C0:
     /* 2C0 */ N1_T; n1_clip(u, v[31], v[0], cycle); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15);
-    /* 2C1 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_I)); N1_MAC(15); v[25] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[25], 15); v[20] = r;
+    /* 2C1 */ N1_T; r = N1_MUL(v[1], N1_I); N1_MP(0); v[25] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[25], 15); v[20] = r;
     /* 2C2 */ N1_T; v[26] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[26], 15);
     /* 2C3 */ N1_T; v[27] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[27], 15);
     /* 2C4 */ N1_T; n1_clip(u, v[31], v[0], cycle); N1_SQ(N1_MEM(vi[6]), v[24], 15);
@@ -821,42 +878,54 @@ L_2C0:
     /* 2CE */ N1_T; vi[5] = (uint16_t)(vi[5] + 6);
     /* 2CF */ N1_T; t = vi[8] == 0;
               N1_T; vi[6] = (uint16_t)(vi[6] + 5);  /* delay slot */
-              if (t) { goto L_303; }
+              if (t) { N1_MS(0, 0, 15, 15); N1_MF(1); goto L_303; }
+              N1_MS(0, 0, 15, 15); N1_MF(1);
 L_2D1:
     /* 2D1 */ N1_T; vi[10] = (uint16_t)(N1_W(N1_MEM(vi[5]), 2));
     /* 2D2 */ N1_T; vi[11] = (uint16_t)(N1_W(N1_MEM(vi[5]), 3));
     /* 2D3 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_BAIL(0x2D4); }
     /* 2D4 */ N1_T; v[15] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[15], 15);
+              if (N1_CHECK(N1_BADL(v[15], 15))) { N1_BAIL(0x2D5); }
     /* 2D5 */ N1_T; vi[10] = (uint16_t)(vi[10] - 1);
     /* 2D6 */ N1_T; vi[11] = (uint16_t)(vi[11] - 1);
     /* 2D7 */ N1_T; v[10] = N1_LQ(N1_MEM(vi[10]), v[10], 15);
+              if (N1_CHECK(N1_BADL(v[10], 15))) { N1_BAIL(0x2D8); }
     /* 2D8 */ N1_T; v[11] = N1_LQ(N1_MEM((int32_t)vi[10] + 1), v[11], 15);
+              if (N1_CHECK(N1_BADL(v[11], 15))) { N1_BAIL(0x2D9); }
     /* 2D9 */ N1_T; v[12] = N1_LQ(N1_MEM((int32_t)vi[10] + 2), v[12], 15);
+              if (N1_CHECK(N1_BADL(v[12], 15))) { N1_BAIL(0x2DA); }
     /* 2DA */ N1_T; v[13] = N1_LQ(N1_MEM((int32_t)vi[10] + 3), v[13], 15);
-    /* 2DB */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[24] = N1_LQ(N1_MEM(vi[11]), v[24], 15); acc = r;
-    /* 2DC */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); v[25] = N1_LQ(N1_MEM((int32_t)vi[11] + 1), v[25], 15); acc = r;
-    /* 2DD */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); v[26] = N1_LQ(N1_MEM((int32_t)vi[11] + 2), v[26], 15); acc = r;
-    /* 2DE */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_IN(N1_BC(14, 3)))); N1_MAC(15); v[27] = N1_LQ(N1_MEM((int32_t)vi[11] + 3), v[27], 15); acc = r;
-    /* 2DF */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[24]), N1_IN(N1_BC(15, 0)))); N1_MAC(15); acc = r;
-    /* 2E0 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[25]), N1_IN(N1_BC(15, 1)))); N1_MAC(15); acc = r;
-    /* 2E1 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[26]), N1_IN(N1_BC(15, 2)))); N1_MAC(15); acc = r;
-    /* 2E2 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[27]), N1_IN(N1_BC(15, 3)))); N1_MAC(15); v[16] = r;
+              if (N1_CHECK(N1_BADL(v[13], 15))) { N1_BAIL(0x2DB); }
+    /* 2DB */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); v[24] = N1_LQ(N1_MEM(vi[11]), v[24], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[24], 15))) { N1_MS(0, 0, 15, 0); N1_MF(1); N1_BAIL(0x2DC); }
+    /* 2DC */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); v[25] = N1_LQ(N1_MEM((int32_t)vi[11] + 1), v[25], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[25], 15))) { N1_MS(0, 0, 15, 1); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x2DD); }
+    /* 2DD */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); v[26] = N1_LQ(N1_MEM((int32_t)vi[11] + 2), v[26], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[26], 15))) { N1_MS(0, 0, 15, 2); N1_MS(1, 1, 15, 1); N1_MS(2, 2, 15, 0); N1_MF(3); N1_BAIL(0x2DE); }
+    /* 2DE */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(14, 3))); N1_MP(3); v[27] = N1_LQ(N1_MEM((int32_t)vi[11] + 3), v[27], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[27], 15))) { N1_MS(0, 0, 15, 3); N1_MS(1, 1, 15, 2); N1_MS(2, 2, 15, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x2DF); }
+    /* 2DF */ N1_T; r = N1_ADD(acc, N1_MUL(v[24], N1_BC(15, 0))); N1_MP(4); acc = r;
+    /* 2E0 */ N1_T; r = N1_ADD(acc, N1_MUL(v[25], N1_BC(15, 1))); N1_MP(5); acc = r;
+    /* 2E1 */ N1_T; r = N1_ADD(acc, N1_MUL(v[26], N1_BC(15, 2))); N1_MP(6); acc = r;
+    /* 2E2 */ N1_T; r = N1_ADD(acc, N1_MUL(v[27], N1_BC(15, 3))); N1_MP(7); v[16] = r;
     /* 2E3 */ N1_T; v[22] = N1_LQ(N1_MEM(vi[5]), v[22], 15);
+              if (N1_CHECK(N1_BADL(v[22], 13))) { N1_MS(0, 0, 15, 8); N1_MS(1, 1, 15, 7); N1_MS(2, 2, 15, 6); N1_MS(3, 3, 15, 5); N1_MS(4, 4, 15, 4); N1_MS(5, 5, 15, 3); N1_MS(6, 6, 15, 2); N1_MS(7, 7, 15, 1); N1_MF(8); N1_BAIL(0x2E4); }
     /* 2E4 */ N1_T; vi[8] = (uint16_t)(vi[8] - 1);
-    /* 2E5 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_BC(0, 3)); N1_MAC(2); v[22] = N1_SEL(2, r, v[22]);
+    /* 2E5 */ N1_T; r = N1_MUL(v[1], N1_BC(0, 3)); N1_MP(0); v[22] = N1_SEL(2, r, v[22]);
     /* 2E6 */ N1_T; QSETF(v1_div(N1_LANE(0, 3), N1_LANE(16, 3)), 7);
     /* 2E7 */ N1_T;
     /* 2E8 */ N1_T;
     /* 2E9 */ N1_T;
     /* 2EA */ N1_T;
     /* 2EB */ N1_T;
-    /* 2EC */ N1_T; r = N1_MUL(v[0], N1_IN(v[5])); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 2ED */ N1_T; r = N1_MUL(v[16], N1_IN(N1_Q)); N1_MAC(12); v[16] = N1_SEL(12, r, v[16]);
-    /* 2EE */ N1_T; r = N1_MUL(N1_IN(v[22]), N1_IN(N1_Q)); N1_MAC(14); v[22] = N1_SEL(14, r, v[22]);
-    /* 2EF */ N1_T; r = N1_ADD(v[0], N1_IN(v[12])); N1_MAC(2); v[16] = N1_SEL(2, r, v[16]);
-    /* 2F0 */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MAC(14); acc = N1_SEL(14, r, acc);
+    /* 2EC */ N1_T; r = N1_MUL(v[0], v[5]); N1_MP(1); acc = N1_SEL(1, r, acc);
+    /* 2ED */ N1_T; r = N1_MUL(v[16], N1_Q); N1_MP(2); v[16] = N1_SEL(12, r, v[16]);
+    /* 2EE */ N1_T; r = N1_MUL(v[22], N1_Q); N1_MP(3); v[22] = N1_SEL(14, r, v[22]);
+    /* 2EF */ N1_T; r = N1_ADD(v[0], v[12]); N1_MP(4); v[16] = N1_SEL(2, r, v[16]);
+    /* 2F0 */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MP(5); acc = N1_SEL(14, r, acc);
     /* 2F1 */ N1_T;
-    /* 2F2 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), v[16])); N1_MAC(14); N1_SQ(N1_MEM(vi[6]), v[22], 15); v[17] = N1_SEL(14, r, v[17]);
+    /* 2F2 */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[16])); N1_MP(6); N1_SQ(N1_MEM(vi[6]), v[22], 15); v[17] = N1_SEL(14, r, v[17]);
     /* 2F3 */ N1_T; r = v4_ftoi(v[16], 4); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); v[16] = r;
     /* 2F4 */ N1_T;
     /* 2F5 */ N1_T; vi[3] = (uint16_t)(0 - 1);
@@ -871,10 +940,11 @@ L_2D1:
     /* 2FE */ N1_T; N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[4], 2);
     /* 2FF */ N1_T; t = vi[8] != 0;
               N1_T; vi[6] = (uint16_t)(vi[6] + 3);  /* delay slot */
-              if (t) { N1_CAP(0x2D1); goto L_2D1; }
+              if (t) { N1_MS(7, 7, 15, 30); N1_MS(8, 0, 2, 27); N1_MS(9, 1, 1, 20); N1_MS(10, 2, 12, 19); N1_MS(11, 3, 14, 18); N1_MS(12, 4, 2, 17); N1_MS(13, 5, 14, 16); N1_MS(14, 6, 14, 14); N1_MF(15); N1_CAP(0x2D1); goto L_2D1; }
     /* 301 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x2C0); goto L_2C0; }
+              if (t) { N1_MS(7, 7, 15, 32); N1_MS(8, 0, 2, 29); N1_MS(9, 1, 1, 22); N1_MS(10, 2, 12, 21); N1_MS(11, 3, 14, 20); N1_MS(12, 4, 2, 19); N1_MS(13, 5, 14, 18); N1_MS(14, 6, 14, 16); N1_MF(15); N1_CAP(0x2C0); goto L_2C0; }
+              N1_MS(7, 7, 15, 32); N1_MS(8, 0, 2, 29); N1_MS(9, 1, 1, 22); N1_MS(10, 2, 12, 21); N1_MS(11, 3, 14, 20); N1_MS(12, 4, 2, 19); N1_MS(13, 5, 14, 18); N1_MS(14, 6, 14, 16); N1_MF(15);
 L_303:
     /* 303 */ N1_T;
               N1_T;  /* delay slot */
@@ -891,8 +961,8 @@ L_305:
 static __attribute__((noinline)) int n1_skin2_flat(VuCore *u, int entry, uint32_t cap) {
     N1_ENTER;
     switch (entry) {
-    default: goto L_320;
-    case 1: goto L_352;
+    default: if (__builtin_expect(N1_ANY(N1_BADL(v[1], 15)) | N1_IBAD, 0)) { N1_BAIL(0x320); } goto L_320;
+    case 1: if (__builtin_expect(N1_ANY(N1_BADL(v[1], 15)) | N1_IBAD, 0)) { N1_BAIL(0x352); } goto L_352;
     }
 L_320:
     /* 320 */ N1_T; N1_KICK(vi[7]);
@@ -902,7 +972,7 @@ L_320:
     /* 324 */ N1_T; vi[4] = (uint16_t)(8);
 L_325:
     /* 325 */ N1_T; n1_clip(u, v[31], v[0], cycle); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15);
-    /* 326 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_I)); N1_MAC(15); v[25] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[25], 15); v[20] = r;
+    /* 326 */ N1_T; r = N1_MUL(v[1], N1_I); N1_MP(0); v[25] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[25], 15); v[20] = r;
     /* 327 */ N1_T; v[26] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[26], 15);
     /* 328 */ N1_T; v[27] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[27], 15);
     /* 329 */ N1_T; n1_clip(u, v[31], v[0], cycle); N1_SQ(N1_MEM((int32_t)vi[6] + 3), v[24], 15);
@@ -917,32 +987,44 @@ L_325:
     /* 332 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 7), v[24], 15);
     /* 333 */ N1_T; t = vi[8] == 0;
               N1_T; vi[5] = (uint16_t)(vi[5] + 6);  /* delay slot */
-              if (t) { goto L_34B; }
+              if (t) { N1_MS(0, 0, 15, 14); N1_MF(1); goto L_34B; }
+              N1_MS(0, 0, 15, 14); N1_MF(1);
 L_335:
     /* 335 */ N1_T; r = v4_ftoi(v[16], 4); vi[10] = (uint16_t)(N1_W(N1_MEM(vi[5]), 2)); v[16] = r;
     /* 336 */ N1_T; vi[11] = (uint16_t)(N1_W(N1_MEM(vi[5]), 3));
     /* 337 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_BAIL(0x338); }
     /* 338 */ N1_T; v[15] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[15], 15);
+              if (N1_CHECK(N1_BADL(v[15], 15))) { N1_BAIL(0x339); }
     /* 339 */ N1_T; vi[10] = (uint16_t)(vi[10] - 1); v[10] = N1_LQ(N1_MEM(vi[10]), v[10], 15);
+              if (N1_CHECK(N1_BADL(v[10], 15))) { N1_BAIL(0x33A); }
     /* 33A */ N1_T; v[11] = N1_LQ(N1_MEM((int32_t)vi[10] + 1), v[11], 15);
+              if (N1_CHECK(N1_BADL(v[11], 15))) { N1_BAIL(0x33B); }
     /* 33B */ N1_T; v[12] = N1_LQ(N1_MEM((int32_t)vi[10] + 2), v[12], 15);
+              if (N1_CHECK(N1_BADL(v[12], 15))) { N1_BAIL(0x33C); }
     /* 33C */ N1_T; v[13] = N1_LQ(N1_MEM((int32_t)vi[10] + 3), v[13], 15);
-    /* 33D */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); vi[11] = (uint16_t)(vi[11] - 1); v[24] = N1_LQ(N1_MEM(vi[11]), v[24], 15); acc = r;
-    /* 33E */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); v[25] = N1_LQ(N1_MEM((int32_t)vi[11] + 1), v[25], 15); acc = r;
-    /* 33F */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); v[26] = N1_LQ(N1_MEM((int32_t)vi[11] + 2), v[26], 15); acc = r;
-    /* 340 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_IN(N1_BC(14, 3)))); N1_MAC(15); v[27] = N1_LQ(N1_MEM((int32_t)vi[11] + 3), v[27], 15); acc = r;
-    /* 341 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[24]), N1_IN(N1_BC(15, 0)))); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[16], 15); acc = r;
-    /* 342 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[25]), N1_IN(N1_BC(15, 1)))); N1_MAC(15); N1_SQ(N1_MEM(vi[6]), v[0], 15); acc = r;
-    /* 343 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[26]), N1_IN(N1_BC(15, 2)))); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = r;
-    /* 344 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[27]), N1_IN(N1_BC(15, 3)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); v[16] = r;
+              if (N1_CHECK(N1_BADL(v[13], 15))) { N1_BAIL(0x33D); }
+    /* 33D */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); vi[11] = (uint16_t)(vi[11] - 1); v[24] = N1_LQ(N1_MEM(vi[11]), v[24], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[24], 15))) { N1_MS(0, 0, 15, 0); N1_MF(1); N1_BAIL(0x33E); }
+    /* 33E */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); v[25] = N1_LQ(N1_MEM((int32_t)vi[11] + 1), v[25], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[25], 15))) { N1_MS(0, 0, 15, 1); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x33F); }
+    /* 33F */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); v[26] = N1_LQ(N1_MEM((int32_t)vi[11] + 2), v[26], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[26], 15))) { N1_MS(0, 0, 15, 2); N1_MS(1, 1, 15, 1); N1_MS(2, 2, 15, 0); N1_MF(3); N1_BAIL(0x340); }
+    /* 340 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(14, 3))); N1_MP(3); v[27] = N1_LQ(N1_MEM((int32_t)vi[11] + 3), v[27], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[27], 15))) { N1_MS(0, 0, 15, 3); N1_MS(1, 1, 15, 2); N1_MS(2, 2, 15, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x341); }
+    /* 341 */ N1_T; r = N1_ADD(acc, N1_MUL(v[24], N1_BC(15, 0))); N1_MP(4); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[16], 15); acc = r;
+    /* 342 */ N1_T; r = N1_ADD(acc, N1_MUL(v[25], N1_BC(15, 1))); N1_MP(5); N1_SQ(N1_MEM(vi[6]), v[0], 15); acc = r;
+    /* 343 */ N1_T; r = N1_ADD(acc, N1_MUL(v[26], N1_BC(15, 2))); N1_MP(6); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = r;
+    /* 344 */ N1_T; r = N1_ADD(acc, N1_MUL(v[27], N1_BC(15, 3))); N1_MP(7); vi[8] = (uint16_t)(vi[8] - 1); v[16] = r;
     /* 345 */ N1_T; vi[5] = (uint16_t)(vi[5] + 5);
     /* 346 */ N1_T; vi[6] = (uint16_t)(vi[6] + vi[4]);
     /* 347 */ N1_T; t = vi[8] != 0;
               N1_T; vi[4] = (uint16_t)(3);  /* delay slot */
-              if (t) { N1_CAP(0x335); goto L_335; }
+              if (t) { N1_MS(0, 0, 15, 11); N1_MS(1, 1, 15, 10); N1_MS(2, 2, 15, 9); N1_MS(3, 3, 15, 8); N1_MS(4, 4, 15, 7); N1_MS(5, 5, 15, 6); N1_MS(6, 6, 15, 5); N1_MS(7, 7, 15, 4); N1_MF(8); N1_CAP(0x335); goto L_335; }
     /* 349 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T; vi[4] = (uint16_t)(8);  /* delay slot */
-              if (t) { N1_CAP(0x325); goto L_325; }
+              if (t) { N1_MS(0, 0, 15, 13); N1_MS(1, 1, 15, 12); N1_MS(2, 2, 15, 11); N1_MS(3, 3, 15, 10); N1_MS(4, 4, 15, 9); N1_MS(5, 5, 15, 8); N1_MS(6, 6, 15, 7); N1_MS(7, 7, 15, 6); N1_MF(8); N1_CAP(0x325); goto L_325; }
+              N1_MS(0, 0, 15, 13); N1_MS(1, 1, 15, 12); N1_MS(2, 2, 15, 11); N1_MS(3, 3, 15, 10); N1_MS(4, 4, 15, 9); N1_MS(5, 5, 15, 8); N1_MS(6, 6, 15, 7); N1_MS(7, 7, 15, 6); N1_MF(8);
 L_34B:
     /* 34B */ N1_T; r = v4_ftoi(v[16], 4); v[16] = r;
     /* 34C */ N1_T;
@@ -964,7 +1046,7 @@ L_352:
 static __attribute__((noinline)) int n1_projtex(VuCore *u, int entry, uint32_t cap) {
     N1_ENTER;
     switch (entry) {
-    default: goto L_3A2;
+    default: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 15)), N1_BADL(v[21], 15)), N1_BADL(v[25], 15)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x3A2); } goto L_3A2;
     }
 L_3A2:
     /* 3A2 */ N1_T; N1_KICK(vi[7]);
@@ -976,7 +1058,7 @@ L_3A2:
     /* 3A8 */ N1_T; u->clip = u->clipLatest = 0u; u->clipCount = 0;
 L_3A9:
     /* 3A9 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[14], 15);
-    /* 3AA */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_I)); N1_MAC(1); v[27] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[27], 15); v[20] = N1_SEL(1, r, v[20]);
+    /* 3AA */ N1_T; r = N1_MUL(v[1], N1_I); N1_MP(0); v[27] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[27], 15); v[20] = N1_SEL(1, r, v[20]);
     /* 3AB */ N1_T; v[23] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[23], 15);
     /* 3AC */ N1_T; v[19] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[19], 15);
     /* 3AD */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 6), v[14], 15);
@@ -984,39 +1066,44 @@ L_3A9:
     /* 3AF */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 8), v[23], 15);
     /* 3B0 */ N1_T; vi[9] = (uint16_t)(N1_W(N1_MEM((int32_t)vi[5] + 5), 0));
     /* 3B1 */ N1_T; v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 5), v[24], 15);
+              if (N1_CHECK(N1_BADL(v[24], 1))) { N1_MS(0, 0, 1, 7); N1_MF(1); N1_BAIL(0x3B2); }
     /* 3B2 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 9), v[19], 15);
-    /* 3B3 */ N1_T; r = N1_ADD(v[0], N1_BC(0, 3)); N1_MAC(15); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 9), v[14], 15); v[27] = r;
+    /* 3B3 */ N1_T; r = N1_ADD(v[0], N1_BC(0, 3)); N1_MP(1); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 9), v[14], 15); v[27] = r;
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(0, 0, 1, 9); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x3B4); }
     /* 3B4 */ N1_T; vi[8] = (uint16_t)(vi[9] & vi[12]);
     /* 3B5 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 10), v[24], 15);
     /* 3B6 */ N1_T; t = vi[8] == 0;
               N1_T; vi[5] = (uint16_t)(vi[5] + 6);  /* delay slot */
-              if (t) { goto L_3CA; }
+              if (t) { N1_MS(0, 0, 1, 13); N1_MS(1, 1, 15, 4); N1_MF(2); goto L_3CA; }
+              N1_MS(0, 0, 1, 13); N1_MS(1, 1, 15, 4); N1_MF(2);
 L_3B8:
-    /* 3B8 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 3B9 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); vi[4] = (uint16_t)(vi[3] + 0); acc = r;
-    /* 3BA */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); vi[3] = (uint16_t)(vi[2] + 0); acc = r;
-    /* 3BB */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); vi[2] = (uint16_t)(3); v[15] = r;
+    /* 3B8 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 3B9 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); vi[4] = (uint16_t)(vi[3] + 0); acc = r;
+    /* 3BA */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); vi[3] = (uint16_t)(vi[2] + 0); acc = r;
+    /* 3BB */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(3); vi[2] = (uint16_t)(3); v[15] = r;
     /* 3BC */ N1_T; n1_clip(u, v[18], v[0], cycle); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[17], 14);
-    /* 3BD */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_BC(0, 3)); N1_MAC(2); N1_SQ(N1_MEM(vi[6]), v[26], 15); v[24] = N1_SEL(2, r, v[24]);
-    /* 3BE */ N1_T; r = N1_MUL(N1_IN(v[28]), N1_IN(N1_BC(14, 0))); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = r;
-    /* 3BF */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[29]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); acc = r;
-    /* 3C0 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[30]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0); acc = r;
-    /* 3C1 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[21]), N1_BC(0, 3))); N1_MAC(12); vi[1] = (uint16_t)(0 - vi[1]); v[24] = N1_SEL(12, r, v[24]);
-    /* 3C2 */ N1_T; r = N1_MUL(N1_IN(v[31]), N1_IN(v[16])); N1_MAC(15); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15); acc = r;
-    /* 3C3 */ N1_T; r = N1_SUB(acc, N1_MUL(v[27], N1_IN(N1_BC(1, 3)))); N1_MAC(15); vi[5] = (uint16_t)(vi[5] + 4); v[18] = r;
+    /* 3BD */ N1_T; r = N1_MUL(v[1], N1_BC(0, 3)); N1_MP(4); N1_SQ(N1_MEM(vi[6]), v[26], 15); v[24] = N1_SEL(2, r, v[24]);
+    /* 3BE */ N1_T; r = N1_MUL(v[28], N1_BC(14, 0)); N1_MP(5); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = r;
+    /* 3BF */ N1_T; r = N1_ADD(acc, N1_MUL(v[29], N1_BC(14, 1))); N1_MP(6); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); acc = r;
+    /* 3C0 */ N1_T; r = N1_ADD(acc, N1_MUL(v[30], N1_BC(14, 2))); N1_MP(7); clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0); acc = r;
+    /* 3C1 */ N1_T; r = N1_ADD(acc, N1_MUL(v[21], N1_BC(0, 3))); N1_MP(0); vi[1] = (uint16_t)(0 - vi[1]); v[24] = N1_SEL(12, r, v[24]);
+    /* 3C2 */ N1_T; r = N1_MUL(v[31], v[16]); N1_MP(1); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(2, 2, 15, 8); N1_MS(3, 3, 15, 7); N1_MS(4, 4, 2, 5); N1_MS(5, 5, 15, 4); N1_MS(6, 6, 15, 3); N1_MS(7, 7, 15, 2); N1_MS(8, 0, 12, 1); N1_MS(9, 1, 15, 0); N1_MF(10); N1_BAIL(0x3C3); }
+    /* 3C3 */ N1_T; r = N1_SUB(acc, N1_MUL(v[27], N1_BC(1, 3))); N1_MP(2); vi[5] = (uint16_t)(vi[5] + 4); v[18] = r;
     /* 3C4 */ N1_T; r = v4_ftoi(v[16], 4); vi[11] = (uint16_t)(vi[1] & vi[13]); v[17] = r;
-    /* 3C5 */ N1_T; r = N1_MUL(N1_IN(v[25]), N1_BC(0, 3)); N1_MAC(15); N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[11], 1); v[26] = r;
-    /* 3C6 */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); t = vi[8] != 0; v[16] = N1_SEL(14, r, v[16]);
-              N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); vi[6] = (uint16_t)(vi[6] + vi[4]); v[25] = N1_SEL(14, r, v[25]);  /* delay slot */
-              if (t) { N1_CAP(0x3B8); goto L_3B8; }
+    /* 3C5 */ N1_T; r = N1_MUL(v[25], N1_BC(0, 3)); N1_MP(3); N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[11], 1); v[26] = r;
+    /* 3C6 */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(4); t = vi[8] != 0; v[16] = N1_SEL(14, r, v[16]);
+              N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(5); vi[6] = (uint16_t)(vi[6] + vi[4]); v[25] = N1_SEL(14, r, v[25]);  /* delay slot */
+              if (t) { N1_MS(6, 6, 15, 8); N1_MS(7, 7, 15, 7); N1_MS(8, 0, 12, 6); N1_MS(9, 1, 15, 5); N1_MS(10, 2, 15, 4); N1_MS(11, 3, 15, 2); N1_MS(12, 4, 14, 1); N1_MS(13, 5, 14, 0); N1_MF(14); N1_CAP(0x3B8); goto L_3B8; }
     /* 3C8 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T; vi[2] = (uint16_t)(8);  /* delay slot */
-              if (t) { N1_CAP(0x3A9); goto L_3A9; }
+              if (t) { N1_MS(6, 6, 15, 10); N1_MS(7, 7, 15, 9); N1_MS(8, 0, 12, 8); N1_MS(9, 1, 15, 7); N1_MS(10, 2, 15, 6); N1_MS(11, 3, 15, 4); N1_MS(12, 4, 14, 3); N1_MS(13, 5, 14, 2); N1_MF(14); N1_CAP(0x3A9); goto L_3A9; }
+              N1_MS(6, 6, 15, 10); N1_MS(7, 7, 15, 9); N1_MS(8, 0, 12, 8); N1_MS(9, 1, 15, 7); N1_MS(10, 2, 15, 6); N1_MS(11, 3, 15, 4); N1_MS(12, 4, 14, 3); N1_MS(13, 5, 14, 2); N1_MF(14);
 L_3CA:
     /* 3CA */ N1_T; n1_clip(u, v[18], v[0], cycle); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[17], 14);
     /* 3CB */ N1_T; N1_SQ(N1_MEM(vi[6]), v[26], 15);
-    /* 3CC */ N1_T; r = N1_MUL(N1_IN(v[31]), N1_IN(v[16])); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = r;
-    /* 3CD */ N1_T; r = N1_SUB(acc, N1_MUL(v[27], N1_IN(N1_BC(1, 3)))); N1_MAC(15); v[18] = r;
+    /* 3CC */ N1_T; r = N1_MUL(v[31], v[16]); N1_MP(0); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = r;
+    /* 3CD */ N1_T; r = N1_SUB(acc, N1_MUL(v[27], N1_BC(1, 3))); N1_MP(1); v[18] = r;
     /* 3CE */ N1_T; r = v4_ftoi(v[16], 4); clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0); v[17] = r;
     /* 3CF */ N1_T; vi[1] = (uint16_t)(0 - vi[1]);
     /* 3D0 */ N1_T; N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[1], 1);
@@ -1029,7 +1116,7 @@ L_3CA:
     /* 3D7 */ N1_T; N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[1], 1);
     /* 3D8 */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x3DA; goto end;
+              N1_MS(0, 0, 15, 13); N1_MS(1, 1, 15, 12); N1_MF(2); u->pc = 0x3DA; goto end;
     N1_END;
     N1_BAILOUT;
 }
@@ -1038,7 +1125,7 @@ L_3CA:
 static __attribute__((noinline)) int n1_lit_fast(VuCore *u, int entry, uint32_t cap) {
     N1_ENTER;
     switch (entry) {
-    default: goto L_3E8;
+    default: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 1), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[15], 14)), N1_BADL(v[16], 15)), N1_BADL(v[19], 14)), N1_BADL(v[22], 15)), N1_BADL(v[23], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x3E8); } goto L_3E8;
     }
 L_3E8:
     /* 3E8 */ N1_T; N1_KICK(vi[7]);
@@ -1059,6 +1146,7 @@ L_3EE:
     /* 3F6 */ N1_T; vi[9] = (uint16_t)(N1_W(N1_MEM((int32_t)vi[5] + 5), 0));
     /* 3F7 */ N1_T; v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 5), v[24], 15);
     /* 3F8 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 8), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_BAIL(0x3F9); }
     /* 3F9 */ N1_T;
     /* 3FA */ N1_T; vi[8] = (uint16_t)(vi[9] & vi[12]);
     /* 3FB */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 10), v[24], 15);
@@ -1066,47 +1154,51 @@ L_3EE:
               N1_T; vi[5] = (uint16_t)(vi[5] + 6);  /* delay slot */
               if (t) { goto L_413; }
 L_3FE:
-    /* 3FE */ N1_T; r = N1_MUL(N1_IN(v[16]), N1_IN(N1_Q)); N1_MAC(14); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[17] = N1_SEL(14, r, v[17]);
+    /* 3FE */ N1_T; r = N1_MUL(v[16], N1_Q); N1_MP(0); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[17] = N1_SEL(14, r, v[17]);
     /* 3FF */ N1_T; v[17] = N1_SEL(1, v[0], v[17]);
-    /* 400 */ N1_T; r = N1_MUL(N1_IN(v[23]), N1_IN(N1_Q)); N1_MAC(14); vi[8] = (uint16_t)(vi[8] - 1); v[23] = N1_SEL(14, r, v[23]);
+    /* 400 */ N1_T; r = N1_MUL(v[23], N1_Q); N1_MP(1); vi[8] = (uint16_t)(vi[8] - 1); v[23] = N1_SEL(14, r, v[23]);
     /* 401 */ N1_T; r = v4_max(v[19], N1_BC(0, 0)); v[16] = N1_SEL(15, v[15], v[16]); v[19] = N1_SEL(14, r, v[19]);
     /* 402 */ N1_T; r = v4_min(v[20], N1_BC(9, 2)); vi[4] = (uint16_t)(vi[3] + 0); v[20] = r;
     /* 403 */ N1_T; r = v4_ftoi(v[17], 4); v[19] = N1_SEL(1, v[1], v[19]); v[17] = r;
-    /* 404 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); N1_SQ(N1_MEM(vi[6]), v[23], 15); acc = r;
-    /* 405 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); v[16] = N1_SEL(1, v[1], v[16]); acc = r;
-    /* 406 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); vi[3] = (uint16_t)(vi[2] + 0); acc = r;
-    /* 407 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_IN(N1_BC(14, 3)))); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[17], 15); v[15] = r;
+    /* 404 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(2); N1_SQ(N1_MEM(vi[6]), v[23], 15); acc = r;
+    /* 405 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(3); v[16] = N1_SEL(1, v[1], v[16]); acc = r;
+    /* 406 */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(4); vi[3] = (uint16_t)(vi[2] + 0); acc = r;
+    /* 407 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(14, 3))); N1_MP(5); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[17], 15); v[15] = r;
     /* 408 */ N1_T; r = v4_ftoi(v[20], 0); v[23] = N1_SEL(15, v[22], v[23]); v[21] = r;
-    /* 409 */ N1_T; r = N1_MUL(N1_IN(v[5]), N1_IN(N1_BC(19, 0))); N1_MAC(15); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[18], 15); acc = r;
-    /* 40A */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[6]), N1_IN(N1_BC(19, 1)))); N1_MAC(15); vi[2] = (uint16_t)(3); acc = r;
-    /* 40B */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[7]), N1_IN(N1_BC(19, 2)))); N1_MAC(15); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 5), v[14], 15); acc = r;
-    /* 40C */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[8]), N1_IN(N1_BC(19, 3)))); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[21], 15); v[20] = r;
-    /* 40D */ N1_T; r = N1_MUL(N1_IN(v[2]), N1_IN(N1_BC(18, 0))); N1_MAC(15); v[22] = N1_LQ(N1_MEM(vi[5]), v[22], 15); acc = r;
-    /* 40E */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[3]), N1_IN(N1_BC(18, 1)))); N1_MAC(15); vi[6] = (uint16_t)(vi[6] + vi[4]); acc = r;
-    /* 40F */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[4]), N1_IN(N1_BC(18, 2)))); N1_MAC(15); t = vi[8] != 0; v[19] = r;
-              N1_T; r = N1_MUL(v[20], N1_IN(N1_I)); N1_MAC(1); vi[5] = (uint16_t)(vi[5] + 3); v[20] = N1_SEL(1, r, v[20]);  /* delay slot */
-              if (t) { N1_CAP(0x3FE); goto L_3FE; }
+    /* 409 */ N1_T; r = N1_MUL(v[5], N1_BC(19, 0)); N1_MP(6); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[18], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[18], 14))) { N1_MS(0, 0, 14, 11); N1_MS(1, 1, 14, 9); N1_MS(2, 2, 15, 5); N1_MS(3, 3, 15, 4); N1_MS(4, 4, 15, 3); N1_MS(5, 5, 15, 2); N1_MS(6, 6, 15, 0); N1_MF(7); N1_BAIL(0x40A); }
+    /* 40A */ N1_T; r = N1_ADD(acc, N1_MUL(v[6], N1_BC(19, 1))); N1_MP(7); vi[2] = (uint16_t)(3); acc = r;
+    /* 40B */ N1_T; r = N1_ADD(acc, N1_MUL(v[7], N1_BC(19, 2))); N1_MP(0); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 5), v[14], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_MS(1, 1, 14, 11); N1_MS(2, 2, 15, 7); N1_MS(3, 3, 15, 6); N1_MS(4, 4, 15, 5); N1_MS(5, 5, 15, 4); N1_MS(6, 6, 15, 2); N1_MS(7, 7, 15, 1); N1_MS(8, 0, 15, 0); N1_MF(9); N1_BAIL(0x40C); }
+    /* 40C */ N1_T; r = N1_ADD(acc, N1_MUL(v[8], N1_BC(19, 3))); N1_MP(1); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[21], 15); v[20] = r;
+    /* 40D */ N1_T; r = N1_MUL(v[2], N1_BC(18, 0)); N1_MP(2); v[22] = N1_LQ(N1_MEM(vi[5]), v[22], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[22], 15))) { N1_MS(3, 3, 15, 8); N1_MS(4, 4, 15, 7); N1_MS(5, 5, 15, 6); N1_MS(6, 6, 15, 4); N1_MS(7, 7, 15, 3); N1_MS(8, 0, 15, 2); N1_MS(9, 1, 15, 1); N1_MS(10, 2, 15, 0); N1_MF(11); N1_BAIL(0x40E); }
+    /* 40E */ N1_T; r = N1_ADD(acc, N1_MUL(v[3], N1_BC(18, 1))); N1_MP(3); vi[6] = (uint16_t)(vi[6] + vi[4]); acc = r;
+    /* 40F */ N1_T; r = N1_ADD(acc, N1_MUL(v[4], N1_BC(18, 2))); N1_MP(4); t = vi[8] != 0; v[19] = r;
+              N1_T; r = N1_MUL(v[20], N1_I); N1_MP(5); vi[5] = (uint16_t)(vi[5] + 3); v[20] = N1_SEL(1, r, v[20]);  /* delay slot */
+              if (t) { N1_MS(6, 6, 15, 7); N1_MS(7, 7, 15, 6); N1_MS(8, 0, 15, 5); N1_MS(9, 1, 15, 4); N1_MS(10, 2, 15, 3); N1_MS(11, 3, 15, 2); N1_MS(12, 4, 15, 1); N1_MS(13, 5, 1, 0); N1_MF(14); N1_CAP(0x3FE); goto L_3FE; }
     /* 411 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T; vi[2] = (uint16_t)(8);  /* delay slot */
-              if (t) { N1_CAP(0x3EE); goto L_3EE; }
+              if (t) { N1_MS(6, 6, 15, 9); N1_MS(7, 7, 15, 8); N1_MS(8, 0, 15, 7); N1_MS(9, 1, 15, 6); N1_MS(10, 2, 15, 5); N1_MS(11, 3, 15, 4); N1_MS(12, 4, 15, 3); N1_MS(13, 5, 1, 2); N1_MF(14); N1_CAP(0x3EE); goto L_3EE; }
+              N1_MS(6, 6, 15, 9); N1_MS(7, 7, 15, 8); N1_MS(8, 0, 15, 7); N1_MS(9, 1, 15, 6); N1_MS(10, 2, 15, 5); N1_MS(11, 3, 15, 4); N1_MS(12, 4, 15, 3); N1_MS(13, 5, 1, 2); N1_MF(14);
 L_413:
     /* 413 */ N1_T; r = v4_max(v[19], N1_BC(0, 0)); v[19] = N1_SEL(1, v[1], v[19]); v[19] = N1_SEL(14, r, v[19]);
     /* 414 */ N1_T; r = v4_min(v[20], N1_BC(9, 2)); v[21] = r;
-    /* 415 */ N1_T; r = N1_MUL(N1_IN(v[16]), N1_IN(N1_Q)); N1_MAC(14); v[17] = N1_SEL(14, r, v[17]);
-    /* 416 */ N1_T; r = N1_MUL(N1_IN(v[23]), N1_IN(N1_Q)); N1_MAC(14); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[23] = N1_SEL(14, r, v[23]);
-    /* 417 */ N1_T; r = N1_MUL(N1_IN(v[5]), N1_IN(N1_BC(19, 0))); N1_MAC(15); v[17] = N1_SEL(1, v[0], v[17]); acc = r;
-    /* 418 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[6]), N1_IN(N1_BC(19, 1)))); N1_MAC(15); v[15] = N1_SEL(1, v[1], v[15]); acc = r;
-    /* 419 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[7]), N1_IN(N1_BC(19, 2)))); N1_MAC(15); acc = r;
-    /* 41A */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[8]), N1_IN(N1_BC(19, 3)))); N1_MAC(15); v[20] = r;
+    /* 415 */ N1_T; r = N1_MUL(v[16], N1_Q); N1_MP(0); v[17] = N1_SEL(14, r, v[17]);
+    /* 416 */ N1_T; r = N1_MUL(v[23], N1_Q); N1_MP(1); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[23] = N1_SEL(14, r, v[23]);
+    /* 417 */ N1_T; r = N1_MUL(v[5], N1_BC(19, 0)); N1_MP(2); v[17] = N1_SEL(1, v[0], v[17]); acc = r;
+    /* 418 */ N1_T; r = N1_ADD(acc, N1_MUL(v[6], N1_BC(19, 1))); N1_MP(3); v[15] = N1_SEL(1, v[1], v[15]); acc = r;
+    /* 419 */ N1_T; r = N1_ADD(acc, N1_MUL(v[7], N1_BC(19, 2))); N1_MP(4); acc = r;
+    /* 41A */ N1_T; r = N1_ADD(acc, N1_MUL(v[8], N1_BC(19, 3))); N1_MP(5); v[20] = r;
     /* 41B */ N1_T; r = v4_ftoi(v[17], 4); v[17] = r;
     /* 41C */ N1_T; r = v4_ftoi(v[21], 0); v[15] = N1_SEL(1, v[0], v[15]); v[21] = r;
-    /* 41D */ N1_T; r = N1_MUL(N1_IN(v[15]), N1_IN(N1_Q)); N1_MAC(14); v[15] = N1_SEL(14, r, v[15]);
-    /* 41E */ N1_T; r = N1_MUL(v[20], N1_IN(N1_I)); N1_MAC(1); v[20] = N1_SEL(1, r, v[20]);
+    /* 41D */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(6); v[15] = N1_SEL(14, r, v[15]);
+    /* 41E */ N1_T; r = N1_MUL(v[20], N1_I); N1_MP(7); v[20] = N1_SEL(1, r, v[20]);
     /* 41F */ N1_T; N1_SQ(N1_MEM(vi[6]), v[23], 15);
     /* 420 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[21], 15);
     /* 421 */ N1_T; r = v4_ftoi(v[15], 4); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[17], 15); v[17] = r;
     /* 422 */ N1_T; r = v4_min(v[20], N1_BC(9, 2)); v[20] = r;
-    /* 423 */ N1_T; r = N1_MUL(N1_IN(v[22]), N1_IN(N1_Q)); N1_MAC(14); v[22] = N1_SEL(14, r, v[22]);
+    /* 423 */ N1_T; r = N1_MUL(v[22], N1_Q); N1_MP(0); v[22] = N1_SEL(14, r, v[22]);
     /* 424 */ N1_T; vi[6] = (uint16_t)(vi[6] + 3);
     /* 425 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[17], 15);
     /* 426 */ N1_T; r = v4_ftoi(v[20], 0); v[21] = r;
@@ -1116,7 +1208,7 @@ L_413:
     /* 42A */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[21], 15);
     /* 42B */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x42D; goto end;
+              N1_MS(1, 1, 14, 22); N1_MS(2, 2, 15, 21); N1_MS(3, 3, 15, 20); N1_MS(4, 4, 15, 19); N1_MS(5, 5, 15, 18); N1_MS(6, 6, 14, 15); N1_MS(7, 7, 1, 14); N1_MS(8, 0, 14, 9); N1_MF(9); u->pc = 0x42D; goto end;
     N1_END;
     N1_BAILOUT;
 }
@@ -1125,10 +1217,10 @@ L_413:
 static __attribute__((noinline)) int n1_strip(VuCore *u, int entry, uint32_t cap) {
     N1_ENTER;
     switch (entry) {
-    default: goto L_438;
-    case 1: goto L_4BA;
-    case 2: goto L_4E5;
-    case 3: goto L_533;
+    default: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x438); } goto L_438;
+    case 1: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x4BA); } goto L_4BA;
+    case 2: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x4E5); } goto L_4E5;
+    case 3: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[2], 15)), N1_BADL(v[3], 15)), N1_BADL(v[4], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 15)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[16], 1)), N1_BADL(v[21], 15)), N1_BADL(v[22], 1)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x533); } goto L_533;
     }
 L_438:
     /* 438 */ N1_T; N1_KICK(vi[7]);
@@ -1137,80 +1229,93 @@ L_438:
     /* 43B */ N1_T; vi[6] = (uint16_t)(vi[5] + 262);
 L_43C:
     /* 43C */ N1_T; n1_clip(u, v[31], v[0], cycle); vi[10] = (uint16_t)(N1_W(N1_MEM(vi[5]), 2));
-    /* 43D */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); vi[11] = (uint16_t)(N1_W(N1_MEM(vi[5]), 3)); v[26] = r;
-    /* 43E */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); v[20] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[20], 15); v[27] = r;
+    /* 43D */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(0); vi[11] = (uint16_t)(N1_W(N1_MEM(vi[5]), 3)); v[26] = r;
+    /* 43E */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(1); v[20] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[20], 15); v[27] = r;
     /* 43F */ N1_T; v[25] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[25], 15);
+              if (N1_CHECK(N1_BADL(v[25], 1))) { N1_MS(0, 0, 15, 2); N1_MS(1, 1, 15, 1); N1_MF(2); N1_BAIL(0x440); }
     /* 440 */ N1_T; n1_clip(u, v[31], v[0], cycle); v[26] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[26], 15);
+              if (N1_CHECK(N1_BADL(v[26], 15))) { N1_MS(0, 0, 15, 3); N1_MS(1, 1, 15, 2); N1_MF(2); N1_BAIL(0x441); }
     /* 441 */ N1_T; v[19] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[19], 15);
+              if (N1_CHECK(N1_BADL(v[19], 1))) { N1_MS(0, 0, 15, 4); N1_MS(1, 1, 15, 3); N1_MF(2); N1_BAIL(0x442); }
     /* 442 */ N1_T; N1_SQ(N1_MEM(vi[6]), v[20], 15);
     /* 443 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[25], 15);
     /* 444 */ N1_T; n1_clip(u, v[31], v[0], cycle); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[26], 15);
     /* 445 */ N1_T; vi[9] = (uint16_t)(N1_W(N1_MEM((int32_t)vi[5] + 5), 0));
     /* 446 */ N1_T; v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 5), v[24], 15);
+              if (N1_CHECK(N1_BADL(v[24], 1))) { N1_MS(0, 0, 15, 9); N1_MS(1, 1, 15, 8); N1_MF(2); N1_BAIL(0x447); }
     /* 447 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 3), v[19], 15);
     /* 448 */ N1_T; v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[18], 15);
+              if (N1_CHECK(N1_BADL(v[18], 14))) { N1_MS(0, 0, 15, 11); N1_MS(1, 1, 15, 10); N1_MF(2); N1_BAIL(0x449); }
     /* 449 */ N1_T; vi[8] = (uint16_t)(vi[9] & vi[12]);
     /* 44A */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 4), v[24], 15);
     /* 44B */ N1_T; vi[5] = (uint16_t)(vi[5] + 6);
     /* 44C */ N1_T; t = vi[8] == 0;
               N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[14], 15);  /* delay slot */
-              if (t) { goto L_4B8; }
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_MS(0, 0, 15, 16); N1_MS(1, 1, 15, 15); N1_MF(2); N1_BAIL(t ? 0x4B8 : 0x44E); }
+              if (t) { N1_MS(0, 0, 15, 16); N1_MS(1, 1, 15, 15); N1_MF(2); goto L_4B8; }
     /* 44E */ N1_T; t = vi[11] != 0;
               N1_T; vi[6] = (uint16_t)(vi[6] + 5);  /* delay slot */
-              if (t) { goto L_4E7; }
+              if (t) { N1_MS(0, 0, 15, 18); N1_MS(1, 1, 15, 17); N1_MF(2); goto L_4E7; }
     /* 450 */ N1_T; t = vi[10] != 0;
               N1_T; vi[4] = (uint16_t)(0);  /* delay slot */
-              if (t) { goto L_4BC; }
-    /* 452 */ N1_T; r = N1_MUL(N1_IN(v[2]), N1_IN(N1_BC(18, 0))); N1_MAC(15); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[14], 15); acc = r;
-    /* 453 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[3]), N1_IN(N1_BC(18, 1)))); N1_MAC(15); acc = r;
-    /* 454 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[4]), N1_IN(N1_BC(18, 2)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); v[19] = r;
+              if (t) { N1_MS(0, 0, 15, 20); N1_MS(1, 1, 15, 19); N1_MF(2); goto L_4BC; }
+    /* 452 */ N1_T; r = N1_MUL(v[2], N1_BC(18, 0)); N1_MP(2); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[14], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(0, 0, 15, 21); N1_MS(1, 1, 15, 20); N1_MS(2, 2, 15, 0); N1_MF(3); N1_BAIL(0x453); }
+    /* 453 */ N1_T; r = N1_ADD(acc, N1_MUL(v[3], N1_BC(18, 1))); N1_MP(3); acc = r;
+    /* 454 */ N1_T; r = N1_ADD(acc, N1_MUL(v[4], N1_BC(18, 2))); N1_MP(4); vi[8] = (uint16_t)(vi[8] - 1); v[19] = r;
     /* 455 */ N1_T;
-    /* 456 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[24] = N1_LQ(N1_MEM(vi[5]), v[24], 15); acc = r;
-    /* 457 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); vi[5] = (uint16_t)(vi[5] + 3); acc = r;
+    /* 456 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(5); v[24] = N1_LQ(N1_MEM(vi[5]), v[24], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[24], 15))) { N1_MS(0, 0, 15, 25); N1_MS(1, 1, 15, 24); N1_MS(2, 2, 15, 4); N1_MS(3, 3, 15, 3); N1_MS(4, 4, 15, 2); N1_MS(5, 5, 15, 0); N1_MF(6); N1_BAIL(0x457); }
+    /* 457 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(6); vi[5] = (uint16_t)(vi[5] + 3); acc = r;
     /* 458 */ N1_T; r = v4_max(v[19], N1_BC(0, 0)); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[18], 15); v[19] = r;
-    /* 459 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); acc = r;
-    /* 45A */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[14] = r;
+              if (N1_CHECK(N1_BADL(v[18], 14))) { N1_MS(0, 0, 15, 27); N1_MS(1, 1, 15, 26); N1_MS(2, 2, 15, 6); N1_MS(3, 3, 15, 5); N1_MS(4, 4, 15, 4); N1_MS(5, 5, 15, 2); N1_MS(6, 6, 15, 1); N1_MF(7); N1_BAIL(0x459); }
+    /* 459 */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(7); acc = r;
+    /* 45A */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(0); v[14] = r;
     /* 45B */ N1_T;
-    /* 45C */ N1_T; r = N1_MUL(N1_IN(v[5]), N1_BC(19, 0)); N1_MAC(15); acc = r;
-    /* 45D */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[6]), N1_BC(19, 1))); N1_MAC(15); acc = r;
-    /* 45E */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[7]), N1_BC(19, 2))); N1_MAC(15); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(14, 3)), 7); acc = r;
-    /* 45F */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[8]), N1_BC(0, 3))); N1_MAC(15); v[20] = r;
-    /* 460 */ N1_T; r = N1_MUL(N1_IN(v[2]), N1_IN(N1_BC(18, 0))); N1_MAC(15); acc = r;
-    /* 461 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[3]), N1_IN(N1_BC(18, 1)))); N1_MAC(15); acc = r;
-    /* 462 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[4]), N1_IN(N1_BC(18, 2)))); N1_MAC(15); v[19] = r;
-    /* 463 */ N1_T; r = N1_MUL(v[20], N1_IN(N1_I)); N1_MAC(1); v[20] = N1_SEL(1, r, v[20]);
+    /* 45C */ N1_T; r = N1_MUL(v[5], N1_BC(19, 0)); N1_MP(1); acc = r;
+    /* 45D */ N1_T; r = N1_ADD(acc, N1_MUL(v[6], N1_BC(19, 1))); N1_MP(2); acc = r;
+    /* 45E */ N1_T; r = N1_ADD(acc, N1_MUL(v[7], N1_BC(19, 2))); N1_MP(3); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(14, 3)), 7); acc = r;
+    /* 45F */ N1_T; r = N1_ADD(acc, N1_MUL(v[8], N1_BC(0, 3))); N1_MP(4); v[20] = r;
+    /* 460 */ N1_T; r = N1_MUL(v[2], N1_BC(18, 0)); N1_MP(5); acc = r;
+    /* 461 */ N1_T; r = N1_ADD(acc, N1_MUL(v[3], N1_BC(18, 1))); N1_MP(6); acc = r;
+    /* 462 */ N1_T; r = N1_ADD(acc, N1_MUL(v[4], N1_BC(18, 2))); N1_MP(7); v[19] = r;
+    /* 463 */ N1_T; r = N1_MUL(v[20], N1_I); N1_MP(0); v[20] = N1_SEL(1, r, v[20]);
     /* 464 */ N1_T;
-    /* 465 */ N1_T; r = N1_MUL(v[14], N1_IN(N1_Q)); N1_MAC(14); v[26] = N1_SEL(14, r, v[26]);
+    /* 465 */ N1_T; r = N1_MUL(v[14], N1_Q); N1_MP(1); v[26] = N1_SEL(14, r, v[26]);
     /* 466 */ N1_T; r = v4_max(v[19], N1_BC(0, 0)); v[19] = r;
-    /* 467 */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); v[24] = N1_SEL(14, r, v[24]);
+    /* 467 */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(2); v[24] = N1_SEL(14, r, v[24]);
     /* 468 */ N1_T; r = v4_min(v[20], N1_BC(9, 2)); v[20] = r;
-    /* 469 */ N1_T; r = N1_MUL(N1_IN(v[31]), N1_IN(v[26])); N1_MAC(15); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[14], 15); acc = r;
-    /* 46A */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[1]), N1_BC(0, 3))); N1_MAC(15); v[17] = r;
+    /* 469 */ N1_T; r = N1_MUL(v[31], v[26]); N1_MP(3); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[14], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(12, 4, 15, 10); N1_MS(13, 5, 15, 9); N1_MS(14, 6, 15, 8); N1_MS(15, 7, 15, 7); N1_MS(16, 0, 1, 6); N1_MS(17, 1, 14, 4); N1_MS(18, 2, 14, 2); N1_MS(19, 3, 15, 0); N1_MF(20); N1_BAIL(0x46A); }
+    /* 46A */ N1_T; r = N1_SUB(acc, N1_MUL(v[1], N1_BC(0, 3))); N1_MP(4); v[17] = r;
     /* 46B */ N1_T; r = v4_ftoi(v[26], 4); N1_SQ(N1_MEM(vi[6]), v[24], 15); v[16] = r;
     /* 46C */ N1_T; r = v4_ftoi(v[20], 0); v[20] = r;
     /* 46D */ N1_T;
     /* 46E */ N1_T; n1_clip(u, v[17], v[1], cycle);
-    /* 46F */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); acc = r;
-    /* 470 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = r;
-    /* 471 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); acc = r;
-    /* 472 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0); v[15] = r;
-    /* 473 */ N1_T; r = N1_MUL(N1_IN(v[5]), N1_BC(19, 0)); N1_MAC(15); vi[1] = (uint16_t)(0 - vi[1]); acc = r;
-    /* 474 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[6]), N1_BC(19, 1))); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[16], 14); acc = r;
-    /* 475 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[7]), N1_BC(19, 2))); N1_MAC(15); N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[1], 1); acc = r;
-    /* 476 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[8]), N1_BC(0, 3))); N1_MAC(15); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[20] = r;
+    /* 46F */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(5); acc = r;
+    /* 470 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(6); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = r;
+    /* 471 */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(7); acc = r;
+    /* 472 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(0); clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0); v[15] = r;
+    /* 473 */ N1_T; r = N1_MUL(v[5], N1_BC(19, 0)); N1_MP(1); vi[1] = (uint16_t)(0 - vi[1]); acc = r;
+    /* 474 */ N1_T; r = N1_ADD(acc, N1_MUL(v[6], N1_BC(19, 1))); N1_MP(2); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[16], 14); acc = r;
+    /* 475 */ N1_T; r = N1_ADD(acc, N1_MUL(v[7], N1_BC(19, 2))); N1_MP(3); N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[1], 1); acc = r;
+    /* 476 */ N1_T; r = N1_ADD(acc, N1_MUL(v[8], N1_BC(0, 3))); N1_MP(4); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[20] = r;
     /* 477 */ N1_T;
     /* 478 */ N1_T;
     /* 479 */ N1_T;
-    /* 47A */ N1_T; r = N1_MUL(v[20], N1_IN(N1_I)); N1_MAC(1); v[24] = N1_LQ(N1_MEM(vi[5]), v[24], 15); v[20] = N1_SEL(1, r, v[20]);
+    /* 47A */ N1_T; r = N1_MUL(v[20], N1_I); N1_MP(5); v[24] = N1_LQ(N1_MEM(vi[5]), v[24], 15); v[20] = N1_SEL(1, r, v[20]);
+              if (N1_CHECK(N1_BADL(v[24], 15))) { N1_MS(22, 6, 15, 10); N1_MS(23, 7, 15, 9); N1_MS(24, 0, 15, 8); N1_MS(25, 1, 15, 7); N1_MS(26, 2, 15, 6); N1_MS(27, 3, 15, 5); N1_MS(28, 4, 15, 4); N1_MS(29, 5, 1, 0); N1_MF(30); N1_BAIL(0x47B); }
     /* 47B */ N1_T;
     /* 47C */ N1_T; vi[6] = (uint16_t)(vi[6] + 3);
-    /* 47D */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[27] = N1_SEL(14, r, v[27]);
-    /* 47E */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); vi[8] = (uint16_t)(vi[8] - 1); v[24] = N1_SEL(14, r, v[24]);
+    /* 47D */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(6); v[27] = N1_SEL(14, r, v[27]);
+    /* 47E */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(7); vi[8] = (uint16_t)(vi[8] - 1); v[24] = N1_SEL(14, r, v[24]);
     /* 47F */ N1_T; r = v4_min(v[20], N1_BC(9, 2)); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 5), v[14], 15); v[20] = r;
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(24, 0, 15, 13); N1_MS(25, 1, 15, 12); N1_MS(26, 2, 15, 11); N1_MS(27, 3, 15, 10); N1_MS(28, 4, 15, 9); N1_MS(29, 5, 1, 5); N1_MS(30, 6, 14, 2); N1_MS(31, 7, 14, 1); N1_MF(32); N1_BAIL(0x480); }
     /* 480 */ N1_T;
-    /* 481 */ N1_T; r = N1_MUL(N1_IN(v[31]), v[27]); N1_MAC(15); vi[5] = (uint16_t)(vi[5] + 3); acc = r;
-    /* 482 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[1]), N1_BC(0, 3))); N1_MAC(15); N1_SQ(N1_MEM(vi[6]), v[24], 15); v[17] = r;
+    /* 481 */ N1_T; r = N1_MUL(v[31], v[27]); N1_MP(0); vi[5] = (uint16_t)(vi[5] + 3); acc = r;
+    /* 482 */ N1_T; r = N1_SUB(acc, N1_MUL(v[1], N1_BC(0, 3))); N1_MP(1); N1_SQ(N1_MEM(vi[6]), v[24], 15); v[17] = r;
     /* 483 */ N1_T; r = v4_ftoi(v[27], 4); v[16] = r;
+              if (N1_CHECK(N1_BADL(v[16], 1))) { N1_MS(26, 2, 15, 15); N1_MS(27, 3, 15, 14); N1_MS(28, 4, 15, 13); N1_MS(29, 5, 1, 9); N1_MS(30, 6, 14, 6); N1_MS(31, 7, 14, 5); N1_MS(32, 0, 15, 2); N1_MS(33, 1, 15, 1); N1_MF(34); N1_BAIL(0x484); }
     /* 484 */ N1_T; r = v4_ftoi(v[20], 0); vi[11] = (uint16_t)(vi[6] + 0); v[20] = r;
     /* 485 */ N1_T; vi[6] = (uint16_t)(vi[6] + 3);
     /* 486 */ N1_T; n1_clip(u, v[17], v[1], cycle); vi[10] = (uint16_t)(0);
@@ -1220,14 +1325,17 @@ L_43C:
     /* 48A */ N1_T; clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0);
     /* 48B */ N1_T; vi[1] = (uint16_t)(0 - vi[1]);
     /* 48C */ N1_T; N1_ISW(N1_MEM((int32_t)vi[11] + 2), vi[1], 1);
+              N1_MS(26, 2, 15, 24); N1_MS(27, 3, 15, 23); N1_MS(28, 4, 15, 22); N1_MS(29, 5, 1, 18); N1_MS(30, 6, 14, 15); N1_MS(31, 7, 14, 14); N1_MS(32, 0, 15, 11); N1_MS(33, 1, 15, 10); N1_MF(34);
 L_48D:
-    /* 48D */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[18], 15); acc = r;
-    /* 48E */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); acc = r;
-    /* 48F */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 490 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[24] = N1_LQ(N1_MEM(vi[5]), v[24], 15); v[15] = r;
-    /* 491 */ N1_T; r = N1_MUL(N1_IN(v[2]), N1_IN(N1_BC(18, 0))); N1_MAC(15); acc = r;
-    /* 492 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[3]), N1_IN(N1_BC(18, 1)))); N1_MAC(15); acc = r;
-    /* 493 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[4]), N1_IN(N1_BC(18, 2)))); N1_MAC(15); v[19] = r;
+    /* 48D */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[18], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[18], 14))) { N1_MS(0, 0, 15, 0); N1_MF(1); N1_BAIL(0x48E); }
+    /* 48E */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); acc = r;
+    /* 48F */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 490 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(3); v[24] = N1_LQ(N1_MEM(vi[5]), v[24], 15); v[15] = r;
+              if (N1_CHECK(N1_BADL(v[24], 15))) { N1_MS(0, 0, 15, 3); N1_MS(1, 1, 15, 2); N1_MS(2, 2, 15, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x491); }
+    /* 491 */ N1_T; r = N1_MUL(v[2], N1_BC(18, 0)); N1_MP(4); acc = r;
+    /* 492 */ N1_T; r = N1_ADD(acc, N1_MUL(v[3], N1_BC(18, 1))); N1_MP(5); acc = r;
+    /* 493 */ N1_T; r = N1_ADD(acc, N1_MUL(v[4], N1_BC(18, 2))); N1_MP(6); v[19] = r;
     /* 494 */ N1_T; QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7);
     /* 495 */ N1_T;
     /* 496 */ N1_T;
@@ -1235,23 +1343,25 @@ L_48D:
     /* 498 */ N1_T;
     /* 499 */ N1_T;
     /* 49A */ N1_T;
-    /* 49B */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
-    /* 49C */ N1_T; r = N1_MUL(N1_IN(v[5]), N1_BC(19, 0)); N1_MAC(15); acc = r;
-    /* 49D */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); v[24] = N1_SEL(14, r, v[24]);
-    /* 49E */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[6]), N1_BC(19, 1))); N1_MAC(15); acc = r;
-    /* 49F */ N1_T; r = N1_SUB(N1_IN(v[26]), N1_IN(v[16])); N1_MAC(15); v[14] = r;
-    /* 4A0 */ N1_T; r = N1_SUB(N1_IN(v[27]), N1_IN(v[16])); N1_MAC(15); v[15] = r;
-    /* 4A1 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[7]), N1_BC(19, 2))); N1_MAC(15); N1_SQ(N1_MEM(vi[6]), v[24], 15); acc = r;
-    /* 4A2 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[8]), N1_BC(0, 3))); N1_MAC(15); v[26] = N1_SEL(15, v[27], v[26]); v[20] = r;
+    /* 49B */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(7); v[16] = N1_SEL(14, r, v[16]);
+    /* 49C */ N1_T; r = N1_MUL(v[5], N1_BC(19, 0)); N1_MP(0); acc = r;
+    /* 49D */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(1); v[24] = N1_SEL(14, r, v[24]);
+    /* 49E */ N1_T; r = N1_ADD(acc, N1_MUL(v[6], N1_BC(19, 1))); N1_MP(2); acc = r;
+    /* 49F */ N1_T; r = N1_SUB(v[26], v[16]); N1_MP(3); v[14] = r;
+    /* 4A0 */ N1_T; r = N1_SUB(v[27], v[16]); N1_MP(4); v[15] = r;
+    /* 4A1 */ N1_T; r = N1_ADD(acc, N1_MUL(v[7], N1_BC(19, 2))); N1_MP(5); N1_SQ(N1_MEM(vi[6]), v[24], 15); acc = r;
+    /* 4A2 */ N1_T; r = N1_ADD(acc, N1_MUL(v[8], N1_BC(0, 3))); N1_MP(6); v[26] = N1_SEL(15, v[27], v[26]); v[20] = r;
     /* 4A3 */ N1_T; v[27] = N1_SEL(15, v[16], v[27]);
-    /* 4A4 */ N1_T; r = N1_MUL(N1_YZX(15), N1_ZXY(14)); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 4A5 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_YZX(14), N1_ZXY(15))); N1_MAC(14); v[15] = N1_SEL(14, r, v[15]);
-    /* 4A6 */ N1_T; r = N1_MUL(v[20], N1_IN(N1_I)); N1_MAC(1); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 5), v[14], 15); v[20] = N1_SEL(1, r, v[20]);
-    /* 4A7 */ N1_T; r = N1_MUL(N1_IN(v[31]), N1_IN(v[16])); N1_MAC(15); vi[5] = (uint16_t)(vi[5] + 3); acc = r;
-    /* 4A8 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[1]), N1_BC(0, 3))); N1_MAC(15); vi[2] = (uint16_t)(32); v[17] = r;
-    /* 4A9 */ N1_T; N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
+    /* 4A4 */ N1_T; r = N1_MUL(N1_YZX(15), N1_ZXY(14)); N1_MP(7); acc = N1_SEL(14, r, acc);
+    /* 4A5 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_YZX(14), N1_ZXY(15))); N1_MP(0); v[15] = N1_SEL(14, r, v[15]);
+    /* 4A6 */ N1_T; r = N1_MUL(v[20], N1_I); N1_MP(1); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 5), v[14], 15); v[20] = N1_SEL(1, r, v[20]);
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(10, 2, 15, 8); N1_MS(11, 3, 15, 7); N1_MS(12, 4, 15, 6); N1_MS(13, 5, 15, 5); N1_MS(14, 6, 15, 4); N1_MS(15, 7, 14, 2); N1_MS(16, 0, 14, 1); N1_MS(17, 1, 1, 0); N1_MF(18); N1_BAIL(0x4A7); }
+    /* 4A7 */ N1_T; r = N1_MUL(v[31], v[16]); N1_MP(2); vi[5] = (uint16_t)(vi[5] + 3); acc = r;
+    /* 4A8 */ N1_T; r = N1_SUB(acc, N1_MUL(v[1], N1_BC(0, 3))); N1_MP(3); vi[2] = (uint16_t)(32); v[17] = r;
+    /* 4A9 */ N1_T; N1_MS(12, 4, 15, 9); N1_MS(13, 5, 15, 8); N1_MS(14, 6, 15, 7); N1_MS(15, 7, 14, 5); N1_MS(16, 0, 14, 4); N1_MS(17, 1, 1, 3); N1_MS(18, 2, 15, 2); N1_MS(19, 3, 15, 1); N1_MF(20); N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
     /* 4AA */ N1_T; r = v4_min(v[20], N1_BC(9, 2)); vi[2] = (uint16_t)(vi[10] - vi[1]); v[20] = r;
     /* 4AB */ N1_T; r = v4_ftoi(v[16], 4); vi[10] = (uint16_t)(vi[13] - vi[10]); v[16] = r;
+              if (N1_CHECK(N1_BADL(v[16], 1))) { N1_BAIL(0x4AC); }
     /* 4AC */ N1_T; n1_clip(u, v[17], v[1], cycle); vi[11] = (uint16_t)(vi[6] + 0);
     /* 4AD */ N1_T; vi[6] = (uint16_t)(vi[6] + 3);
     /* 4AE */ N1_T; r = v4_ftoi(v[20], 0); v[20] = r;
@@ -1275,35 +1385,39 @@ L_4BA:
               N1_T;  /* delay slot */
               N1_CAP(0x438); goto L_438;
 L_4BC:
-    /* 4BC */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[18], 15); acc = r;
-    /* 4BD */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); acc = r;
-    /* 4BE */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 4BF */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[24] = N1_LQ(N1_MEM(vi[5]), v[24], 15); v[15] = r;
-    /* 4C0 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_I)); N1_MAC(15); v[20] = r;
-    /* 4C1 */ N1_T; r = N1_MUL(N1_IN(v[28]), N1_IN(N1_BC(18, 0))); N1_MAC(15); acc = r;
-    /* 4C2 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[29]), N1_IN(N1_BC(18, 1)))); N1_MAC(15); acc = r;
-    /* 4C3 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[30]), N1_IN(N1_BC(18, 2)))); N1_MAC(15); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[25] = r;
+    /* 4BC */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(0); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[18], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[18], 14))) { N1_MS(0, 0, 15, 0); N1_MF(1); N1_BAIL(0x4BD); }
+    /* 4BD */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(1); acc = r;
+    /* 4BE */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(2); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 4BF */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(3); v[24] = N1_LQ(N1_MEM(vi[5]), v[24], 15); v[15] = r;
+              if (N1_CHECK(N1_BADL(v[24], 15))) { N1_MS(0, 0, 15, 3); N1_MS(1, 1, 15, 2); N1_MS(2, 2, 15, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x4C0); }
+    /* 4C0 */ N1_T; r = N1_MUL(v[1], N1_I); N1_MP(4); v[20] = r;
+    /* 4C1 */ N1_T; r = N1_MUL(v[28], N1_BC(18, 0)); N1_MP(5); acc = r;
+    /* 4C2 */ N1_T; r = N1_ADD(acc, N1_MUL(v[29], N1_BC(18, 1))); N1_MP(6); acc = r;
+    /* 4C3 */ N1_T; r = N1_ADD(acc, N1_MUL(v[30], N1_BC(18, 2))); N1_MP(7); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[25] = r;
     /* 4C4 */ N1_T; r = v4_ftoi(v[20], 0); v[20] = r;
     /* 4C5 */ N1_T;
     /* 4C6 */ N1_T;
-    /* 4C7 */ N1_T; r = N1_MUL(v[25], N1_IN(v[9])); N1_MAC(12); v[25] = N1_SEL(12, r, v[25]);
+    /* 4C7 */ N1_T; r = N1_MUL(v[25], v[9]); N1_MP(0); v[25] = N1_SEL(12, r, v[25]);
     /* 4C8 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15);
     /* 4C9 */ N1_T;
-    /* 4CA */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
-    /* 4CB */ N1_T; r = N1_ADD(v[25], N1_IN(v[24])); N1_MAC(12); v[24] = N1_SEL(12, r, v[24]);
+    /* 4CA */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(1); v[16] = N1_SEL(14, r, v[16]);
+    /* 4CB */ N1_T; r = N1_ADD(v[25], v[24]); N1_MP(2); v[24] = N1_SEL(12, r, v[24]);
     /* 4CC */ N1_T;
     /* 4CD */ N1_T;
-    /* 4CE */ N1_T; r = N1_SUB(N1_IN(v[26]), N1_IN(v[16])); N1_MAC(15); v[14] = r;
-    /* 4CF */ N1_T; r = N1_SUB(N1_IN(v[27]), N1_IN(v[16])); N1_MAC(15); v[15] = r;
-    /* 4D0 */ N1_T; r = N1_MUL(N1_IN(v[31]), N1_IN(v[16])); N1_MAC(15); v[26] = N1_SEL(15, v[27], v[26]); acc = r;
-    /* 4D1 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[1]), N1_BC(0, 3))); N1_MAC(15); v[27] = N1_SEL(15, v[16], v[27]); v[17] = r;
+    /* 4CE */ N1_T; r = N1_SUB(v[26], v[16]); N1_MP(3); v[14] = r;
+    /* 4CF */ N1_T; r = N1_SUB(v[27], v[16]); N1_MP(4); v[15] = r;
+    /* 4D0 */ N1_T; r = N1_MUL(v[31], v[16]); N1_MP(5); v[26] = N1_SEL(15, v[27], v[26]); acc = r;
+    /* 4D1 */ N1_T; r = N1_SUB(acc, N1_MUL(v[1], N1_BC(0, 3))); N1_MP(6); v[27] = N1_SEL(15, v[16], v[27]); v[17] = r;
     /* 4D2 */ N1_T; r = v4_ftoi(v[16], 4); vi[2] = (uint16_t)(32); v[16] = r;
-    /* 4D3 */ N1_T; r = N1_MUL(N1_YZX(15), N1_ZXY(14)); N1_MAC(14); vi[5] = (uint16_t)(vi[5] + 3); acc = N1_SEL(14, r, acc);
-    /* 4D4 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_YZX(14), N1_ZXY(15))); N1_MAC(14); vi[11] = (uint16_t)(vi[6] + 0); v[15] = N1_SEL(14, r, v[15]);
+              if (N1_CHECK(N1_BADL(v[16], 1))) { N1_MS(7, 7, 15, 15); N1_MS(8, 0, 12, 11); N1_MS(9, 1, 14, 8); N1_MS(10, 2, 12, 7); N1_MS(11, 3, 15, 4); N1_MS(12, 4, 15, 3); N1_MS(13, 5, 15, 2); N1_MS(14, 6, 15, 1); N1_MF(15); N1_BAIL(0x4D3); }
+    /* 4D3 */ N1_T; r = N1_MUL(N1_YZX(15), N1_ZXY(14)); N1_MP(7); vi[5] = (uint16_t)(vi[5] + 3); acc = N1_SEL(14, r, acc);
+    /* 4D4 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_YZX(14), N1_ZXY(15))); N1_MP(0); vi[11] = (uint16_t)(vi[6] + 0); v[15] = N1_SEL(14, r, v[15]);
     /* 4D5 */ N1_T; n1_clip(u, v[17], v[1], cycle); vi[6] = (uint16_t)(vi[6] + 3);
-    /* 4D6 */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); N1_SQ(N1_MEM((int32_t)vi[11] + 2), v[16], 14); v[24] = N1_SEL(14, r, v[24]);
+    /* 4D6 */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(1); N1_SQ(N1_MEM((int32_t)vi[11] + 2), v[16], 14); v[24] = N1_SEL(14, r, v[24]);
     /* 4D7 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[14], 15);
-    /* 4D8 */ N1_T; N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
+              if (N1_CHECK(N1_BADL(v[14], 14))) { N1_MS(10, 2, 12, 12); N1_MS(11, 3, 15, 9); N1_MS(12, 4, 15, 8); N1_MS(13, 5, 15, 7); N1_MS(14, 6, 15, 6); N1_MS(15, 7, 14, 4); N1_MS(16, 0, 14, 3); N1_MS(17, 1, 14, 1); N1_MF(18); N1_BAIL(0x4D8); }
+    /* 4D8 */ N1_T; N1_MS(10, 2, 12, 13); N1_MS(11, 3, 15, 10); N1_MS(12, 4, 15, 9); N1_MS(13, 5, 15, 8); N1_MS(14, 6, 15, 7); N1_MS(15, 7, 14, 5); N1_MS(16, 0, 14, 4); N1_MS(17, 1, 14, 2); N1_MF(18); N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
     /* 4D9 */ N1_T; vi[2] = (uint16_t)(vi[4] - vi[1]);
     /* 4DA */ N1_T; vi[4] = (uint16_t)(vi[13] - vi[4]);
     /* 4DB */ N1_T; N1_SQ(N1_MEM(vi[11]), v[24], 15);
@@ -1324,12 +1438,13 @@ L_4E5:
               N1_T;  /* delay slot */
               N1_CAP(0x438); goto L_438;
 L_4E7:
-    /* 4E7 */ N1_T; r = N1_SUB(N1_IN(v[21]), N1_IN(v[14])); N1_MAC(14); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[18], 15); v[22] = N1_SEL(14, r, v[22]);
-    /* 4E8 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); acc = r;
-    /* 4E9 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 4EA */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); acc = r;
-    /* 4EB */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); PSETF(v1_div(0x3F800000u, v1_sqrt(n1_esum2(v[22]))), 24); v[15] = r;
-    /* 4EC */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_I)); N1_MAC(15); v[20] = r;
+    /* 4E7 */ N1_T; r = N1_SUB(v[21], v[14]); N1_MP(0); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[18], 15); v[22] = N1_SEL(14, r, v[22]);
+              if (N1_CHECK(N1_BADL(v[18], 15))) { N1_MS(0, 0, 14, 0); N1_MF(1); N1_BAIL(0x4E8); }
+    /* 4E8 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(1); acc = r;
+    /* 4E9 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(2); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 4EA */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(3); acc = r;
+    /* 4EB */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(4); PSETF(v1_div(0x3F800000u, v1_sqrt(n1_esum2(v[22]))), 24); v[15] = r;
+    /* 4EC */ N1_T; r = N1_MUL(v[1], N1_I); N1_MP(5); v[20] = r;
     /* 4ED */ N1_T;
     /* 4EE */ N1_T;
     /* 4EF */ N1_T; QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7);
@@ -1339,70 +1454,73 @@ L_4E7:
     /* 4F3 */ N1_T;
     /* 4F4 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15);
     /* 4F5 */ N1_T;
-    /* 4F6 */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
+    /* 4F6 */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(6); v[16] = N1_SEL(14, r, v[16]);
     /* 4F7 */ N1_T;
     /* 4F8 */ N1_T;
     /* 4F9 */ N1_T;
-    /* 4FA */ N1_T; r = N1_SUB(N1_IN(v[26]), N1_IN(v[16])); N1_MAC(15); v[14] = r;
-    /* 4FB */ N1_T; r = N1_SUB(N1_IN(v[27]), N1_IN(v[16])); N1_MAC(15); v[15] = r;
-    /* 4FC */ N1_T; r = N1_MUL(N1_IN(v[31]), N1_IN(v[16])); N1_MAC(15); v[26] = N1_SEL(15, v[27], v[26]); acc = r;
-    /* 4FD */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[1]), N1_BC(0, 3))); N1_MAC(15); v[27] = N1_SEL(15, v[16], v[27]); v[17] = r;
+    /* 4FA */ N1_T; r = N1_SUB(v[26], v[16]); N1_MP(7); v[14] = r;
+    /* 4FB */ N1_T; r = N1_SUB(v[27], v[16]); N1_MP(0); v[15] = r;
+    /* 4FC */ N1_T; r = N1_MUL(v[31], v[16]); N1_MP(1); v[26] = N1_SEL(15, v[27], v[26]); acc = r;
+    /* 4FD */ N1_T; r = N1_SUB(acc, N1_MUL(v[1], N1_BC(0, 3))); N1_MP(2); v[27] = N1_SEL(15, v[16], v[27]); v[17] = r;
     /* 4FE */ N1_T; r = v4_ftoi(v[16], 4); v[16] = r;
-    /* 4FF */ N1_T; r = N1_MUL(N1_YZX(15), N1_ZXY(14)); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 500 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_YZX(14), N1_ZXY(15))); N1_MAC(14); v[15] = N1_SEL(14, r, v[15]);
+              if (N1_CHECK(N1_BADL(v[16], 1))) { N1_MS(3, 3, 15, 20); N1_MS(4, 4, 15, 19); N1_MS(5, 5, 15, 18); N1_MS(6, 6, 14, 8); N1_MS(7, 7, 15, 4); N1_MS(8, 0, 15, 3); N1_MS(9, 1, 15, 2); N1_MS(10, 2, 15, 1); N1_MF(11); N1_BAIL(0x4FF); }
+    /* 4FF */ N1_T; r = N1_MUL(N1_YZX(15), N1_ZXY(14)); N1_MP(3); acc = N1_SEL(14, r, acc);
+    /* 500 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_YZX(14), N1_ZXY(15))); N1_MP(4); v[15] = N1_SEL(14, r, v[15]);
     /* 501 */ N1_T; n1_clip(u, v[17], v[1], cycle);
     /* 502 */ N1_T; vi[2] = (uint16_t)(32);
     /* 503 */ N1_T; p_now(u, cycle); v[19] = N1_SEL(8, V4_SET1(u->p), v[19]);
-    /* 504 */ N1_T; N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
+              if (N1_CHECK(N1_BADL(v[19], 8))) { N1_MS(5, 5, 15, 23); N1_MS(6, 6, 14, 13); N1_MS(7, 7, 15, 9); N1_MS(8, 0, 15, 8); N1_MS(9, 1, 15, 7); N1_MS(10, 2, 15, 6); N1_MS(11, 3, 14, 4); N1_MS(12, 4, 14, 3); N1_MF(13); N1_BAIL(0x504); }
+    /* 504 */ N1_T; N1_MS(5, 5, 15, 24); N1_MS(6, 6, 14, 14); N1_MS(7, 7, 15, 10); N1_MS(8, 0, 15, 9); N1_MS(9, 1, 15, 8); N1_MS(10, 2, 15, 7); N1_MS(11, 3, 14, 5); N1_MS(12, 4, 14, 4); N1_MF(13); N1_MACSYNC(); vi[1] = (uint16_t)(mac_now(u) & vi[2]);
     /* 505 */ N1_T; vi[2] = (uint16_t)(vi[10] - vi[1]);
     /* 506 */ N1_T; vi[10] = (uint16_t)(vi[13] - vi[10]);
-    /* 507 */ N1_T; r = N1_MUL(N1_IN(v[22]), N1_IN(N1_BC(19, 0))); N1_MAC(14); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[16], 14); v[25] = N1_SEL(14, r, v[25]);
+    /* 507 */ N1_T; r = N1_MUL(v[22], N1_BC(19, 0)); N1_MP(0); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[16], 14); v[25] = N1_SEL(14, r, v[25]);
     /* 508 */ N1_T; clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0);
     /* 509 */ N1_T; vi[1] = (uint16_t)(0 - vi[1]);
     /* 50A */ N1_T; vi[1] = (uint16_t)(vi[1] | vi[2]);
-    /* 50B */ N1_T; r = N1_MUL(N1_IN(v[25]), N1_IN(v[18])); N1_MAC(6); N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[1], 1); v[19] = N1_SEL(6, r, v[19]);
+    /* 50B */ N1_T; r = N1_MUL(v[25], v[18]); N1_MP(1); N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[1], 1); v[19] = N1_SEL(6, r, v[19]);
     /* 50C */ N1_T;
     /* 50D */ N1_T;
-    /* 50E */ N1_T; r = N1_MUL(N1_IN(v[25]), N1_IN(N1_BC(18, 0))); N1_MAC(8); acc = N1_SEL(8, r, acc);
-    /* 50F */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[1]), N1_BC(19, 1))); N1_MAC(8); acc = N1_SEL(8, r, acc);
-    /* 510 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[1]), N1_BC(19, 2))); N1_MAC(8); v[19] = N1_SEL(8, r, v[19]);
-    /* 511 */ N1_T; r = N1_ADD(N1_IN(v[18]), N1_IN(v[18])); N1_MAC(14); v[18] = N1_SEL(14, r, v[18]);
+    /* 50E */ N1_T; r = N1_MUL(v[25], N1_BC(18, 0)); N1_MP(2); acc = N1_SEL(8, r, acc);
+    /* 50F */ N1_T; r = N1_ADD(acc, N1_MUL(v[1], N1_BC(19, 1))); N1_MP(3); acc = N1_SEL(8, r, acc);
+    /* 510 */ N1_T; r = N1_ADD(acc, N1_MUL(v[1], N1_BC(19, 2))); N1_MP(4); v[19] = N1_SEL(8, r, v[19]);
+    /* 511 */ N1_T; r = N1_ADD(v[18], v[18]); N1_MP(5); v[18] = N1_SEL(14, r, v[18]);
     /* 512 */ N1_T;
     /* 513 */ N1_T;
-    /* 514 */ N1_T; r = N1_MUL(N1_IN(v[18]), N1_BC(19, 0)); N1_MAC(14); v[22] = N1_SEL(14, r, v[22]);
+    /* 514 */ N1_T; r = N1_MUL(v[18], N1_BC(19, 0)); N1_MP(6); v[22] = N1_SEL(14, r, v[22]);
     /* 515 */ N1_T;
     /* 516 */ N1_T;
     /* 517 */ N1_T;
-    /* 518 */ N1_T; r = N1_SUB(N1_IN(v[22]), N1_IN(v[25])); N1_MAC(14); v[19] = N1_SEL(14, r, v[19]);
+    /* 518 */ N1_T; r = N1_SUB(v[22], v[25]); N1_MP(7); v[19] = N1_SEL(14, r, v[19]);
     /* 519 */ N1_T;
     /* 51A */ N1_T;
     /* 51B */ N1_T;
-    /* 51C */ N1_T; r = N1_ADD(N1_IN(v[19]), N1_BC(0, 3)); N1_MAC(14); v[24] = N1_SEL(14, r, v[24]);
+    /* 51C */ N1_T; r = N1_ADD(v[19], N1_BC(0, 3)); N1_MP(0); v[24] = N1_SEL(14, r, v[24]);
     /* 51D */ N1_T;
     /* 51E */ N1_T;
     /* 51F */ N1_T;
-    /* 520 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_BC(24, 2)); N1_MAC(4); v[24] = N1_SEL(4, r, v[24]);
+    /* 520 */ N1_T; r = N1_MUL(v[1], N1_BC(24, 2)); N1_MP(1); v[24] = N1_SEL(4, r, v[24]);
     /* 521 */ N1_T;
     /* 522 */ N1_T;
     /* 523 */ N1_T; v[24] = N1_SEL(2, v[1], v[24]);
-    /* 524 */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_BC(9, 3))); N1_MAC(12); v[24] = N1_SEL(12, r, v[24]);
+    /* 524 */ N1_T; r = N1_MUL(v[24], N1_BC(9, 3)); N1_MP(2); v[24] = N1_SEL(12, r, v[24]);
     /* 525 */ N1_T;
     /* 526 */ N1_T;
     /* 527 */ N1_T;
-    /* 528 */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); v[24] = N1_SEL(14, r, v[24]);
+    /* 528 */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(3); v[24] = N1_SEL(14, r, v[24]);
     /* 529 */ N1_T;
     /* 52A */ N1_T; vi[5] = (uint16_t)(vi[5] + 3);
     /* 52B */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_MS(4, 4, 8, 27); N1_MS(5, 5, 14, 26); N1_MS(6, 6, 14, 23); N1_MS(7, 7, 14, 19); N1_MS(8, 0, 14, 15); N1_MS(9, 1, 4, 11); N1_MS(10, 2, 12, 7); N1_MS(11, 3, 14, 3); N1_MF(12); N1_BAIL(0x52C); }
     /* 52C */ N1_T; N1_SQ(N1_MEM(vi[6]), v[24], 15);
     /* 52D */ N1_T; t = vi[8] != 0;
               N1_T; vi[6] = (uint16_t)(vi[6] + 3);  /* delay slot */
-              if (t) { N1_CAP(0x4E7); goto L_4E7; }
+              if (t) { N1_MS(4, 4, 8, 30); N1_MS(5, 5, 14, 29); N1_MS(6, 6, 14, 26); N1_MS(7, 7, 14, 22); N1_MS(8, 0, 14, 18); N1_MS(9, 1, 4, 14); N1_MS(10, 2, 12, 10); N1_MS(11, 3, 14, 6); N1_MF(12); N1_CAP(0x4E7); goto L_4E7; }
     /* 52F */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T;  /* delay slot */
-              if (t) { N1_CAP(0x43C); goto L_43C; }
+              if (t) { N1_MS(4, 4, 8, 32); N1_MS(5, 5, 14, 31); N1_MS(6, 6, 14, 28); N1_MS(7, 7, 14, 24); N1_MS(8, 0, 14, 20); N1_MS(9, 1, 4, 16); N1_MS(10, 2, 12, 12); N1_MS(11, 3, 14, 8); N1_MF(12); N1_CAP(0x43C); goto L_43C; }
     /* 531 */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x533; goto end;
+              N1_MS(4, 4, 8, 34); N1_MS(5, 5, 14, 33); N1_MS(6, 6, 14, 30); N1_MS(7, 7, 14, 26); N1_MS(8, 0, 14, 22); N1_MS(9, 1, 4, 18); N1_MS(10, 2, 12, 14); N1_MS(11, 3, 14, 10); N1_MF(12); u->pc = 0x533; goto end;
 L_533:
     /* 533 */ N1_T;
               N1_T;  /* delay slot */
@@ -1432,8 +1550,8 @@ L_55A:
 static __attribute__((noinline)) int n1_skin2_lit(VuCore *u, int entry, uint32_t cap) {
     N1_ENTER;
     switch (entry) {
-    default: goto L_564;
-    case 1: goto L_5AF;
+    default: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[22], 1))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x564); } goto L_564;
+    case 1: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[22], 1))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x5AF); } goto L_5AF;
     }
 L_564:
     /* 564 */ N1_T; N1_KICK(vi[7]);
@@ -1463,46 +1581,66 @@ L_579:
     /* 579 */ N1_T; vi[10] = (uint16_t)(N1_W(N1_MEM(vi[5]), 2));
     /* 57A */ N1_T; vi[11] = (uint16_t)(N1_W(N1_MEM(vi[5]), 3));
     /* 57B */ N1_T; r = v4_ftoi(v[19], 0); v[18] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[18], 15); v[20] = r;
+              if (N1_CHECK(N1_BADL(v[18], 14))) { N1_BAIL(0x57C); }
     /* 57C */ N1_T; r = v4_max(v[16], N1_BC(0, 0)); v[19] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[19], 15); v[16] = N1_SEL(1, r, v[16]);
+              if (N1_CHECK(N1_BADL(v[19], 14))) { N1_BAIL(0x57D); }
     /* 57D */ N1_T; v[2] = N1_LQ(N1_MEM((int32_t)vi[10] + 3), v[2], 15);
+              if (N1_CHECK(N1_BADL(v[2], 15))) { N1_BAIL(0x57E); }
     /* 57E */ N1_T; v[3] = N1_LQ(N1_MEM((int32_t)vi[10] + 4), v[3], 15);
+              if (N1_CHECK(N1_BADL(v[3], 15))) { N1_BAIL(0x57F); }
     /* 57F */ N1_T; v[4] = N1_LQ(N1_MEM((int32_t)vi[10] + 5), v[4], 15);
+              if (N1_CHECK(N1_BADL(v[4], 15))) { N1_BAIL(0x580); }
     /* 580 */ N1_T; r = v4_ftoi(v[16], 4); v[28] = N1_LQ(N1_MEM((int32_t)vi[11] + 3), v[28], 15); v[17] = r;
-    /* 581 */ N1_T; r = N1_MUL(N1_IN(v[2]), N1_IN(N1_BC(18, 0))); N1_MAC(15); v[29] = N1_LQ(N1_MEM((int32_t)vi[11] + 4), v[29], 15); acc = r;
-    /* 582 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[3]), N1_IN(N1_BC(18, 1)))); N1_MAC(15); v[30] = N1_LQ(N1_MEM((int32_t)vi[11] + 5), v[30], 15); acc = r;
-    /* 583 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[4]), N1_IN(N1_BC(18, 2)))); N1_MAC(15); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[14], 15); acc = r;
-    /* 584 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[28]), N1_IN(N1_BC(19, 0)))); N1_MAC(15); vi[10] = (uint16_t)(vi[10] - 1); v[10] = N1_LQ(N1_MEM(vi[10]), v[10], 15); acc = r;
-    /* 585 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[29]), N1_IN(N1_BC(19, 1)))); N1_MAC(15); v[11] = N1_LQ(N1_MEM((int32_t)vi[10] + 1), v[11], 15); acc = r;
-    /* 586 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[30]), N1_IN(N1_BC(19, 2)))); N1_MAC(15); v[12] = N1_LQ(N1_MEM((int32_t)vi[10] + 2), v[12], 15); v[19] = r;
-    /* 587 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(1); v[13] = N1_LQ(N1_MEM((int32_t)vi[10] + 3), v[13], 15); v[18] = N1_SEL(1, r, v[18]);
-    /* 588 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(N1_BC(14, 0))); N1_MAC(15); v[15] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[15], 15); acc = r;
-    /* 589 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_IN(N1_BC(14, 1)))); N1_MAC(15); vi[11] = (uint16_t)(vi[11] - 1); v[24] = N1_LQ(N1_MEM(vi[11]), v[24], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[28], 15))) { N1_BAIL(0x581); }
+    /* 581 */ N1_T; r = N1_MUL(v[2], N1_BC(18, 0)); N1_MP(0); v[29] = N1_LQ(N1_MEM((int32_t)vi[11] + 4), v[29], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[29], 15))) { N1_MS(0, 0, 15, 0); N1_MF(1); N1_BAIL(0x582); }
+    /* 582 */ N1_T; r = N1_ADD(acc, N1_MUL(v[3], N1_BC(18, 1))); N1_MP(1); v[30] = N1_LQ(N1_MEM((int32_t)vi[11] + 5), v[30], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[30], 15))) { N1_MS(0, 0, 15, 1); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x583); }
+    /* 583 */ N1_T; r = N1_ADD(acc, N1_MUL(v[4], N1_BC(18, 2))); N1_MP(2); v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[14], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_MS(0, 0, 15, 2); N1_MS(1, 1, 15, 1); N1_MS(2, 2, 15, 0); N1_MF(3); N1_BAIL(0x584); }
+    /* 584 */ N1_T; r = N1_ADD(acc, N1_MUL(v[28], N1_BC(19, 0))); N1_MP(3); vi[10] = (uint16_t)(vi[10] - 1); v[10] = N1_LQ(N1_MEM(vi[10]), v[10], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[10], 15))) { N1_MS(0, 0, 15, 3); N1_MS(1, 1, 15, 2); N1_MS(2, 2, 15, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x585); }
+    /* 585 */ N1_T; r = N1_ADD(acc, N1_MUL(v[29], N1_BC(19, 1))); N1_MP(4); v[11] = N1_LQ(N1_MEM((int32_t)vi[10] + 1), v[11], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[11], 15))) { N1_MS(0, 0, 15, 4); N1_MS(1, 1, 15, 3); N1_MS(2, 2, 15, 2); N1_MS(3, 3, 15, 1); N1_MS(4, 4, 15, 0); N1_MF(5); N1_BAIL(0x586); }
+    /* 586 */ N1_T; r = N1_ADD(acc, N1_MUL(v[30], N1_BC(19, 2))); N1_MP(5); v[12] = N1_LQ(N1_MEM((int32_t)vi[10] + 2), v[12], 15); v[19] = r;
+              if (N1_CHECK(N1_BADL(v[12], 15))) { N1_MS(0, 0, 15, 5); N1_MS(1, 1, 15, 4); N1_MS(2, 2, 15, 3); N1_MS(3, 3, 15, 2); N1_MS(4, 4, 15, 1); N1_MS(5, 5, 15, 0); N1_MF(6); N1_BAIL(0x587); }
+    /* 587 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(6); v[13] = N1_LQ(N1_MEM((int32_t)vi[10] + 3), v[13], 15); v[18] = N1_SEL(1, r, v[18]);
+              if (N1_CHECK(N1_BADL(v[13], 15))) { N1_MS(0, 0, 15, 6); N1_MS(1, 1, 15, 5); N1_MS(2, 2, 15, 4); N1_MS(3, 3, 15, 3); N1_MS(4, 4, 15, 2); N1_MS(5, 5, 15, 1); N1_MS(6, 6, 1, 0); N1_MF(7); N1_BAIL(0x588); }
+    /* 588 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(7); v[15] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[15], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[15], 15))) { N1_MS(0, 0, 15, 7); N1_MS(1, 1, 15, 6); N1_MS(2, 2, 15, 5); N1_MS(3, 3, 15, 4); N1_MS(4, 4, 15, 3); N1_MS(5, 5, 15, 2); N1_MS(6, 6, 1, 1); N1_MS(7, 7, 15, 0); N1_MF(8); N1_BAIL(0x589); }
+    /* 589 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(0); vi[11] = (uint16_t)(vi[11] - 1); v[24] = N1_LQ(N1_MEM(vi[11]), v[24], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[24], 15))) { N1_MS(1, 1, 15, 7); N1_MS(2, 2, 15, 6); N1_MS(3, 3, 15, 5); N1_MS(4, 4, 15, 4); N1_MS(5, 5, 15, 3); N1_MS(6, 6, 1, 2); N1_MS(7, 7, 15, 1); N1_MS(8, 0, 15, 0); N1_MF(9); N1_BAIL(0x58A); }
     /* 58A */ N1_T; r = v4_max(v[19], N1_BC(0, 0)); v[25] = N1_LQ(N1_MEM((int32_t)vi[11] + 1), v[25], 15); v[19] = N1_SEL(14, r, v[19]);
-    /* 58B */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_IN(N1_BC(14, 2)))); N1_MAC(15); v[26] = N1_LQ(N1_MEM((int32_t)vi[11] + 2), v[26], 15); acc = r;
-    /* 58C */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_IN(N1_BC(14, 3)))); N1_MAC(15); v[27] = N1_LQ(N1_MEM((int32_t)vi[11] + 3), v[27], 15); acc = r;
-    /* 58D */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[24]), N1_IN(N1_BC(15, 0)))); N1_MAC(15); v[19] = N1_SEL(1, v[0], v[19]); acc = r;
-    /* 58E */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[25]), N1_IN(N1_BC(15, 1)))); N1_MAC(15); N1_SQ(N1_MEM(vi[6]), v[22], 15); acc = r;
-    /* 58F */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[26]), N1_IN(N1_BC(15, 2)))); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = r;
-    /* 590 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[27]), N1_IN(N1_BC(15, 3)))); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[17], 15); v[16] = r;
-    /* 591 */ N1_T; r = N1_MUL(N1_IN(v[5]), N1_BC(19, 0)); N1_MAC(15); v[22] = N1_LQ(N1_MEM(vi[5]), v[22], 12); acc = r;
-    /* 592 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[6]), N1_BC(19, 1))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 593 */ N1_T; r = N1_ADD(v[0], N1_IN(v[8])); N1_MAC(14); v[18] = N1_SEL(14, r, v[18]);
-    /* 594 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[7]), N1_BC(19, 2))); N1_MAC(14); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(16, 3)), 7); v[19] = N1_SEL(14, r, v[19]);
+              if (N1_CHECK(N1_BADL(v[25], 15))) { N1_MS(1, 1, 15, 8); N1_MS(2, 2, 15, 7); N1_MS(3, 3, 15, 6); N1_MS(4, 4, 15, 5); N1_MS(5, 5, 15, 4); N1_MS(6, 6, 1, 3); N1_MS(7, 7, 15, 2); N1_MS(8, 0, 15, 1); N1_MF(9); N1_BAIL(0x58B); }
+    /* 58B */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(1); v[26] = N1_LQ(N1_MEM((int32_t)vi[11] + 2), v[26], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[26], 15))) { N1_MS(2, 2, 15, 8); N1_MS(3, 3, 15, 7); N1_MS(4, 4, 15, 6); N1_MS(5, 5, 15, 5); N1_MS(6, 6, 1, 4); N1_MS(7, 7, 15, 3); N1_MS(8, 0, 15, 2); N1_MS(9, 1, 15, 0); N1_MF(10); N1_BAIL(0x58C); }
+    /* 58C */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(14, 3))); N1_MP(2); v[27] = N1_LQ(N1_MEM((int32_t)vi[11] + 3), v[27], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[27], 15))) { N1_MS(3, 3, 15, 8); N1_MS(4, 4, 15, 7); N1_MS(5, 5, 15, 6); N1_MS(6, 6, 1, 5); N1_MS(7, 7, 15, 4); N1_MS(8, 0, 15, 3); N1_MS(9, 1, 15, 1); N1_MS(10, 2, 15, 0); N1_MF(11); N1_BAIL(0x58D); }
+    /* 58D */ N1_T; r = N1_ADD(acc, N1_MUL(v[24], N1_BC(15, 0))); N1_MP(3); v[19] = N1_SEL(1, v[0], v[19]); acc = r;
+    /* 58E */ N1_T; r = N1_ADD(acc, N1_MUL(v[25], N1_BC(15, 1))); N1_MP(4); N1_SQ(N1_MEM(vi[6]), v[22], 15); acc = r;
+    /* 58F */ N1_T; r = N1_ADD(acc, N1_MUL(v[26], N1_BC(15, 2))); N1_MP(5); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[20], 15); acc = r;
+    /* 590 */ N1_T; r = N1_ADD(acc, N1_MUL(v[27], N1_BC(15, 3))); N1_MP(6); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[17], 15); v[16] = r;
+    /* 591 */ N1_T; r = N1_MUL(v[5], N1_BC(19, 0)); N1_MP(7); v[22] = N1_LQ(N1_MEM(vi[5]), v[22], 12); acc = r;
+              if (N1_CHECK(N1_BADL(v[22], 12))) { N1_MS(8, 0, 15, 8); N1_MS(9, 1, 15, 6); N1_MS(10, 2, 15, 5); N1_MS(11, 3, 15, 4); N1_MS(12, 4, 15, 3); N1_MS(13, 5, 15, 2); N1_MS(14, 6, 15, 1); N1_MS(15, 7, 15, 0); N1_MF(16); N1_BAIL(0x592); }
+    /* 592 */ N1_T; r = N1_ADD(acc, N1_MUL(v[6], N1_BC(19, 1))); N1_MP(0); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 593 */ N1_T; r = N1_ADD(v[0], v[8]); N1_MP(1); v[18] = N1_SEL(14, r, v[18]);
+    /* 594 */ N1_T; r = N1_ADD(acc, N1_MUL(v[7], N1_BC(19, 2))); N1_MP(2); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(16, 3)), 7); v[19] = N1_SEL(14, r, v[19]);
     /* 595 */ N1_T; vi[5] = (uint16_t)(vi[5] + 5);
-    /* 596 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_BC(0, 3)); N1_MAC(2); v[22] = N1_SEL(2, r, v[22]);
-    /* 597 */ N1_T; r = N1_ADD(v[0], v[18]); N1_MAC(15); vi[6] = (uint16_t)(vi[6] + vi[4]); acc = r;
-    /* 598 */ N1_T; r = N1_ADD(acc, N1_MUL(v[19], N1_IN(N1_I))); N1_MAC(15); vi[4] = (uint16_t)(3); v[19] = r;
+    /* 596 */ N1_T; r = N1_MUL(v[1], N1_BC(0, 3)); N1_MP(3); v[22] = N1_SEL(2, r, v[22]);
+    /* 597 */ N1_T; r = N1_ADD(v[0], v[18]); N1_MP(4); vi[6] = (uint16_t)(vi[6] + vi[4]); acc = r;
+    /* 598 */ N1_T; r = N1_ADD(acc, N1_MUL(v[19], N1_I)); N1_MP(5); vi[4] = (uint16_t)(3); v[19] = r;
     /* 599 */ N1_T;
-    /* 59A */ N1_T; r = N1_ADD(N1_IN(v[6]), N1_BC(0, 0)); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 59B */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[5]), v[16])); N1_MAC(1); v[16] = N1_SEL(1, r, v[16]);
-    /* 59C */ N1_T; r = N1_MUL(N1_IN(v[22]), N1_IN(N1_Q)); N1_MAC(14); v[22] = N1_SEL(14, r, v[22]);
-    /* 59D */ N1_T; r = N1_MUL(v[16], N1_IN(N1_Q)); N1_MAC(14); v[16] = N1_SEL(14, r, v[16]);
+    /* 59A */ N1_T; r = N1_ADD(v[6], N1_BC(0, 0)); N1_MP(6); acc = N1_SEL(1, r, acc);
+    /* 59B */ N1_T; r = N1_ADD(acc, N1_MUL(v[5], v[16])); N1_MP(7); v[16] = N1_SEL(1, r, v[16]);
+    /* 59C */ N1_T; r = N1_MUL(v[22], N1_Q); N1_MP(0); v[22] = N1_SEL(14, r, v[22]);
+    /* 59D */ N1_T; r = N1_MUL(v[16], N1_Q); N1_MP(1); v[16] = N1_SEL(14, r, v[16]);
     /* 59E */ N1_T; r = v4_min(v[19], N1_BC(9, 2)); t = vi[8] != 0; v[19] = N1_SEL(14, r, v[19]);
               N1_T; r = v4_min(v[16], N1_BC(9, 2)); v[16] = N1_SEL(1, r, v[16]);  /* delay slot */
-              if (t) { N1_CAP(0x579); goto L_579; }
+              if (t) { N1_MS(18, 2, 14, 11); N1_MS(19, 3, 2, 9); N1_MS(20, 4, 15, 8); N1_MS(21, 5, 15, 7); N1_MS(22, 6, 1, 5); N1_MS(23, 7, 1, 4); N1_MS(24, 0, 14, 3); N1_MS(25, 1, 14, 2); N1_MF(26); N1_CAP(0x579); goto L_579; }
     /* 5A0 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T; vi[4] = (uint16_t)(8);  /* delay slot */
-              if (t) { N1_CAP(0x56A); goto L_56A; }
+              if (t) { N1_MS(18, 2, 14, 13); N1_MS(19, 3, 2, 11); N1_MS(20, 4, 15, 10); N1_MS(21, 5, 15, 9); N1_MS(22, 6, 1, 7); N1_MS(23, 7, 1, 6); N1_MS(24, 0, 14, 5); N1_MS(25, 1, 14, 4); N1_MF(26); N1_CAP(0x56A); goto L_56A; }
+              N1_MS(18, 2, 14, 13); N1_MS(19, 3, 2, 11); N1_MS(20, 4, 15, 10); N1_MS(21, 5, 15, 9); N1_MS(22, 6, 1, 7); N1_MS(23, 7, 1, 6); N1_MS(24, 0, 14, 5); N1_MS(25, 1, 14, 4); N1_MF(26);
 L_5A2:
     /* 5A2 */ N1_T; r = v4_max(v[16], N1_BC(0, 0)); v[16] = N1_SEL(1, r, v[16]);
     /* 5A3 */ N1_T; r = v4_ftoi(v[19], 0); v[20] = r;
@@ -1530,8 +1668,8 @@ L_5AF:
 static __attribute__((noinline)) int n1_lattice(VuCore *u, int entry, uint32_t cap) {
     N1_ENTER;
     switch (entry) {
-    default: goto L_640;
-    case 1: goto L_694;
+    default: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(acc, 7), N1_BADL(v[1], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 2)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[17], 3)), N1_BADL(v[18], 3)), N1_BADL(v[21], 15)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x640); } goto L_640;
+    case 1: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(acc, 7), N1_BADL(v[1], 15)), N1_BADL(v[5], 15)), N1_BADL(v[6], 15)), N1_BADL(v[7], 15)), N1_BADL(v[8], 15)), N1_BADL(v[9], 2)), N1_BADL(v[10], 15)), N1_BADL(v[11], 15)), N1_BADL(v[12], 15)), N1_BADL(v[13], 15)), N1_BADL(v[17], 3)), N1_BADL(v[18], 3)), N1_BADL(v[21], 15)), N1_BADL(v[28], 15)), N1_BADL(v[29], 15)), N1_BADL(v[30], 15)), N1_BADL(v[31], 15))) | N1_QBAD | N1_IBAD, 0)) { N1_BAIL(0x694); } goto L_694;
     }
 L_640:
     /* 640 */ N1_T; N1_KICK(vi[7]);
@@ -1541,11 +1679,11 @@ L_640:
     /* 644 */ N1_T; vi[4] = (uint16_t)(8);
     /* 645 */ N1_T; u->clip = u->clipLatest = 0u; u->clipCount = 0;
 L_646:
-    /* 646 */ N1_T; r = N1_MUL(N1_IN(v[1]), N1_IN(N1_I)); N1_MAC(15); vi[10] = (uint16_t)(N1_W(N1_MEM(vi[5]), 0)); v[22] = r;
+    /* 646 */ N1_T; r = N1_MUL(v[1], N1_I); N1_MP(0); vi[10] = (uint16_t)(N1_W(N1_MEM(vi[5]), 0)); v[22] = r;
     /* 647 */ N1_T; v[20] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[20], 15);
     /* 648 */ N1_T; v[25] = N1_LQ(N1_MEM((int32_t)vi[5] + 2), v[25], 15);
     /* 649 */ N1_T; v[26] = N1_LQ(N1_MEM((int32_t)vi[5] + 3), v[26], 15);
-    /* 64A */ N1_T; r = N1_MUL(N1_IN(v[8]), N1_IN(N1_I)); N1_MAC(1); v[19] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[19], 15); v[22] = N1_SEL(1, r, v[22]);
+    /* 64A */ N1_T; r = N1_MUL(v[8], N1_I); N1_MP(1); v[19] = N1_LQ(N1_MEM((int32_t)vi[5] + 4), v[19], 15); v[22] = N1_SEL(1, r, v[22]);
     /* 64B */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 3), v[20], 15);
     /* 64C */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 4), v[25], 15);
     /* 64D */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 5), v[26], 15);
@@ -1553,64 +1691,70 @@ L_646:
     /* 64F */ N1_T; v[23] = N1_LQ(N1_MEM((int32_t)vi[5] + 5), v[23], 15);
     /* 650 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 6), v[19], 15);
     /* 651 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 9), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_MS(0, 0, 15, 11); N1_MS(1, 1, 1, 7); N1_MF(2); N1_BAIL(0x652); }
     /* 652 */ N1_T; vi[8] = (uint16_t)(vi[9] & vi[12]);
     /* 653 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 7), v[23], 15);
     /* 654 */ N1_T; t = vi[8] == 0;
               N1_T; vi[5] = (uint16_t)(vi[5] + 6);  /* delay slot */
-              if (t) { goto L_688; }
+              if (t) { N1_MS(0, 0, 15, 15); N1_MS(1, 1, 1, 11); N1_MF(2); goto L_688; }
+              N1_MS(0, 0, 15, 15); N1_MS(1, 1, 1, 11); N1_MF(2);
 L_656:
-    /* 656 */ N1_T; r = N1_SUB(N1_IN(v[14]), N1_BC(0, 3)); N1_MAC(15); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[22], 15); v[15] = r;
-    /* 657 */ N1_T; r = N1_ADD(N1_IN(v[14]), N1_BC(0, 3)); N1_MAC(15); N1_SQ(N1_MEM(vi[6]), v[24], 15); v[16] = r;
+    /* 656 */ N1_T; r = N1_SUB(v[14], N1_BC(0, 3)); N1_MP(0); N1_SQ(N1_MEM((int32_t)vi[6] + 1), v[22], 15); v[15] = r;
+    /* 657 */ N1_T; r = N1_ADD(v[14], N1_BC(0, 3)); N1_MP(1); N1_SQ(N1_MEM(vi[6]), v[24], 15); v[16] = r;
     /* 658 */ N1_T;
     /* 659 */ N1_T; n1_clip(u, v[17], v[1], cycle); vi[2] = (uint16_t)(N1_LANE(18, 3));
-    /* 65A */ N1_T; r = N1_MUL(v[0], v[0]); N1_MAC(8); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[18], 14); acc = N1_SEL(8, r, acc);
-    /* 65B */ N1_T; r = N1_SUB(v[0], v[16]); N1_MAC(2); v[16] = N1_SEL(2, r, v[16]);
-    /* 65C */ N1_T; r = N1_SUB(N1_IN(acc), N1_MUL(v[16], N1_BC(16, 1))); N1_MAC(8); v[17] = N1_SEL(8, r, v[17]);
-    /* 65D */ N1_T; r = N1_MUL(v[16], N1_BC(15, 0)); N1_MAC(4); clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0); v[17] = N1_SEL(4, r, v[17]);
-    /* 65E */ N1_T; r = N1_MUL(v[0], v[0]); N1_MAC(8); vi[1] = (uint16_t)(0 - vi[1]); acc = N1_SEL(8, r, acc);
-    /* 65F */ N1_T; r = N1_SUB(N1_IN(acc), N1_MUL(v[15], N1_BC(15, 1))); N1_MAC(8); vi[1] = (uint16_t)(vi[1] & vi[13]); v[18] = N1_SEL(8, r, v[18]);
-    /* 660 */ N1_T; r = N1_MUL(v[15], N1_BC(16, 0)); N1_MAC(4); vi[1] = (uint16_t)(vi[1] | vi[2]); v[18] = N1_SEL(4, r, v[18]);
-    /* 661 */ N1_T; r = N1_MUL(N1_IN(v[17]), N1_BC(16, 2)); N1_MAC(12); N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[1], 1); v[19] = N1_SEL(12, r, v[19]);
-    /* 662 */ N1_T; r = N1_MUL(N1_IN(v[17]), N1_BC(15, 2)); N1_MAC(12); v[17] = N1_SEL(12, r, v[17]);
+    /* 65A */ N1_T; r = N1_MUL(v[0], v[0]); N1_MP(2); N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[18], 14); acc = N1_SEL(8, r, acc);
+    /* 65B */ N1_T; r = N1_SUB(v[0], v[16]); N1_MP(3); v[16] = N1_SEL(2, r, v[16]);
+    /* 65C */ N1_T; r = N1_SUB(acc, N1_MUL(v[16], N1_BC(16, 1))); N1_MP(4); v[17] = N1_SEL(8, r, v[17]);
+    /* 65D */ N1_T; r = N1_MUL(v[16], N1_BC(15, 0)); N1_MP(5); clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 262143u) != 0); v[17] = N1_SEL(4, r, v[17]);
+    /* 65E */ N1_T; r = N1_MUL(v[0], v[0]); N1_MP(6); vi[1] = (uint16_t)(0 - vi[1]); acc = N1_SEL(8, r, acc);
+    /* 65F */ N1_T; r = N1_SUB(acc, N1_MUL(v[15], N1_BC(15, 1))); N1_MP(7); vi[1] = (uint16_t)(vi[1] & vi[13]); v[18] = N1_SEL(8, r, v[18]);
+    /* 660 */ N1_T; r = N1_MUL(v[15], N1_BC(16, 0)); N1_MP(0); vi[1] = (uint16_t)(vi[1] | vi[2]); v[18] = N1_SEL(4, r, v[18]);
+    /* 661 */ N1_T; r = N1_MUL(v[17], N1_BC(16, 2)); N1_MP(1); N1_ISW(N1_MEM((int32_t)vi[6] + 2), vi[1], 1); v[19] = N1_SEL(12, r, v[19]);
+    /* 662 */ N1_T; r = N1_MUL(v[17], N1_BC(15, 2)); N1_MP(2); v[17] = N1_SEL(12, r, v[17]);
     /* 663 */ N1_T;
-    /* 664 */ N1_T; r = N1_MUL(N1_IN(v[18]), N1_BC(16, 2)); N1_MAC(12); v[20] = N1_SEL(12, r, v[20]);
-    /* 665 */ N1_T; r = N1_MUL(N1_IN(v[18]), N1_BC(15, 2)); N1_MAC(12); v[18] = N1_SEL(12, r, v[18]);
+    /* 664 */ N1_T; r = N1_MUL(v[18], N1_BC(16, 2)); N1_MP(3); v[20] = N1_SEL(12, r, v[20]);
+    /* 665 */ N1_T; r = N1_MUL(v[18], N1_BC(15, 2)); N1_MP(4); v[18] = N1_SEL(12, r, v[18]);
     /* 666 */ N1_T;
-    /* 667 */ N1_T; r = N1_MUL(N1_IN(v[5]), N1_BC(17, 0)); N1_MAC(15); acc = r;
-    /* 668 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[6]), N1_BC(17, 1))); N1_MAC(15); acc = r;
-    /* 669 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[7]), N1_BC(18, 0))); N1_MAC(15); acc = r;
-    /* 66A */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[8]), N1_BC(18, 1))); N1_MAC(15); acc = r;
-    /* 66B */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[28]), N1_BC(19, 0))); N1_MAC(15); acc = r;
-    /* 66C */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[29]), N1_BC(19, 1))); N1_MAC(15); acc = r;
-    /* 66D */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[30]), N1_BC(20, 0))); N1_MAC(15); acc = r;
-    /* 66E */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[21]), N1_BC(20, 1))); N1_MAC(14); v[14] = N1_SEL(14, r, v[14]);
+    /* 667 */ N1_T; r = N1_MUL(v[5], N1_BC(17, 0)); N1_MP(5); acc = r;
+    /* 668 */ N1_T; r = N1_ADD(acc, N1_MUL(v[6], N1_BC(17, 1))); N1_MP(6); acc = r;
+    /* 669 */ N1_T; r = N1_ADD(acc, N1_MUL(v[7], N1_BC(18, 0))); N1_MP(7); acc = r;
+    /* 66A */ N1_T; r = N1_ADD(acc, N1_MUL(v[8], N1_BC(18, 1))); N1_MP(0); acc = r;
+    /* 66B */ N1_T; r = N1_ADD(acc, N1_MUL(v[28], N1_BC(19, 0))); N1_MP(1); acc = r;
+    /* 66C */ N1_T; r = N1_ADD(acc, N1_MUL(v[29], N1_BC(19, 1))); N1_MP(2); acc = r;
+    /* 66D */ N1_T; r = N1_ADD(acc, N1_MUL(v[30], N1_BC(20, 0))); N1_MP(3); acc = r;
+    /* 66E */ N1_T; r = N1_ADD(acc, N1_MUL(v[21], N1_BC(20, 1))); N1_MP(4); v[14] = N1_SEL(14, r, v[14]);
     /* 66F */ N1_T;
     /* 670 */ N1_T;
     /* 671 */ N1_T;
-    /* 672 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_BC(14, 0)); N1_MAC(15); acc = r;
-    /* 673 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[11]), N1_BC(14, 1))); N1_MAC(15); acc = r;
-    /* 674 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[12]), N1_BC(14, 2))); N1_MAC(15); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
-    /* 675 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[13]), N1_BC(0, 3))); N1_MAC(15); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); v[15] = r;
+    /* 672 */ N1_T; r = N1_MUL(v[10], N1_BC(14, 0)); N1_MP(5); acc = r;
+    /* 673 */ N1_T; r = N1_ADD(acc, N1_MUL(v[11], N1_BC(14, 1))); N1_MP(6); acc = r;
+    /* 674 */ N1_T; r = N1_ADD(acc, N1_MUL(v[12], N1_BC(14, 2))); N1_MP(7); vi[8] = (uint16_t)(vi[8] - 1); acc = r;
+    /* 675 */ N1_T; r = N1_ADD(acc, N1_MUL(v[13], N1_BC(0, 3))); N1_MP(0); v[24] = N1_LQ(N1_MEM((int32_t)vi[5] + 1), v[24], 15); v[15] = r;
+              if (N1_CHECK(N1_BADL(v[24], 13))) { N1_MS(17, 1, 15, 10); N1_MS(18, 2, 15, 9); N1_MS(19, 3, 15, 8); N1_MS(20, 4, 14, 7); N1_MS(21, 5, 15, 3); N1_MS(22, 6, 15, 2); N1_MS(23, 7, 15, 1); N1_MS(24, 0, 15, 0); N1_MF(25); N1_BAIL(0x676); }
     /* 676 */ N1_T; v[14] = N1_LQ(N1_MEM((int32_t)vi[5] + 7), v[14], 15);
+              if (N1_CHECK(N1_BADL(v[14], 15))) { N1_MS(17, 1, 15, 11); N1_MS(18, 2, 15, 10); N1_MS(19, 3, 15, 9); N1_MS(20, 4, 14, 8); N1_MS(21, 5, 15, 4); N1_MS(22, 6, 15, 3); N1_MS(23, 7, 15, 2); N1_MS(24, 0, 15, 1); N1_MF(25); N1_BAIL(0x677); }
     /* 677 */ N1_T;
-    /* 678 */ N1_T; r = N1_ADD(N1_IN(v[6]), N1_BC(0, 0)); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 679 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[5]), v[15])); N1_MAC(1); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
+    /* 678 */ N1_T; r = N1_ADD(v[6], N1_BC(0, 0)); N1_MP(1); acc = N1_SEL(1, r, acc);
+    /* 679 */ N1_T; r = N1_ADD(acc, N1_MUL(v[5], v[15])); N1_MP(2); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(15, 3)), 7); v[16] = N1_SEL(1, r, v[16]);
     /* 67A */ N1_T;
     /* 67B */ N1_T; v[24] = N1_SEL(2, v[1], v[24]);
     /* 67C */ N1_T;
     /* 67D */ N1_T; r = v4_min(v[16], N1_BC(9, 2)); v[16] = N1_SEL(1, r, v[16]);
     /* 67E */ N1_T;
-    /* 67F */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 680 */ N1_T; r = N1_MUL(v[15], N1_IN(N1_Q)); N1_MAC(14); vi[5] = (uint16_t)(vi[5] + 4); v[16] = N1_SEL(14, r, v[16]);
+    /* 67F */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MP(3); acc = N1_SEL(14, r, acc);
+    /* 680 */ N1_T; r = N1_MUL(v[15], N1_Q); N1_MP(4); vi[5] = (uint16_t)(vi[5] + 4); v[16] = N1_SEL(14, r, v[16]);
     /* 681 */ N1_T; r = v4_max(v[16], N1_BC(0, 0)); vi[6] = (uint16_t)(vi[6] + vi[4]); v[16] = N1_SEL(1, r, v[16]);
-    /* 682 */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); vi[4] = (uint16_t)(3); v[24] = N1_SEL(14, r, v[24]);
+    /* 682 */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(5); vi[4] = (uint16_t)(3); v[24] = N1_SEL(14, r, v[24]);
     /* 683 */ N1_T;
-    /* 684 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), N1_IN(v[16]))); N1_MAC(14); t = vi[8] != 0; v[17] = N1_SEL(14, r, v[17]);
+    /* 684 */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[16])); N1_MP(6); t = vi[8] != 0; v[17] = N1_SEL(14, r, v[17]);
               N1_T; r = v4_ftoi(v[16], 4); v[18] = r;  /* delay slot */
-              if (t) { N1_CAP(0x656); goto L_656; }
+              if (N1_CHECK(N1_BADL(v[18], 3))) { N1_MS(23, 7, 15, 17); N1_MS(24, 0, 15, 16); N1_MS(25, 1, 1, 13); N1_MS(26, 2, 1, 12); N1_MS(27, 3, 14, 6); N1_MS(28, 4, 14, 5); N1_MS(29, 5, 14, 3); N1_MS(30, 6, 14, 1); N1_MF(31); N1_BAIL(t ? 0x656 : 0x686); }
+              if (t) { N1_MS(23, 7, 15, 17); N1_MS(24, 0, 15, 16); N1_MS(25, 1, 1, 13); N1_MS(26, 2, 1, 12); N1_MS(27, 3, 14, 6); N1_MS(28, 4, 14, 5); N1_MS(29, 5, 14, 3); N1_MS(30, 6, 14, 1); N1_MF(31); N1_CAP(0x656); goto L_656; }
     /* 686 */ N1_T; t = (int16_t)vi[9] >= 0;
               N1_T; vi[4] = (uint16_t)(8);  /* delay slot */
-              if (t) { N1_CAP(0x646); goto L_646; }
+              if (t) { N1_MS(23, 7, 15, 19); N1_MS(24, 0, 15, 18); N1_MS(25, 1, 1, 15); N1_MS(26, 2, 1, 14); N1_MS(27, 3, 14, 8); N1_MS(28, 4, 14, 7); N1_MS(29, 5, 14, 5); N1_MS(30, 6, 14, 3); N1_MF(31); N1_CAP(0x646); goto L_646; }
+              N1_MS(23, 7, 15, 19); N1_MS(24, 0, 15, 18); N1_MS(25, 1, 1, 15); N1_MS(26, 2, 1, 14); N1_MS(27, 3, 14, 8); N1_MS(28, 4, 14, 7); N1_MS(29, 5, 14, 5); N1_MS(30, 6, 14, 3); N1_MF(31);
 L_688:
     /* 688 */ N1_T; n1_clip(u, v[17], v[1], cycle); N1_SQ(N1_MEM(vi[6]), v[24], 15);
     /* 689 */ N1_T; N1_SQ(N1_MEM((int32_t)vi[6] + 2), v[18], 14);
@@ -1637,22 +1781,27 @@ L_694:
 static __attribute__((noinline)) int n1_sprites(VuCore *u, int entry, uint32_t cap) {
     N1_ENTER;
     switch (entry) {
-    default: goto L_708;
-    case 1: goto L_773;
+    default: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[12], 3)), N1_BADL(v[16], 5)), N1_BADL(v[18], 5)), N1_BADL(v[23], 14)), N1_BADL(v[25], 1)), N1_BADL(v[26], 1)), N1_BADL(v[31], 13))) | N1_QBAD, 0)) { N1_BAIL(0x708); } goto L_708;
+    case 1: if (__builtin_expect(N1_ANY(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(_mm_or_si128(N1_BADL(v[1], 15), N1_BADL(v[10], 3)), N1_BADL(v[11], 3)), N1_BADL(v[12], 3)), N1_BADL(v[15], 15)), N1_BADL(v[16], 5)), N1_BADL(v[18], 5)), N1_BADL(v[23], 1)), N1_BADL(v[24], 1)), N1_BADL(v[25], 1)), N1_BADL(v[26], 1)), N1_BADL(v[30], 3)), N1_BADL(v[31], 15))) | N1_QBAD, 0)) { N1_BAIL(0x773); } goto L_773;
     }
 L_708:
-    /* 708 */ N1_T; r = N1_SUB(v[0], v[0]); N1_MAC(1); vi[14] = (uint16_t)(0); v[23] = N1_SEL(1, r, v[23]);
-    /* 709 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(3); { const uint8_t *m = N1_MEM(vi[14]); v[28] = N1_LQ(m, v[28], 15); vi[14] = (uint16_t)(vi[14] + 1); } v[10] = N1_SEL(3, r, v[10]);
-    /* 70A */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(3); { const uint8_t *m = N1_MEM(vi[14]); v[2] = N1_LQ(m, v[2], 15); vi[14] = (uint16_t)(vi[14] + 1); } v[11] = N1_SEL(3, r, v[11]);
+    /* 708 */ N1_T; r = N1_SUB(v[0], v[0]); N1_MP(0); vi[14] = (uint16_t)(0); v[23] = N1_SEL(1, r, v[23]);
+    /* 709 */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(1); { const uint8_t *m = N1_MEM(vi[14]); v[28] = N1_LQ(m, v[28], 15); vi[14] = (uint16_t)(vi[14] + 1); } v[10] = N1_SEL(3, r, v[10]);
+    /* 70A */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(2); { const uint8_t *m = N1_MEM(vi[14]); v[2] = N1_LQ(m, v[2], 15); vi[14] = (uint16_t)(vi[14] + 1); } v[11] = N1_SEL(3, r, v[11]);
     /* 70B */ N1_T; { const uint8_t *m = N1_MEM(vi[14]); v[3] = N1_LQ(m, v[3], 15); vi[14] = (uint16_t)(vi[14] + 1); }
-    /* 70C */ N1_T; r = N1_SUB(N1_IN(v[23]), v[0]); N1_MAC(1); { const uint8_t *m = N1_MEM(vi[14]); v[4] = N1_LQ(m, v[4], 15); vi[14] = (uint16_t)(vi[14] + 1); } v[24] = N1_SEL(1, r, v[24]);
-    /* 70D */ N1_T; r = N1_SUB(N1_IN(v[23]), v[0]); N1_MAC(1); { const uint8_t *m = N1_MEM(vi[14]); v[13] = N1_LQ(m, v[13], 15); vi[14] = (uint16_t)(vi[14] + 1); } v[23] = N1_SEL(1, r, v[23]);
+    /* 70C */ N1_T; r = N1_SUB(v[23], v[0]); N1_MP(3); { const uint8_t *m = N1_MEM(vi[14]); v[4] = N1_LQ(m, v[4], 15); vi[14] = (uint16_t)(vi[14] + 1); } v[24] = N1_SEL(1, r, v[24]);
+    /* 70D */ N1_T; r = N1_SUB(v[23], v[0]); N1_MP(4); { const uint8_t *m = N1_MEM(vi[14]); v[13] = N1_LQ(m, v[13], 15); vi[14] = (uint16_t)(vi[14] + 1); } v[23] = N1_SEL(1, r, v[23]);
     /* 70E */ N1_T; { const uint8_t *m = N1_MEM(vi[14]); v[15] = N1_LQ(m, v[15], 15); vi[14] = (uint16_t)(vi[14] + 1); }
+              if (N1_CHECK(N1_BADL(v[15], 15))) { N1_MS(0, 0, 1, 6); N1_MS(1, 1, 3, 5); N1_MS(2, 2, 3, 4); N1_MS(3, 3, 1, 2); N1_MS(4, 4, 1, 1); N1_MF(5); N1_BAIL(0x70F); }
     /* 70F */ N1_T; { const uint8_t *m = N1_MEM(vi[14]); v[14] = N1_LQ(m, v[14], 15); vi[14] = (uint16_t)(vi[14] + 1); }
     /* 710 */ N1_T; r = v4_ftoi(v[24], 4); { const uint8_t *m = N1_MEM(vi[14]); v[19] = N1_LQ(m, v[19], 15); vi[14] = (uint16_t)(vi[14] + 1); } v[24] = N1_SEL(1, r, v[24]);
+              if (N1_CHECK(N1_BADL(v[24], 1))) { N1_MS(0, 0, 1, 8); N1_MS(1, 1, 3, 7); N1_MS(2, 2, 3, 6); N1_MS(3, 3, 1, 4); N1_MS(4, 4, 1, 3); N1_MF(5); N1_BAIL(0x711); }
     /* 711 */ N1_T; r = v4_ftoi(v[23], 4); vi[7] = (uint16_t)(N1_W(N1_MEM(vi[14]), 0)); v[23] = N1_SEL(1, r, v[23]);
-    /* 712 */ N1_T; r = N1_ADD(v[0], N1_IN(N1_BC(15, 1))); N1_MAC(2); vi[6] = (uint16_t)(N1_W(N1_MEM(vi[14]), 1)); v[31] = N1_SEL(2, r, v[31]);
+              if (N1_CHECK(N1_BADL(v[23], 1))) { N1_MS(0, 0, 1, 9); N1_MS(1, 1, 3, 8); N1_MS(2, 2, 3, 7); N1_MS(3, 3, 1, 5); N1_MS(4, 4, 1, 4); N1_MF(5); N1_BAIL(0x712); }
+    /* 712 */ N1_T; r = N1_ADD(v[0], N1_BC(15, 1)); N1_MP(5); vi[6] = (uint16_t)(N1_W(N1_MEM(vi[14]), 1)); v[31] = N1_SEL(2, r, v[31]);
     /* 713 */ N1_T; { const uint8_t *m = N1_MEM(vi[14]); v[30] = N1_LQ(m, v[30], 3); vi[14] = (uint16_t)(vi[14] + 1); }
+              if (N1_CHECK(N1_BADL(v[30], 3))) { N1_MS(0, 0, 1, 11); N1_MS(1, 1, 3, 10); N1_MS(2, 2, 3, 9); N1_MS(3, 3, 1, 7); N1_MS(4, 4, 1, 6); N1_MS(5, 5, 2, 1); N1_MF(6); N1_BAIL(0x714); }
+              N1_MS(0, 0, 1, 11); N1_MS(1, 1, 3, 10); N1_MS(2, 2, 3, 9); N1_MS(3, 3, 1, 7); N1_MS(4, 4, 1, 6); N1_MS(5, 5, 2, 1); N1_MF(6);
 L_714:
     /* 714 */ N1_T; vi[2] = (uint16_t)(u->top);
     /* 715 */ N1_T; vi[5] = (uint16_t)(7);
@@ -1665,81 +1814,97 @@ L_714:
     /* 71C */ N1_T; { uint8_t *m = N1_MEM(vi[4]); N1_SQ(m, v[4], 15); vi[4] = (uint16_t)(vi[4] + 1); }
     /* 71D */ N1_T; { uint8_t *m = N1_MEM(vi[4]); N1_SQ(m, v[19], 15); vi[4] = (uint16_t)(vi[4] + 1); }
 L_71E:
-    /* 71E */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MAC(15); { const uint8_t *m = N1_MEM(vi[2]); v[20] = N1_LQ(m, v[20], 14); vi[2] = (uint16_t)(vi[2] + 1); } v[29] = r;
+    /* 71E */ N1_T; r = N1_MUL(v[0], N1_BC(0, 0)); N1_MP(0); { const uint8_t *m = N1_MEM(vi[2]); v[20] = N1_LQ(m, v[20], 14); vi[2] = (uint16_t)(vi[2] + 1); } v[29] = r;
     /* 71F */ N1_T; r = v4_itof(v[13], 0); { const uint8_t *m = N1_MEM(vi[2]); v[21] = N1_LQ(m, v[21], 15); vi[2] = (uint16_t)(vi[2] + 1); } v[20] = N1_SEL(1, r, v[20]);
-    /* 720 */ N1_T; r = N1_ADD(v[0], N1_BC(0, 3)); N1_MAC(12); vi[8] = (uint16_t)(N1_W(N1_MEM(vi[2]), 2)); v[10] = N1_SEL(12, r, v[10]);
-    /* 721 */ N1_T; r = N1_ADD(v[0], N1_BC(0, 3)); N1_MAC(4); vi[9] = (uint16_t)(N1_W(N1_MEM(vi[2]), 3)); v[11] = N1_SEL(4, r, v[11]);
-    /* 722 */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MAC(8); { const uint8_t *m = N1_MEM(vi[2]); v[12] = N1_LQ(m, v[12], 12); vi[2] = (uint16_t)(vi[2] + 1); } v[11] = N1_SEL(8, r, v[11]);
+    /* 720 */ N1_T; r = N1_ADD(v[0], N1_BC(0, 3)); N1_MP(1); vi[8] = (uint16_t)(N1_W(N1_MEM(vi[2]), 2)); v[10] = N1_SEL(12, r, v[10]);
+    /* 721 */ N1_T; r = N1_ADD(v[0], N1_BC(0, 3)); N1_MP(2); vi[9] = (uint16_t)(N1_W(N1_MEM(vi[2]), 3)); v[11] = N1_SEL(4, r, v[11]);
+    /* 722 */ N1_T; r = N1_SUB(v[0], N1_BC(0, 3)); N1_MP(3); { const uint8_t *m = N1_MEM(vi[2]); v[12] = N1_LQ(m, v[12], 12); vi[2] = (uint16_t)(vi[2] + 1); } v[11] = N1_SEL(8, r, v[11]);
     /* 723 */ N1_T; r = v4_itof(v[20], 0); { const uint8_t *m = N1_MEM(vi[2]); v[17] = N1_LQ(m, v[17], 15); vi[2] = (uint16_t)(vi[2] + 1); } v[20] = N1_SEL(14, r, v[20]);
     /* 724 */ N1_T; r = v4_itof(v[21], 4); vi[8] = (uint16_t)(vi[8] + vi[7]); v[21] = r;
     /* 725 */ N1_T; vi[8] = (uint16_t)(vi[8] & vi[6]);
     /* 726 */ N1_T; r = v4_itof(v[12], 0); vi[10] = (uint16_t)(5); v[12] = N1_SEL(12, r, v[12]);
-    /* 727 */ N1_T; r = N1_SUB(N1_IN(v[15]), v[20]); N1_MAC(10); vi[11] = (uint16_t)(vi[14] + 12); v[16] = N1_SEL(10, r, v[16]);
+    /* 727 */ N1_T; r = N1_SUB(v[15], v[20]); N1_MP(4); vi[11] = (uint16_t)(vi[14] + 12); v[16] = N1_SEL(10, r, v[16]);
+              N1_MS(0, 0, 15, 9); N1_MS(1, 1, 12, 7); N1_MS(2, 2, 4, 6); N1_MS(3, 3, 8, 5); N1_MS(4, 4, 10, 0); N1_MF(5);
 L_728:
     /* 728 */ N1_T; vi[1] = (uint16_t)(vi[8] - vi[9]);
     /* 729 */ N1_T;
     /* 72A */ N1_T; t = (int16_t)vi[1] <= 0;
               N1_T;  /* delay slot */
               if (t) { goto L_735; }
-    /* 72C */ N1_T; r = N1_ADD(v[21], N1_BC(0, 0)); N1_MAC(15); v[22] = N1_SEL(8, V4_SET1((uint32_t)(int32_t)(int16_t)vi[9]), v[22]); v[27] = r;
-    /* 72D */ N1_T; r = N1_ADD(v[20], v[29]); N1_MAC(15); { const uint8_t *m = N1_MEM(vi[11]); v[5] = N1_LQ(m, v[5], 15); vi[11] = (uint16_t)(vi[11] + 1); } v[20] = r;
+    /* 72C */ N1_T; r = N1_ADD(v[21], N1_BC(0, 0)); N1_MP(0); v[22] = N1_SEL(8, V4_SET1((uint32_t)(int32_t)(int16_t)vi[9]), v[22]); v[27] = r;
+    /* 72D */ N1_T; r = N1_ADD(v[20], v[29]); N1_MP(1); { const uint8_t *m = N1_MEM(vi[11]); v[5] = N1_LQ(m, v[5], 15); vi[11] = (uint16_t)(vi[11] + 1); } v[20] = r;
+              if (N1_CHECK(N1_BADL(v[5], 15))) { N1_MS(0, 0, 15, 1); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x72E); }
     /* 72E */ N1_T; { const uint8_t *m = N1_MEM(vi[11]); v[6] = N1_LQ(m, v[6], 15); vi[11] = (uint16_t)(vi[11] + 1); }
+              if (N1_CHECK(N1_BADL(v[6], 15))) { N1_MS(0, 0, 15, 2); N1_MS(1, 1, 15, 1); N1_MF(2); N1_BAIL(0x72F); }
     /* 72F */ N1_T; vi[8] = (uint16_t)(0 + vi[1]);
     /* 730 */ N1_T; r = v4_itof(v[22], 0); vi[9] = (uint16_t)(N1_LANE(17, 0)); v[22] = N1_SEL(8, r, v[22]);
     /* 731 */ N1_T; vi[10] = (uint16_t)(vi[10] - 1);
-    /* 732 */ N1_T; r = N1_ADD(N1_IN(v[6]), N1_BC(0, 0)); N1_MAC(15); acc = r;
-    /* 733 */ N1_T; r = N1_ADD(acc, N1_MUL(v[21], N1_IN(v[5]))); N1_MAC(15); t = (int16_t)vi[10] > 0; v[21] = r;
-              N1_T; r = N1_MUL(v[27], N1_BC(22, 0)); N1_MAC(15); v[17] = N1_SEL(15, N1_ROT(v[17]), v[17]); v[29] = r;  /* delay slot */
-              if (t) { N1_CAP(0x728); goto L_728; }
+    /* 732 */ N1_T; r = N1_ADD(v[6], N1_BC(0, 0)); N1_MP(2); acc = r;
+    /* 733 */ N1_T; r = N1_ADD(acc, N1_MUL(v[21], v[5])); N1_MP(3); t = (int16_t)vi[10] > 0; v[21] = r;
+              N1_T; r = N1_MUL(v[27], N1_BC(22, 0)); N1_MP(4); v[17] = N1_SEL(15, N1_ROT(v[17]), v[17]); v[29] = r;  /* delay slot */
+              if (t) { N1_MS(0, 0, 15, 8); N1_MS(1, 1, 15, 7); N1_MS(2, 2, 15, 2); N1_MS(3, 3, 15, 1); N1_MS(4, 4, 15, 0); N1_MF(5); N1_CAP(0x728); goto L_728; }
+              N1_MS(0, 0, 15, 8); N1_MS(1, 1, 15, 7); N1_MS(2, 2, 15, 2); N1_MS(3, 3, 15, 1); N1_MS(4, 4, 15, 0); N1_MF(5);
 L_735:
-    /* 735 */ N1_T; r = N1_MUL(N1_IN(v[16]), N1_IN(N1_BC(30, 2))); N1_MAC(10); v[22] = N1_SEL(8, V4_SET1((uint32_t)(int32_t)(int16_t)vi[8]), v[22]); v[16] = N1_SEL(10, r, v[16]);
+    /* 735 */ N1_T; r = N1_MUL(v[16], N1_BC(30, 2)); N1_MP(0); v[22] = N1_SEL(8, V4_SET1((uint32_t)(int32_t)(int16_t)vi[8]), v[22]); v[16] = N1_SEL(10, r, v[16]);
     /* 736 */ N1_T;
     /* 737 */ N1_T; vi[10] = (uint16_t)(128);
     /* 738 */ N1_T; vi[11] = (uint16_t)(32);
-    /* 739 */ N1_T; r = v4_ftoi(v[16], 0); N1_MACSYNC(); vi[8] = (uint16_t)(mac_now(u) & vi[10]); v[16] = N1_SEL(10, r, v[16]);
+    /* 739 */ N1_T; r = v4_ftoi(v[16], 0); N1_MS(0, 0, 10, 4); N1_MF(1); N1_MACSYNC(); vi[8] = (uint16_t)(mac_now(u) & vi[10]); v[16] = N1_SEL(10, r, v[16]);
     /* 73A */ N1_T; r = v4_itof(v[22], 0); N1_MACSYNC(); vi[9] = (uint16_t)(mac_now(u) & vi[11]); v[22] = N1_SEL(8, r, v[22]);
-    /* 73B */ N1_T; r = N1_ADD(v[20], v[29]); N1_MAC(15); t = vi[8] == 0; acc = r;
+    /* 73B */ N1_T; r = N1_ADD(v[20], v[29]); N1_MP(0); t = vi[8] == 0; acc = r;
               N1_T;  /* delay slot */
-              if (t) { goto L_73E; }
-    /* 73D */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[1]), N1_IN(N1_BC(30, 3)))); N1_MAC(8); acc = N1_SEL(8, r, acc);
+              if (t) { N1_MS(0, 0, 15, 1); N1_MF(1); goto L_73E; }
+    /* 73D */ N1_T; r = N1_SUB(acc, N1_MUL(v[1], N1_BC(30, 3))); N1_MP(1); acc = N1_SEL(8, r, acc);
+              N1_MS(0, 0, 15, 2); N1_MS(1, 1, 8, 0); N1_MF(2);
 L_73E:
     /* 73E */ N1_T; r = v4_itof(v[16], 0); t = vi[9] == 0; v[16] = N1_SEL(10, r, v[16]);
               N1_T;  /* delay slot */
               if (t) { goto L_741; }
-    /* 740 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[1]), N1_IN(N1_BC(30, 3)))); N1_MAC(2); acc = N1_SEL(2, r, acc);
+    /* 740 */ N1_T; r = N1_SUB(acc, N1_MUL(v[1], N1_BC(30, 3))); N1_MP(0); acc = N1_SEL(2, r, acc);
+              N1_MS(0, 0, 2, 0); N1_MF(1);
 L_741:
-    /* 741 */ N1_T; r = N1_MUL(N1_IN(v[10]), N1_IN(v[12])); N1_MAC(12); v[18] = N1_LQ(N1_MEM((int32_t)vi[14] + 8), v[18], 10); v[10] = N1_SEL(12, r, v[10]);
-    /* 742 */ N1_T; r = N1_MUL(N1_IN(v[11]), N1_IN(v[12])); N1_MAC(12); v[11] = N1_SEL(12, r, v[11]);
-    /* 743 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[16]), N1_IN(N1_BC(30, 3)))); N1_MAC(10); v[5] = N1_LQ(N1_MEM(vi[14]), v[5], 15); acc = N1_SEL(10, r, acc);
-    /* 744 */ N1_T; r = N1_ADD(acc, N1_MUL(v[21], N1_BC(22, 0))); N1_MAC(15); v[6] = N1_LQ(N1_MEM((int32_t)vi[14] + 1), v[6], 15); acc = r;
-    /* 745 */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[18]), N1_BC(0, 3))); N1_MAC(10); v[7] = N1_LQ(N1_MEM((int32_t)vi[14] + 2), v[7], 15); v[18] = N1_SEL(10, r, v[18]);
-    /* 746 */ N1_T; r = N1_ADD(acc, N1_MUL(v[0], N1_BC(0, 0))); N1_MAC(15); v[8] = N1_LQ(N1_MEM((int32_t)vi[14] + 3), v[8], 15); v[20] = r;
+    /* 741 */ N1_T; r = N1_MUL(v[10], v[12]); N1_MP(0); v[18] = N1_LQ(N1_MEM((int32_t)vi[14] + 8), v[18], 10); v[10] = N1_SEL(12, r, v[10]);
+              if (N1_CHECK(N1_BADL(v[18], 10))) { N1_MS(0, 0, 12, 0); N1_MF(1); N1_BAIL(0x742); }
+    /* 742 */ N1_T; r = N1_MUL(v[11], v[12]); N1_MP(1); v[11] = N1_SEL(12, r, v[11]);
+    /* 743 */ N1_T; r = N1_ADD(acc, N1_MUL(v[16], N1_BC(30, 3))); N1_MP(2); v[5] = N1_LQ(N1_MEM(vi[14]), v[5], 15); acc = N1_SEL(10, r, acc);
+              if (N1_CHECK(N1_BADL(v[5], 15))) { N1_MS(0, 0, 12, 2); N1_MS(1, 1, 12, 1); N1_MS(2, 2, 10, 0); N1_MF(3); N1_BAIL(0x744); }
+    /* 744 */ N1_T; r = N1_ADD(acc, N1_MUL(v[21], N1_BC(22, 0))); N1_MP(3); v[6] = N1_LQ(N1_MEM((int32_t)vi[14] + 1), v[6], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[6], 15))) { N1_MS(0, 0, 12, 3); N1_MS(1, 1, 12, 2); N1_MS(2, 2, 10, 1); N1_MS(3, 3, 15, 0); N1_MF(4); N1_BAIL(0x745); }
+    /* 745 */ N1_T; r = N1_ADD(acc, N1_MUL(v[18], N1_BC(0, 3))); N1_MP(4); v[7] = N1_LQ(N1_MEM((int32_t)vi[14] + 2), v[7], 15); v[18] = N1_SEL(10, r, v[18]);
+              if (N1_CHECK(N1_BADL(v[7], 15))) { N1_MS(0, 0, 12, 4); N1_MS(1, 1, 12, 3); N1_MS(2, 2, 10, 2); N1_MS(3, 3, 15, 1); N1_MS(4, 4, 10, 0); N1_MF(5); N1_BAIL(0x746); }
+    /* 746 */ N1_T; r = N1_ADD(acc, N1_MUL(v[0], N1_BC(0, 0))); N1_MP(5); v[8] = N1_LQ(N1_MEM((int32_t)vi[14] + 3), v[8], 15); v[20] = r;
+              if (N1_CHECK(N1_BADL(v[8], 15))) { N1_MS(0, 0, 12, 5); N1_MS(1, 1, 12, 4); N1_MS(2, 2, 10, 3); N1_MS(3, 3, 15, 2); N1_MS(4, 4, 10, 1); N1_MS(5, 5, 15, 0); N1_MF(6); N1_BAIL(0x747); }
     /* 747 */ N1_T; vi[10] = (uint16_t)(3);
     /* 748 */ N1_T; vi[11] = (uint16_t)(vi[14] + 9);
+              N1_MS(0, 0, 12, 7); N1_MS(1, 1, 12, 6); N1_MS(2, 2, 10, 5); N1_MS(3, 3, 15, 4); N1_MS(4, 4, 10, 3); N1_MS(5, 5, 15, 2); N1_MF(6);
 L_749:
-    /* 749 */ N1_T; r = N1_MUL(N1_IN(v[5]), N1_BC(18, 0)); N1_MAC(15); v[17] = N1_SEL(15, v[1], v[17]); acc = r;
-    /* 74A */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[6]), N1_BC(20, 1))); N1_MAC(15); v[16] = N1_LQ(N1_MEM((int32_t)vi[14] + 5), v[16], 15); acc = r;
-    /* 74B */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[7]), N1_BC(18, 2))); N1_MAC(15); v[12] = N1_LQ(N1_MEM((int32_t)vi[14] + 6), v[12], 15); acc = r;
-    /* 74C */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[8]), N1_BC(0, 3))); N1_MAC(15); v[21] = N1_LQ(N1_MEM((int32_t)vi[14] + 7), v[21], 15); v[27] = r;
+    /* 749 */ N1_T; r = N1_MUL(v[5], N1_BC(18, 0)); N1_MP(0); v[17] = N1_SEL(15, v[1], v[17]); acc = r;
+    /* 74A */ N1_T; r = N1_ADD(acc, N1_MUL(v[6], N1_BC(20, 1))); N1_MP(1); v[16] = N1_LQ(N1_MEM((int32_t)vi[14] + 5), v[16], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[16], 5))) { N1_MS(0, 0, 15, 1); N1_MS(1, 1, 15, 0); N1_MF(2); N1_BAIL(0x74B); }
+    /* 74B */ N1_T; r = N1_ADD(acc, N1_MUL(v[7], N1_BC(18, 2))); N1_MP(2); v[12] = N1_LQ(N1_MEM((int32_t)vi[14] + 6), v[12], 15); acc = r;
+              if (N1_CHECK(N1_BADL(v[12], 3))) { N1_MS(0, 0, 15, 2); N1_MS(1, 1, 15, 1); N1_MS(2, 2, 15, 0); N1_MF(3); N1_BAIL(0x74C); }
+    /* 74C */ N1_T; r = N1_ADD(acc, N1_MUL(v[8], N1_BC(0, 3))); N1_MP(3); v[21] = N1_LQ(N1_MEM((int32_t)vi[14] + 7), v[21], 15); v[27] = r;
     /* 74D */ N1_T;
     /* 74E */ N1_T;
-    /* 74F */ N1_T; r = N1_ADD(v[20], N1_BC(0, 0)); N1_MAC(1); acc = N1_SEL(1, r, acc);
-    /* 750 */ N1_T; r = N1_SUB(acc, N1_MUL(N1_IN(v[15]), v[27])); N1_MAC(1); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(27, 3)), 7); v[29] = N1_SEL(1, r, v[29]);
-    /* 751 */ N1_T; r = N1_SUB(v[27], N1_IN(v[10])); N1_MAC(14); v[23] = N1_SEL(14, r, v[23]);
-    /* 752 */ N1_T; r = N1_ADD(v[27], N1_IN(v[10])); N1_MAC(14); v[26] = N1_SEL(14, r, v[26]);
-    /* 753 */ N1_T; r = N1_SUB(v[27], N1_IN(v[11])); N1_MAC(14); v[24] = N1_SEL(14, r, v[24]);
+    /* 74F */ N1_T; r = N1_ADD(v[20], N1_BC(0, 0)); N1_MP(4); acc = N1_SEL(1, r, acc);
+    /* 750 */ N1_T; r = N1_SUB(acc, N1_MUL(v[15], v[27])); N1_MP(5); QSETF(v1_div(N1_LANE(0, 3), N1_LANE(27, 3)), 7); v[29] = N1_SEL(1, r, v[29]);
+    /* 751 */ N1_T; r = N1_SUB(v[27], v[10]); N1_MP(6); v[23] = N1_SEL(14, r, v[23]);
+    /* 752 */ N1_T; r = N1_ADD(v[27], v[10]); N1_MP(7); v[26] = N1_SEL(14, r, v[26]);
+    /* 753 */ N1_T; r = N1_SUB(v[27], v[11]); N1_MP(0); v[24] = N1_SEL(14, r, v[24]);
     /* 754 */ N1_T; r = v4_ftoi(v[29], 0); v[29] = N1_SEL(1, r, v[29]);
-    /* 755 */ N1_T; r = N1_ADD(v[27], N1_IN(v[11])); N1_MAC(14); v[25] = N1_SEL(14, r, v[25]);
-    /* 756 */ N1_T; r = N1_SUB(v[0], N1_IN(v[17])); N1_MAC(14); acc = N1_SEL(14, r, acc);
-    /* 757 */ N1_T; r = N1_MUL(N1_IN(v[23]), N1_IN(N1_Q)); N1_MAC(14); v[23] = N1_SEL(14, r, v[23]);
-    /* 758 */ N1_T; r = N1_MUL(N1_IN(v[26]), N1_IN(N1_Q)); N1_MAC(14); vi[8] = (uint16_t)(N1_LANE(29, 3)); v[26] = N1_SEL(14, r, v[26]);
-    /* 759 */ N1_T; r = N1_MUL(N1_IN(v[24]), N1_IN(N1_Q)); N1_MAC(14); v[24] = N1_SEL(14, r, v[24]);
-    /* 75A */ N1_T; r = N1_MUL(N1_IN(v[25]), N1_IN(N1_Q)); N1_MAC(14); v[17] = N1_LQ(N1_MEM((int32_t)vi[14] + 4), v[17], 15); v[25] = N1_SEL(14, r, v[25]);
-    /* 75B */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), N1_IN(v[23]))); N1_MAC(14); v[22] = N1_SEL(14, r, v[22]);
-    /* 75C */ N1_T; r = N1_ADD(acc, N1_MUL(N1_IN(v[31]), N1_IN(v[26]))); N1_MAC(14); t = (int16_t)vi[8] >= 0; v[27] = N1_SEL(14, r, v[27]);
+    /* 755 */ N1_T; r = N1_ADD(v[27], v[11]); N1_MP(1); v[25] = N1_SEL(14, r, v[25]);
+    /* 756 */ N1_T; r = N1_SUB(v[0], v[17]); N1_MP(2); acc = N1_SEL(14, r, acc);
+    /* 757 */ N1_T; r = N1_MUL(v[23], N1_Q); N1_MP(3); v[23] = N1_SEL(14, r, v[23]);
+    /* 758 */ N1_T; r = N1_MUL(v[26], N1_Q); N1_MP(4); vi[8] = (uint16_t)(N1_LANE(29, 3)); v[26] = N1_SEL(14, r, v[26]);
+    /* 759 */ N1_T; r = N1_MUL(v[24], N1_Q); N1_MP(5); v[24] = N1_SEL(14, r, v[24]);
+    /* 75A */ N1_T; r = N1_MUL(v[25], N1_Q); N1_MP(6); v[17] = N1_LQ(N1_MEM((int32_t)vi[14] + 4), v[17], 15); v[25] = N1_SEL(14, r, v[25]);
+    /* 75B */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[23])); N1_MP(7); v[22] = N1_SEL(14, r, v[22]);
+    /* 75C */ N1_T; r = N1_ADD(acc, N1_MUL(v[31], v[26])); N1_MP(0); t = (int16_t)vi[8] >= 0; v[27] = N1_SEL(14, r, v[27]);
               N1_T; r = v4_ftoi(v[23], 4); { const uint8_t *m = N1_MEM(vi[11]); v[18] = N1_LQ(m, v[18], 10); vi[11] = (uint16_t)(vi[11] + 1); } v[23] = N1_SEL(14, r, v[23]);  /* delay slot */
-              if (t) { goto L_75F; }
+              if (N1_CHECK(N1_BADL(v[18], 10))) { N1_MS(9, 1, 14, 8); N1_MS(10, 2, 14, 7); N1_MS(11, 3, 14, 6); N1_MS(12, 4, 14, 5); N1_MS(13, 5, 14, 4); N1_MS(14, 6, 14, 3); N1_MS(15, 7, 14, 2); N1_MS(16, 0, 14, 1); N1_MF(17); N1_BAIL(t ? 0x75F : 0x75E); }
+              if (t) { N1_MS(9, 1, 14, 8); N1_MS(10, 2, 14, 7); N1_MS(11, 3, 14, 6); N1_MS(12, 4, 14, 5); N1_MS(13, 5, 14, 4); N1_MS(14, 6, 14, 3); N1_MS(15, 7, 14, 2); N1_MS(16, 0, 14, 1); N1_MF(17); goto L_75F; }
     /* 75E */ N1_T; vi[8] = (uint16_t)(0 + 0);
+              N1_MS(9, 1, 14, 9); N1_MS(10, 2, 14, 8); N1_MS(11, 3, 14, 7); N1_MS(12, 4, 14, 6); N1_MS(13, 5, 14, 5); N1_MS(14, 6, 14, 4); N1_MS(15, 7, 14, 3); N1_MS(16, 0, 14, 2); N1_MF(17);
 L_75F:
     /* 75F */ N1_T; r = v4_ftoi(v[24], 4); N1_ISW(N1_MEM(vi[4]), vi[8], 1); v[24] = N1_SEL(14, r, v[24]);
     /* 760 */ N1_T; n1_clip(u, v[22], v[0], cycle); { uint8_t *m = N1_MEM(vi[4]); N1_SQ(m, v[13], 14); vi[4] = (uint16_t)(vi[4] + 1); }
@@ -1750,20 +1915,20 @@ L_75F:
     /* 765 */ N1_T; { uint8_t *m = N1_MEM(vi[4]); N1_SQ(m, v[12], 15); vi[4] = (uint16_t)(vi[4] + 1); }
     /* 766 */ N1_T; clip_now(u, cycle); vi[1] = (uint16_t)((u->clip & 4095u) != 0);
     /* 767 */ N1_T; vi[1] = (uint16_t)(0 - vi[1]);
-    /* 768 */ N1_T; r = N1_ADD(N1_IN(v[18]), v[20]); N1_MAC(10); N1_ISW(N1_MEM(vi[4]), vi[1], 1); v[18] = N1_SEL(10, r, v[18]);
+    /* 768 */ N1_T; r = N1_ADD(v[18], v[20]); N1_MP(0); N1_ISW(N1_MEM(vi[4]), vi[1], 1); v[18] = N1_SEL(10, r, v[18]);
     /* 769 */ N1_T; { uint8_t *m = N1_MEM(vi[4]); N1_SQ(m, v[25], 14); vi[4] = (uint16_t)(vi[4] + 1); }
     /* 76A */ N1_T; { uint8_t *m = N1_MEM(vi[4]); N1_SQ(m, v[21], 15); vi[4] = (uint16_t)(vi[4] + 1); }
     /* 76B */ N1_T; N1_ISW(N1_MEM(vi[4]), vi[1], 1);
     /* 76C */ N1_T; { uint8_t *m = N1_MEM(vi[4]); N1_SQ(m, v[26], 14); vi[4] = (uint16_t)(vi[4] + 1); }
     /* 76D */ N1_T; t = vi[10] != 0;
               N1_T; vi[10] = (uint16_t)(vi[10] - 1);  /* delay slot */
-              if (t) { N1_CAP(0x749); goto L_749; }
+              if (t) { N1_MS(0, 0, 10, 6); N1_MF(1); N1_CAP(0x749); goto L_749; }
     /* 76F */ N1_T; t = vi[5] != 0;
               N1_T; vi[5] = (uint16_t)(vi[5] - 1);  /* delay slot */
-              if (t) { N1_CAP(0x71E); goto L_71E; }
+              if (t) { N1_MS(0, 0, 10, 8); N1_MF(1); N1_CAP(0x71E); goto L_71E; }
     /* 771 */ N1_T; N1_KICK(vi[3]);
               N1_T;  /* delay slot */
-              u->pc = 0x773; goto end;
+              N1_MS(0, 0, 10, 10); N1_MF(1); u->pc = 0x773; goto end;
 L_773:
     /* 773 */ N1_T;
               N1_T;  /* delay slot */
@@ -1790,16 +1955,18 @@ L_780:
     /* 788 */ N1_T; v[5] = N1_LQ(N1_MEM((int32_t)vi[5] + 8), v[5], 15);
     /* 789 */ N1_T; v[6] = N1_LQ(N1_MEM((int32_t)vi[5] + 9), v[6], 15);
     /* 78A */ N1_T; v[7] = N1_LQ(N1_MEM((int32_t)vi[5] + 10), v[7], 15);
+              if (N1_CHECK(N1_BADL(v[7], 1))) { N1_BAIL(0x78B); }
     /* 78B */ N1_T; v[8] = N1_LQ(N1_MEM((int32_t)vi[5] + 11), v[8], 15);
     /* 78C */ N1_T; v[28] = N1_LQ(N1_MEM((int32_t)vi[5] + 12), v[28], 15);
     /* 78D */ N1_T; v[29] = N1_LQ(N1_MEM((int32_t)vi[5] + 13), v[29], 15);
-    /* 78E */ N1_T; r = N1_ADD(v[0], N1_IN(N1_BC(7, 3))); N1_MAC(2); v[30] = N1_LQ(N1_MEM((int32_t)vi[5] + 14), v[30], 15); v[31] = N1_SEL(2, r, v[31]);
+    /* 78E */ N1_T; r = N1_ADD(v[0], N1_BC(7, 3)); N1_MP(0); v[30] = N1_LQ(N1_MEM((int32_t)vi[5] + 14), v[30], 15); v[31] = N1_SEL(2, r, v[31]);
     /* 78F */ N1_T; v[21] = N1_LQ(N1_MEM((int32_t)vi[5] + 15), v[21], 15);
     /* 790 */ N1_T; vi[7] = (uint16_t)(774);
     /* 791 */ N1_T;
               N1_T;  /* delay slot */
-              u->pc = 0x793; goto end;
+              N1_MS(0, 0, 2, 4); N1_MF(1); u->pc = 0x793; goto end;
     N1_END;
+    N1_BAILOUT;
 }
 
 const int gVu1NativeProgs = 15;
