@@ -1053,20 +1053,21 @@ typedef struct TcSlot {
     uint64_t checked;       /* sGenClock when last found current */
     uint32_t flushes;       /* sFlushes when last drawn: queued draws read it until the next flush */
     uint32_t pages[16];
-    int used, placed, direct; /* placed: it has a rectangle; direct: in a target's pages, read from GS memory */
+    int used, placed, direct; /* placed: it has a rectangle; direct: read from GS memory (in pages a target draws) */
+    int inRt;               /* in a target's pages (TTT_GS_TEXTARGET): decoded again after each resolve of them */
     int ax, ay, w, h;       /* its rectangle in the atlas */
 } TcSlot;
 #define TC_SLOTS 4096
 static TcSlot sTcSlot[TC_SLOTS];
 static struct { uint64_t k0, k1, k2, clock; int slot; } sTcLast = {0, 0, 0, 0, -1};
 static TcSlot *sTcDrawn;    /* the entry tc_lookup last returned: prim marks it drawn once the primitive is queued */
-static int sTcOn, sTcCheck, sTcW, sTcH, sTcNextY;
+static int sTcOn, sTcCheck, sTcTarget, sTcW, sTcH, sTcNextY; /* sTcTarget: TTT_GS_TEXTARGET (tc_lookup, tc_narrow) */
 static struct { int y, x; } sTcShelf[11];  /* per height class (1 << c rows): the open shelf (y < 0: none) */
 static GLuint sTcTex, sTcFbo, sTcQuery, sProgTexDecode;
 static struct { GLint rect, target, arg, org; } uTexDecode;
 static uint32_t sPalEpoch;  /* bumped when the CLUT rows start again from 0 */
 static uint32_t sFlushes;   /* flushes so far */
-static struct { uint32_t decodes, hits, direct, resets, checked, differing; uint64_t texels; } sTcStat;
+static struct { uint32_t decodes, rtDecodes, hits, direct, resets, checked, differing; uint64_t texels, rtTexels; } sTcStat;
 
 /* ------------------------------------------------------------------------------------------------ helpers */
 
@@ -2731,11 +2732,10 @@ static int self_may(const Draw *d, int rt) {
              !(r->psm == d->tpsm || (r->psm == 0x00 && d->tpsm == 0x01)));
 }
 
-/* (only where self_may) */
-static int self_source(const Draw *d, const Cmd *c, int rt) {
-    const Rt *r = &sRt[rt];
+/* The texels primitive c may read after the wrap modes, as self_source bounds them: u[0]..u[1], t[0]..t[1]. */
+static void prim_texels(const Draw *d, const Cmd *c, int *u, int *t) {
     const Vtx *v = c->u.prim.v;
-    int n = c->type == CMD_TRIANGLE ? 3 : 2, known = 0, i, u[2], t[2];
+    int n = c->type == CMD_TRIANGLE ? 3 : 2, known = 0, i;
     int32_t u0 = 0, u1 = 0, t0 = 0, t1 = 0;
     if ((c->type == CMD_SPRITE || c->type == CMD_TRIANGLE) && d->fst) {
         u0 = u1 = v[0].u;
@@ -2765,6 +2765,13 @@ static int self_source(const Draw *d, const Cmd *c, int rt) {
     }
     self_axis(d->wms, d->tw, d->minu, d->maxu, known, u0, u1, d->filter != 0, &u[0], &u[1]);
     self_axis(d->wmt, d->th, d->minv, d->maxv, known, t0, t1, d->filter != 0, &t[0], &t[1]);
+}
+
+/* (only where self_may) */
+static int self_source(const Draw *d, const Cmd *c, int rt) {
+    const Rt *r = &sRt[rt];
+    int u[2], t[2];
+    prim_texels(d, c, u, t);
     return u[0] >= 0 && u[1] <= r->w - 1 && t[0] >= 0 && t[1] <= (int)r->rows - 1 ? rt : -1;
 }
 
@@ -2990,7 +2997,7 @@ static void tc_keys(const Draw *d, TcKeys *q) {
     q->k1 = (uint64_t)q->x0 | (uint64_t)q->y0 << 11 | (uint64_t)q->w << 22 | (uint64_t)q->h << 33;
 }
 
-static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q) {
+static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q, int rt) {
     uint32_t x0 = q->x0, y0 = q->y0, w = q->w, h = q->h, i, hash;
     uint64_t k0 = q->k0, k1 = q->k1, k2 = 0;
     TcSlot *t;
@@ -3029,9 +3036,13 @@ static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q) {
             }
         }
         if (stale) {
-            t->direct = 0;
+            t->direct = t->inRt = 0;
             for (i = 0; i < MAX_RT && !t->direct; i++) { /* drawn by the game: read as it changes, from GS memory */
-                t->direct = sRt[i].used && set_overlaps(sRt[i].pages, t->pages);
+                int in = sRt[i].used && set_overlaps(sRt[i].pages, t->pages);
+                /* TTT_GS_TEXTARGET 1 and up: decoded too while no target is drawing its pages (the target this
+                   primitive draws into, or one drawn since its last resolve), as a resolve of them changes its pages */
+                t->direct = in && (sTcTarget == 0 || (int)i == rt || sRt[i].dirty);
+                t->inRt |= in;
             }
             if (!t->direct && !t->placed) {
                 if (!tc_place((int)w, (int)h, &t->ax, &t->ay)) {
@@ -3065,6 +3076,8 @@ static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q) {
                 GK_OUT();
                 sTcStat.decodes++;
                 sTcStat.texels += (uint64_t)w * h;
+                sTcStat.rtDecodes += (uint32_t)t->inRt;
+                sTcStat.rtTexels += t->inRt ? (uint64_t)w * h : 0;
             }
             t->stamp = sGenClock;
         }
@@ -3076,12 +3089,44 @@ static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q) {
         sTcLast.slot = (int)(t - sTcSlot);
     }
     if (t->direct) {
-        sTcStat.direct++;
         return 0;
     }
     sTcStat.hits += !stale;
     sTcDrawn = t;
     return 1u << 31 | (uint32_t)(t->ax - (int)x0 + 1024) | (uint32_t)(t->ay - (int)y0 + 1024) << 13;
+}
+
+/* TTT_GS_TEXTARGET 2: a texture whose pages a target is drawing reads GS memory (tc_lookup). When it is another colour
+   target's buffer (the same base and width: the game reading a finished frame while it draws the next picture, as its
+   flicker filter does) and the texels primitive c reads (prim_texels) lie inside that target, an entry of the target's
+   rectangle alone serves it: its pages are that target's, decoded again after a resolve of them. 0: GS memory. */
+static uint32_t tc_narrow(const Draw *d, const Cmd *c, int palRow, const TcKeys *q, int rt) {
+    const Rt *r = NULL;
+    TcKeys n;
+    int i, u[2], t[2];
+    uint32_t x1, y1;
+    for (i = 0; i < MAX_RT && r == NULL; i++) {
+        if (sRt[i].used && !sRt[i].depth && i != rt && sRt[i].bp == d->tbp && sRt[i].bw == (d->tbw != 0 ? d->tbw : 1u)) {
+            r = &sRt[i];
+        }
+    }
+    if (r == NULL) {
+        return 0;
+    }
+    x1 = q->x0 + q->w < (uint32_t)r->w ? q->x0 + q->w : (uint32_t)r->w;
+    y1 = q->y0 + q->h < r->rows ? q->y0 + q->h : r->rows;
+    if (q->x0 >= x1 || q->y0 >= y1) {
+        return 0;
+    }
+    prim_texels(d, c, u, t);
+    if (u[0] < (int)q->x0 || u[1] >= (int)x1 || t[0] < (int)q->y0 || t[1] >= (int)y1) {
+        return 0;
+    }
+    n = *q;
+    n.w = x1 - q->x0;
+    n.h = y1 - q->y0;
+    n.k1 = (uint64_t)n.x0 | (uint64_t)n.y0 << 11 | (uint64_t)n.w << 22 | (uint64_t)n.h << 33;
+    return tc_lookup(d, palRow, &n, rt);
 }
 
 /* A sprite that covers the first or the last pixel of a widescreen target's row (w wide, margins m) goes on to the
@@ -3307,7 +3352,11 @@ static void prim(const Cmd *c) {
             repl = tp_lookup(d, palRow, &replS[0], &replS[1]);
         }
         if (sTcOn && src < 0 && repl == 0) {
-            tc = tc_lookup(d, palRow, &sSame.tc);
+            tc = tc_lookup(d, palRow, &sSame.tc, rt);
+            if (tc == 0 && sTcTarget >= 2) {
+                tc = tc_narrow(d, c, palRow, &sSame.tc, rt);
+            }
+            sTcStat.direct += tc == 0;
         }
     }
     /* The game's flicker filter: its frame (448 lines) copied into the display buffer (224) by UV sprites, two lines
@@ -4734,6 +4783,9 @@ int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen) {
         sTcOn = (e == NULL || strcmp(e, "0") != 0) && max >= 2048;
         e = getenv("TTT_GS_TEXCHECK");
         sTcCheck = sTcOn && e != NULL && atoi(e) > 0;
+        e = getenv("TTT_GS_TEXTARGET"); /* textures in targets' pages: 0 GS memory, 1 cached while no target draws them
+                                           (default), 2 also a finished target's rectangle read while another is drawn */
+        sTcTarget = e == NULL || *e == 0 ? 1 : atoi(e) < 0 ? 0 : atoi(e) > 2 ? 2 : atoi(e);
         memset(&sTcStat, 0, sizeof sTcStat);
         memset(sTcSlot, 0, sizeof sTcSlot);
         for (k = 0; k < 11; k++) {
@@ -4939,9 +4991,11 @@ void Gl_Report(void) {
                "uploads without read back %u (%u bit pushes)\n",
                sResBy[0], sResBy[1], sResBy[2], sResBy[3], sResBy[4], sRbBy[0], sRbBy[1], sRbBy[2], sRbBy[3], sRbBy[4],
                sGlStat.uploadBits, sGlStat.bitPushes);
-        printf("ttt: gl: texture cache: %s, %u decodes (%llu texels), %u hits, %u in targets' pages, %u atlas resets; checked %u batches, "
-               "%u differing pixels\n", sTcOn ? "on" : "off", sTcStat.decodes, (unsigned long long)sTcStat.texels, sTcStat.hits,
-               sTcStat.direct, sTcStat.resets, sTcStat.checked, sTcStat.differing);
+        printf("ttt: gl: texture cache: %s, targets' pages %d, %u decodes (%llu texels; in targets' pages %u, %llu texels), %u hits, "
+               "%u read from GS memory (pages a target draws, or too large), %u atlas resets; checked %u batches, %u differing "
+               "pixels\n", sTcOn ? "on" : "off", sTcTarget, sTcStat.decodes, (unsigned long long)sTcStat.texels, sTcStat.rtDecodes,
+               (unsigned long long)sTcStat.rtTexels, sTcStat.hits, sTcStat.direct, sTcStat.resets, sTcStat.checked,
+               sTcStat.differing);
         printf("ttt: gl: snapshots: %llu copies, %llu target pixels copied; checked whole %u, differing %u; at 1x %u primitives "
                "sampled the target they draw into\n", (unsigned long long)sSnapCopies, (unsigned long long)sSnapPixels,
                sSnapChecks, sSnapMismatch, sSelfSnaps);

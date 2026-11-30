@@ -184,10 +184,11 @@ class Video(unittest.TestCase):
         """The report says what started each batch (their sum less the merged ones is the batch count) and ended each
         flush, and the time spent in flushes; TTT_GL_TIMER=1 adds the GPU time per VBlank picture. Neither it nor the
         batching of old hardware (merged blends, TTT_GS_MERGE; depth kept by the last 64 depth writers, TTT_GS_ZSET)
-        changes a picture or the state; the batching makes fewer batches."""
+        nor the texture cache's textures in targets' pages (TTT_GS_TEXTARGET) changes a picture or the state; the batching
+        makes fewer batches."""
         plain, d0 = self.run_gl("plain", TTT_PACE_FROM="100")
         timed, d1 = self.run_gl("timed", TTT_PACE_FROM="100", TTT_GL_TIMER="1")
-        old, d2 = self.run_gl("old", TTT_PACE_FROM="100", TTT_GS_MERGE="0", TTT_GS_ZSET="1")
+        old, d2 = self.run_gl("old", TTT_PACE_FROM="100", TTT_GS_MERGE="0", TTT_GS_ZSET="1", TTT_GS_TEXTARGET="0")
         self.assertEqual(state(timed), state(plain))
         self.assertEqual(state(old), state(plain))
         for name in ("frame_00150.png", "frame_00300.png"):
@@ -207,7 +208,27 @@ class Video(unittest.TestCase):
                                        r"\d+\.\d\d, pictures \d+\.\d\d ms \(swap \d+\.\d\d\); primitives and the rest "
                                        r"\d+\.\d\d ms; waiting for commands \d+\.\d\d ms")
             counts[id(r)] = batches
+            # the texture cache also serves textures in a target's pages (decoded again after a resolve of them) unless
+            # a target is drawing those pages (TTT_GS_TEXTARGET, 1 by default; 0 reads them from GS memory as before):
+            # the decodes in targets' pages are among all the decodes
+            t = re.search(r"ttt: gl: texture cache: on, targets' pages (\d), (\d+) decodes \((\d+) texels; in targets' "
+                          r"pages (\d+), (\d+) texels\), \d+ hits, \d+ read from GS memory \(pages a target draws, or too "
+                          r"large\), \d+ atlas resets; checked \d+ batches, \d+ differing pixels", r.stdout)
+            self.assertIsNotNone(t, r.stdout[-2000:])
+            self.assertEqual(t.group(1), "0" if r is old else "1", t.group(0))
+            self.assertLessEqual(int(t.group(4)), int(t.group(2)), t.group(0))
+            self.assertLessEqual(int(t.group(5)), int(t.group(3)), t.group(0))
+            if r is old:
+                self.assertEqual((t.group(4), t.group(5)), ("0", "0"), t.group(0))
         self.assertLess(counts[id(plain)], counts[id(old)])
+        # TTT_GS_TEXTARGET=2 also caches a finished target read while another one is drawn (an entry of its rectangle):
+        # same pictures and state, and no cached texel differs from GS memory's (TTT_GS_TEXCHECK)
+        narrow, d3 = self.run_gl("narrow", TTT_PACE_FROM="100", TTT_GS_TEXTARGET="2", TTT_GS_TEXCHECK="1")
+        self.assertEqual(state(narrow), state(plain))
+        for name in ("frame_00150.png", "frame_00300.png"):
+            self.assertEqual((d3 / name).read_bytes(), (d0 / name).read_bytes(), name)
+        self.assertRegex(narrow.stdout, r"ttt: gl: texture cache: on, targets' pages 2, .*checked [1-9]\d* batches, "
+                                        r"0 differing pixels")
         for r in (plain, timed):
             f = re.search(r"ttt: gl: (\d+) flushes: (.*); from VBlank 100: \d+\.\d\d ms in flushes per VBlank picture "
                           r"\(\d+\.\d\d uploading\)", r.stdout)
