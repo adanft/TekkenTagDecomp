@@ -69,6 +69,17 @@ class GsSelfTest(unittest.TestCase):
         self.assertGreaterEqual(int(m.group(2)), 40)
         self.assertGreaterEqual(int(m.group(3)), 10000)
 
+    def test_unpack_fast_paths_match_the_general_loop(self):
+        """VIF1 UNPACK's per-format fast paths (T13): every unmasked format, signed and unsigned, with STCYCL writing
+        whole or skipping, short and 256-vector UNPACKs wrapping around the end of VU memory, random data over random
+        memory, leave VU memory exactly as the general loop does."""
+        r = run_ttt(TTT_SELFTEST="gs", TTT_FRAMES="1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        m = re.search(r"ttt: gs self-test: unpack: 16 formats, (\d+) cases, (\d+) differ from the general loop", r.stdout)
+        self.assertIsNotNone(m, r.stdout)
+        self.assertEqual(int(m.group(1)), 16 * 2 * 6 * 3)
+        self.assertEqual(int(m.group(2)), 0)
+
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")
 class Vu1SelfTest(unittest.TestCase):

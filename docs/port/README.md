@@ -339,7 +339,7 @@ wait loops drive the hardware.
 | `plat_libc.c` | newlib's `rand` / `srand` (the executable's 0x40FBD0 / 0x40FBC0) on `_impure_ptr->_rand_next` |
 | `plat_floattest.c` | `TTT_DUMP=<dir>` | Write the displayed picture as `<dir>/frame_<vblank>.png` (8-bit RGB) every `TTT_DUMP_EVERY` VBlanks. Put it under `build/` (ignored by git): the pictures are the game's. |
 | `TTT_DUMP_EVERY=<n>` | The dump's period in VBlanks (default 60). |
-| `TTT_SELFTEST=gs` | GS memory layout of every format, the upload paths, a GIF PACKED packet on the GIF channel (flat, CLUT-textured, blended, depth-tested, scissored sprites, a triangle), the read circuits' merge (ALP / circuit 1 alpha, SLBG, DISPLAY position), VIF1 UNPACK modes / STCYCL / masks / double buffer / MPG, DIRECT and FINISH (`tests/test_port_gs.py`). |
+| `TTT_SELFTEST=gs` | GS memory layout of every format, the upload paths, a GIF PACKED packet on the GIF channel (flat, CLUT-textured, blended, depth-tested, scissored sprites, a triangle), the read circuits' merge (ALP / circuit 1 alpha, SLBG, DISPLAY position), VIF1 UNPACK modes / STCYCL / masks / double buffer / MPG, the per-format UNPACK paths against the general loop (576 random cases, `ttt: gs self-test: unpack: ...`), DIRECT and FINISH (`tests/test_port_gs.py`). |
 | `TTT_SELFTEST=float` |
 | `vu0_micro.c` | VIF0 (MPG uploads) and the VU0 program start (vcallms): the skinning programs in C where micro memory holds them, else `vu_fast.c`; `TTT_VU0_NATIVE`, `TTT_VU0_CHECK`, `TTT_SELFTEST=vu0` |
 | `ee_diff.c` | The draft divergence check: an EE interpreter for the executable's code, `PORT_DIFF`, `TTT_DIFF`, `TTT_SELFTEST=ee` |
@@ -401,7 +401,7 @@ Switches:
 | `TTT_DUMP_EVERY=<n>` | The dump's period in VBlanks (default 60). |
 | `TTT_DUMP_FROM=<n>` | No dump before VBlank n (default 0). |
 | `TTT_DISP_TRACE=1` | Print the display registers (CSR, PMODE, SMODE2, DISPFB1 / 2, DISPLAY1 / 2) at each VBlank: `disp <vblank> ...`. |
-| `TTT_SELFTEST=gs` | GS memory layout of every format, the upload paths, a GIF PACKED packet on the GIF channel (flat, CLUT-textured, blended, depth-tested, scissored sprites, a triangle), VIF1 UNPACK modes / STCYCL / masks / double buffer / MPG, DIRECT and FINISH (`tests/test_port_gs.py`). |
+| `TTT_SELFTEST=gs` | GS memory layout of every format, the upload paths, a GIF PACKED packet on the GIF channel (flat, CLUT-textured, blended, depth-tested, scissored sprites, a triangle), VIF1 UNPACK modes / STCYCL / masks / double buffer / MPG, the per-format UNPACK paths against the general loop (576 random cases, `ttt: gs self-test: unpack: ...`), DIRECT and FINISH (`tests/test_port_gs.py`). |
 | `TTT_SELFTEST=float` | The EE float model against PCSX2 data, EE rules, the SSE2 fast paths against the integer model, the VU0 macro-mode code on four lanes (`vu0_pc.c`) against the scalar `Port_Vu*` routines (`ttt: float: vu0 four lanes: N cases x 18 routines, 0 differ`), exact libm cases, newlib `rand`, the fields libvu0's helpers write (`tests/test_port_float.py`). `TTT_FLOATDATA` overrides the data directory (`port/tests/ps2float`). |
 | `TTT_SELFTEST=vu1` | Hand-assembled VU1 programs sent through VIF1: pairing, delay slots, E bit, Q / P latency, flag delays, integer / EFU instructions, XTOP / XITOP, XGKICK; then 9000 random programs on the predecoded and the reference interpreter, and the SSE arithmetic against the integer model on 3.2 million operations (`ttt: vu fast: ...`); then the VU1 programs in C: each recognised in micro memory (mesh no more after one changed word), and 22400 runs from random states over their 32 entries on the reference interpreter, the predecoded one and in C (`ttt: vu1 native: ...`, `tests/test_port_gs.py`). |
 | `TTT_VU_CHECK=1` | Every VU1 program also runs on the reference interpreter, from a copy of the unit, and is compared with what the game runs (the program in C where there is one); the report adds `ttt: vu1 check: N runs, M differ` (the 2551-VBlank run: 1294286 runs, 0 differ; the scripted fight of `odd/perf/fight.sh`: 885210 runs, all in C, 0 differ). Slower; the game's state is the same. |
@@ -565,7 +565,9 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
   governor's quota the drawing needed. 8-row bands give a 448-row frame 7 bands for each of 8 workers (16-row bands
   gave four workers 4 and four 3). 8 workers stay the best count here (6: 73 s, 12: 77 s).
 - **VIF1 UNPACK.** The game's UNPACKs (unmasked, STMOD 0: V2 / V3 / V4-32, V4-8, S-32) write whole vectors from the
-  data: a direct path without the mask / mode per field.
+  data: a direct path without the mask / mode per field, one loop per format with no test of the format inside
+  (old-hw-perf T13; `TTT_SELFTEST=gs` checks every format against the general loop), and an UNPACK whose data is all in
+  the transfer runs at once.
 - **Left:** the raster workers are the limit in the fight: each spends about 26 ms of a fight VBlank drawing (texel
   address and CLUT per texel, the bilinear filter, the pixel's read-modify-write, 64-bit divisions for S / Q), and at
   the 140000 barriers / serial commands of the run (render-to-texture passes: a texture read from pages drawn since
@@ -1032,7 +1034,9 @@ with `port/src/vu_micro.c` (`Vu_RunRef`) as its reference ([Speed](#speed)). The
   ERSADD, ELENG, ESUM, ESQRT, ERSQRT, ERCPR, EATAN. Anything else is counted and reported in the `TTT_FRAMES` line
   `ttt: vu1: ... N not implemented` (0 on the attract path).
 - **XGKICK.** The GIF packet at the given quadword of VU1 memory, tag by tag up to EOP (read across the end of
-  memory), goes to `Gs_Gif(1, ...)` at once.
+  memory), goes to `Gs_Gif(1, ...)` at once: read where it lies in VU1 memory (the program goes on only after the GIF
+  is done with it), copied only when it wraps around the end of memory or goes to the GIF thread's queue
+  (`TTT_GS_ASYNC=2`).
 - **The programs in C (old-hw-perf T5).** `port/tools/vu1gen.py` assembles `src/vu1/vu1.vsm` with `scripts/vuasm.py`
   (the bytes of `build/vu/vu1.bin`) and writes `port/src/vu1_native_inl.h`: one C function per program (one per
   included listing, all 15), one line per instruction with what `run_fast` does for it, its fields as constants and in

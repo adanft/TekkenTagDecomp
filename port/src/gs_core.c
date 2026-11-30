@@ -25,6 +25,7 @@
  * both read circuits (DISPFB / DISPLAY each) merged as PMODE asks (EN1 / EN2, MMOD / ALP, SLBG with BGCOLOR),
  * interlaced frame mode doubled to the TV's lines. TTT_SELFTEST=gs checks the memory layout, the GIF and the rasteriser and exits.
  */
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1749,30 +1750,33 @@ static void submit_prim(int type, int ctx, const Vtx *a, const Vtx *b, const Vtx
 static int ctx_of(void) { return (int)((gs.prim >> 9) & 1); }
 
 /* A vertex arrives: XYZ2 / XYZF2 kick (draw when the primitive is complete), XYZ3 / XYZF3 only queue. */
+/* Vtx as the five 64-bit words vertex() stores (pairs of fields, little endian as on every target). */
+_Static_assert(sizeof(Vtx) == 40 && offsetof(Vtx, z) == 8 && offsetof(Vtx, t) == 16 && offsetof(Vtx, u) == 24 &&
+               offsetof(Vtx, rgba) == 32 && offsetof(Vtx, f) == 36, "Vtx: the word layout vertex() writes");
+
 static void vertex(uint32_t x, uint32_t y, uint32_t z, uint32_t f, int kick) {
     int ctx = ctx_of(), type = (int)(gs.prim & 7);
-    Vtx v;
+    uint64_t xyo = gs.xyoffset[ctx], st = gs.st, uv = gs.uv, w[5];
+    Vtx *v;
 
-    v.x = (int32_t)x - (int32_t)(gs.xyoffset[ctx] & 0xFFFF);
-    v.y = (int32_t)y - (int32_t)((gs.xyoffset[ctx] >> 32) & 0xFFFF);
-    v.z = z;
-    v.f = f;
-    v.rgba = (uint32_t)gs.rgbaq;
-    v.s = (uint32_t)gs.st;
-    v.t = (uint32_t)(gs.st >> 32);
-    v.q = gs.q;
-    v.u = (int32_t)(gs.uv & 0x3FFF);
-    v.v = (int32_t)((gs.uv >> 16) & 0x3FFF);
+    /* Made in place, a 64-bit word per pair of fields: built field by field on the stack and copied, the copy's 64-bit
+       loads waited for the 32-bit stores of the fields (store forwarding fails), and so did the ring's copy. */
+    w[0] = (uint32_t)(x - (uint32_t)(xyo & 0xFFFF)) | (uint64_t)(uint32_t)(y - (uint32_t)((xyo >> 32) & 0xFFFF)) << 32;
+    w[1] = z | (st << 32);                                   /* z, s */
+    w[2] = (st >> 32) | (uint64_t)gs.q << 32;                /* t, q */
+    w[3] = (uv & 0x3FFF) | ((uv >> 16) & 0x3FFF) << 32;      /* u, v */
+    w[4] = (uint32_t)gs.rgbaq | (uint64_t)f << 32;           /* rgba, f */
     if (gs.vcount < 3) {
-        gs.vtx[gs.vcount++] = v;
+        v = &gs.vtx[gs.vcount++];
     } else {
         gs.vtx[0] = gs.vtx[1];
         gs.vtx[1] = gs.vtx[2];
-        gs.vtx[2] = v;
+        v = &gs.vtx[2];
     }
+    memcpy(v, w, sizeof w);
     if (sTracePrimVb != 0 && sCurVb == sTracePrimVb) { /* gs-adc: a vertex that only queues (XYZ3, ADC) */
         printf("%s t%d ctx%d prim %03llX xy %d,%d z %X uv %d,%d st %08X,%08X q %08X rgba %08X tex0 %016llX tex1 %llX clamp %llX frame %llX test %llX alpha %llX texa %llX zbuf %llX scissor %llX\n",
-               kick ? "gs-prim" : "gs-adc", type, ctx, (unsigned long long)gs.prim, v.x >> 4, v.y >> 4, v.z, v.u >> 4, v.v >> 4, v.s, v.t, v.q, v.rgba,
+               kick ? "gs-prim" : "gs-adc", type, ctx, (unsigned long long)gs.prim, v->x >> 4, v->y >> 4, v->z, v->u >> 4, v->v >> 4, v->s, v->t, v->q, v->rgba,
                (unsigned long long)gs.tex0[ctx], (unsigned long long)gs.tex1[ctx], (unsigned long long)gs.clamp[ctx], (unsigned long long)gs.frame[ctx],
                (unsigned long long)gs.test[ctx], (unsigned long long)gs.alpha[ctx], (unsigned long long)gs.texa,
                (unsigned long long)gs.zbuf[ctx], (unsigned long long)gs.scissor[ctx]);
@@ -1781,7 +1785,7 @@ static void vertex(uint32_t x, uint32_t y, uint32_t z, uint32_t f, int kick) {
     case 0:
         if (kick) {
             sStat.prims++;
-            submit_prim(CMD_POINT, ctx, &v, NULL, NULL);
+            submit_prim(CMD_POINT, ctx, v, NULL, NULL);
         }
         gs.vcount = 0;
         break;
@@ -2151,34 +2155,41 @@ void Gs_Gif(int path, const uint8_t *p, uint32_t qwc) {
         if (nreg == 0) {
             nreg = 16;
         }
-        if (flg == 0) { /* PACKED: one quadword per register */
-            uint32_t r = (uint32_t)(sPath[path].hi >> (4 * sPath[path].reg)) & 15;
-            uint64_t lo, hi;
-            memcpy(q, p, 16);
-            lo = q[0];
-            hi = q[1];
-            switch (r) {
-            case 0x0: reg_write(0, lo & 0x7FF); break;
-            case 0x1: /* RGBAQ: Q from the last ST */
-                reg_write(1, (lo & 0xFF) | ((lo >> 32) & 0xFF) << 8 | (hi & 0xFF) << 16 | ((hi >> 32) & 0xFF) << 24 | (uint64_t)gs.q << 32);
-                break;
-            case 0x2: gs.st = lo; gs.q = (uint32_t)hi; break;
-            case 0x3: reg_write(3, (lo & 0x3FFF) | ((lo >> 32) & 0x3FFF) << 16); break;
-            case 0x4: vertex(lo & 0xFFFF, (lo >> 32) & 0xFFFF, (uint32_t)((hi >> 4) & 0xFFFFFF), (uint32_t)((hi >> 36) & 0xFF), !((hi >> 47) & 1)); break;
-            case 0x5: vertex(lo & 0xFFFF, (lo >> 32) & 0xFFFF, (uint32_t)hi, gs.fog, !((hi >> 47) & 1)); break;
-            case 0xA: gs.fog = (uint32_t)((hi >> 36) & 0xFF); break;
-            case 0xC: vertex(lo & 0xFFFF, (lo >> 32) & 0xFFFF, (uint32_t)((hi >> 4) & 0xFFFFFF), (uint32_t)((hi >> 36) & 0xFF), 0); break;
-            case 0xD: vertex(lo & 0xFFFF, (lo >> 32) & 0xFFFF, (uint32_t)hi, gs.fog, 0); break;
-            case 0xE: reg_write((uint32_t)(hi & 0xFF), lo); break; /* A+D */
-            case 0xF: break;                                        /* NOP */
-            default: reg_write(r, lo); break;
+        if (flg == 0) { /* PACKED: one quadword per register, the tag's state in locals while the data lasts (nothing
+                           the registers do touches sPath) */
+            uint64_t regs = sPath[path].hi;
+            uint32_t reg = sPath[path].reg, loops = sPath[path].loops;
+            while (qwc != 0 && loops != 0) {
+                uint32_t r = (uint32_t)(regs >> (4 * reg)) & 15;
+                uint64_t lo, hi;
+                memcpy(q, p, 16);
+                lo = q[0];
+                hi = q[1];
+                switch (r) {
+                case 0x0: reg_write(0, lo & 0x7FF); break;
+                case 0x1: /* RGBAQ: Q from the last ST */
+                    reg_write(1, (lo & 0xFF) | ((lo >> 32) & 0xFF) << 8 | (hi & 0xFF) << 16 | ((hi >> 32) & 0xFF) << 24 | (uint64_t)gs.q << 32);
+                    break;
+                case 0x2: gs.st = lo; gs.q = (uint32_t)hi; break;
+                case 0x3: reg_write(3, (lo & 0x3FFF) | ((lo >> 32) & 0x3FFF) << 16); break;
+                case 0x4: vertex(lo & 0xFFFF, (lo >> 32) & 0xFFFF, (uint32_t)((hi >> 4) & 0xFFFFFF), (uint32_t)((hi >> 36) & 0xFF), !((hi >> 47) & 1)); break;
+                case 0x5: vertex(lo & 0xFFFF, (lo >> 32) & 0xFFFF, (uint32_t)hi, gs.fog, !((hi >> 47) & 1)); break;
+                case 0xA: gs.fog = (uint32_t)((hi >> 36) & 0xFF); break;
+                case 0xC: vertex(lo & 0xFFFF, (lo >> 32) & 0xFFFF, (uint32_t)((hi >> 4) & 0xFFFFFF), (uint32_t)((hi >> 36) & 0xFF), 0); break;
+                case 0xD: vertex(lo & 0xFFFF, (lo >> 32) & 0xFFFF, (uint32_t)hi, gs.fog, 0); break;
+                case 0xE: reg_write((uint32_t)(hi & 0xFF), lo); break; /* A+D */
+                case 0xF: break;                                        /* NOP */
+                default: reg_write(r, lo); break;
+                }
+                p += 16;
+                qwc--;
+                if (++reg == nreg) {
+                    reg = 0;
+                    loops--;
+                }
             }
-            p += 16;
-            qwc--;
-            if (++sPath[path].reg == nreg) {
-                sPath[path].reg = 0;
-                sPath[path].loops--;
-            }
+            sPath[path].reg = reg;
+            sPath[path].loops = loops;
         } else if (flg == 1) { /* REGLIST: 64 bits per register */
             int half;
             memcpy(q, p, 16);

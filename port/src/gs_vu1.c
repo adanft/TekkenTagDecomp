@@ -144,13 +144,10 @@ void Gs_Vu1Reset(void) {
     sMicroGen++;
 }
 
-/* XGKICK: the GIF packet at quadword `qw` of VU1 memory, tag by tag up to the one with EOP. */
-static void kick(uint32_t qw) {
-    static uint8_t local[0x4000];
-    uint8_t *q = Gs_AsyncGifReserve(0x400), *buf = q != NULL ? q : local; /* the GIF thread's queue, written in place */
-    uint32_t a = qw & 0x3FF, len = 0;
-
-    sKicks++;
+/* The quadwords of the GIF packet at quadword `a` of VU1 memory, tag by tag up to the one with EOP (at most all of VU
+   memory: a broken packet, send what there is). */
+static uint32_t kick_len(uint32_t a) {
+    uint32_t len = 0;
     for (;;) {
         uint64_t lo;
         uint32_t nloop, flg, nreg, n;
@@ -162,16 +159,32 @@ static void kick(uint32_t qw) {
             nreg = 16;
         }
         n = 1 + (flg == 0 ? nloop * nreg : flg == 1 ? (nloop * nreg + 1) / 2 : nloop);
-        if (len + n > 0x400) { /* longer than VU memory: a broken packet, send what there is */
+        if (len + n > 0x400) {
             n = 0x400 - len;
         }
-        for (; n != 0; n--, len++, a = (a + 1) & 0x3FF) {
-            memcpy(buf + len * 16, VU1_DATA + a * 16, 16);
-        }
+        len += n;
+        a = (a + n) & 0x3FF;
         if (((lo >> 15) & 1) || len >= 0x400) {
-            break;
+            return len;
         }
     }
+}
+
+/* XGKICK: the GIF packet at quadword `qw` of VU1 memory. When the GIF runs on this thread it reads the packet where it
+   lies (the program goes on only after it), unless the packet wraps around the end of VU memory; the GIF thread's
+   queue gets a copy, written in place. */
+static void kick(uint32_t qw) {
+    static uint8_t local[0x4000];
+    uint8_t *q = Gs_AsyncGifReserve(0x400), *buf = q != NULL ? q : local;
+    uint32_t a = qw & 0x3FF, len = kick_len(a), first = len < 0x400 - a ? len : 0x400 - a;
+
+    sKicks++;
+    if (q == NULL && first == len) {
+        Gs_Gif(1, VU1_DATA + a * 16, len);
+        return;
+    }
+    memcpy(buf, VU1_DATA + a * 16, first * 16);
+    memcpy(buf + first * 16, VU1_DATA, (len - first) * 16);
     if (q != NULL) {
         Gs_AsyncGifCommit(1, len);
     } else {

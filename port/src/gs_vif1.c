@@ -54,6 +54,73 @@ static uint32_t unpack_words(uint32_t cmd, uint32_t num) {
     return (n * bits + 31) / 32;
 }
 
+/* The game's UNPACKs (T30 batch 2): unmasked, STMOD 0, no filling write, a format other than V2 / V3-5 or S-5. Every
+   vector then comes from the data and is written whole (the fields the format has not are 0, a scalar fills all
+   four), so the general loop (unpack below) reduces to this. Made once per format (vn, vl, usn constants: the loop
+   holds no test of them). */
+static inline __attribute__((always_inline)) void unpack_whole(uint8_t *mem, const uint8_t *src, uint32_t addr, uint32_t n,
+                                                               uint32_t cl, uint32_t wl, uint32_t vn, uint32_t vl, uint32_t usn) {
+    uint32_t size = 32u >> vl, bytes = vn == 3 && vl == 3 ? 2 : (vn + 1) * (size / 8), pos = 0, cyc = 0, k, c;
+    for (k = 0; k < n; k++) {
+        uint32_t out[4] = {0, 0, 0, 0};
+        if (vn == 3 && vl == 3) {
+            uint32_t w = src[pos] | (uint32_t)src[pos + 1] << 8;
+            out[0] = (w & 31) << 3;
+            out[1] = ((w >> 5) & 31) << 3;
+            out[2] = ((w >> 10) & 31) << 3;
+            out[3] = ((w >> 15) & 1) << 7;
+        } else if (size == 32) {
+            memcpy(out, &src[pos], 4 * (vn + 1));
+        } else {
+            for (c = 0; c <= vn; c++) {
+                if (size == 16) {
+                    uint16_t h;
+                    memcpy(&h, &src[pos + c * 2], 2);
+                    out[c] = usn ? h : (uint32_t)(int32_t)(int16_t)h;
+                } else {
+                    out[c] = usn ? src[pos + c] : (uint32_t)(int32_t)(int8_t)src[pos + c];
+                }
+            }
+        }
+        if (vn == 0) {
+            out[1] = out[2] = out[3] = out[0];
+        }
+        pos += bytes;
+        memcpy(&mem[(addr & 0x3FF) * 16], out, 16);
+        addr++;
+        if (++cyc == wl) {
+            addr += cl - wl; /* skipping write */
+            cyc = 0;
+        }
+    }
+}
+
+/* unpack_whole for format vn, vl (usn as given), or 0 when the general loop is needed. */
+static int unpack_fast(uint8_t *mem, const uint8_t *src, uint32_t addr, uint32_t n, uint32_t cl, uint32_t wl, uint32_t vn,
+                       uint32_t vl, uint32_t usn) {
+#define W(VN, VL, USN) unpack_whole(mem, src, addr, n, cl, wl, VN, VL, USN)
+    switch (vn << 2 | vl) {
+    case 0x0: W(0, 0, 0); break; /* S-32 (USN changes nothing at 32 bits) */
+    case 0x4: W(1, 0, 0); break; /* V2-32 */
+    case 0x8: W(2, 0, 0); break; /* V3-32 */
+    case 0xC: W(3, 0, 0); break; /* V4-32 */
+    case 0x1: if (usn) { W(0, 1, 1); } else { W(0, 1, 0); } break;
+    case 0x5: if (usn) { W(1, 1, 1); } else { W(1, 1, 0); } break;
+    case 0x9: if (usn) { W(2, 1, 1); } else { W(2, 1, 0); } break;
+    case 0xD: if (usn) { W(3, 1, 1); } else { W(3, 1, 0); } break;
+    case 0x2: if (usn) { W(0, 2, 1); } else { W(0, 2, 0); } break;
+    case 0x6: if (usn) { W(1, 2, 1); } else { W(1, 2, 0); } break;
+    case 0xA: if (usn) { W(2, 2, 1); } else { W(2, 2, 0); } break;
+    case 0xE: if (usn) { W(3, 2, 1); } else { W(3, 2, 0); } break;
+    case 0xF: W(3, 3, 0); break; /* V4-5 */
+    default: return 0;            /* S-5, V2-5, V3-5: the general loop */
+    }
+#undef W
+    return 1;
+}
+
+static int sUnpackGeneral; /* the self-test: every UNPACK through the general loop */
+
 static void unpack(uint32_t cmd, uint32_t num, uint32_t imm, const uint32_t *data) {
     uint32_t vn = (cmd >> 2) & 3, vl = cmd & 3, masked = (cmd >> 4) & 1, usn = (imm >> 14) & 1;
     uint32_t addr = (imm & 0x3FF) + (((imm >> 15) & 1) ? vif.tops : 0), n = num ? num : 256;
@@ -64,47 +131,7 @@ static void unpack(uint32_t cmd, uint32_t num, uint32_t imm, const uint32_t *dat
     if (cl == 0 && wl == 0) {
         cl = wl = 1;
     }
-    if (!masked && vif.mode == 0 && wl <= cl && (vl != 3 || vn == 3)) {
-        /* the game's UNPACKs (T30 batch 2): every vector comes from the data and is written whole (the fields the
-           format has not are 0, a scalar fills all four), so the loop below reduces to this */
-        uint32_t size = 32u >> vl, bytes = vn == 3 && vl == 3 ? 2 : (vn + 1) * (size / 8), pos = 0;
-        for (k = 0; k < n; k++) {
-            uint32_t out[4] = {0, 0, 0, 0};
-            if (vn == 3 && vl == 3) {
-                uint32_t w = src[pos] | (uint32_t)src[pos + 1] << 8;
-                out[0] = (w & 31) << 3;
-                out[1] = ((w >> 5) & 31) << 3;
-                out[2] = ((w >> 10) & 31) << 3;
-                out[3] = ((w >> 15) & 1) << 7;
-            } else if (size == 32) { /* constant sizes: inline copies */
-                switch (vn) {
-                case 0: memcpy(out, &src[pos], 4); break;
-                case 1: memcpy(out, &src[pos], 8); break;
-                case 2: memcpy(out, &src[pos], 12); break;
-                default: memcpy(out, &src[pos], 16); break;
-                }
-            } else {
-                for (c = 0; c <= vn; c++) {
-                    if (size == 16) {
-                        uint16_t h;
-                        memcpy(&h, &src[pos + c * 2], 2);
-                        out[c] = usn ? h : (uint32_t)(int32_t)(int16_t)h;
-                    } else {
-                        out[c] = usn ? src[pos + c] : (uint32_t)(int32_t)(int8_t)src[pos + c];
-                    }
-                }
-            }
-            if (vn == 0) {
-                out[1] = out[2] = out[3] = out[0];
-            }
-            pos += bytes;
-            memcpy(&mem[(addr & 0x3FF) * 16], out, 16);
-            addr++;
-            if (++cyc == wl) {
-                addr += cl - wl; /* skipping write */
-                cyc = 0;
-            }
-        }
+    if (!masked && vif.mode == 0 && wl <= cl && !sUnpackGeneral && unpack_fast(mem, src, addr, n, cl, wl, vn, vl, usn)) {
         return;
     }
     for (k = 0; k < n; k++) {
@@ -265,8 +292,14 @@ void Gs_Vif1(const uint32_t *w, uint32_t count) {
         case 0x4A: vif.need = (num ? num : 256) * 2; break;               /* MPG */
         case 0x50: case 0x51: vif.direct = imm ? imm : 65536; break;      /* DIRECT, DIRECTHL */
         default:
-            if (cmd >= 0x60) {
-                vif.need = unpack_words(cmd, num); /* UNPACK */
+            if (cmd >= 0x60) { /* UNPACK: at once when all its data is here (as the loop's next turn would) */
+                uint32_t need = unpack_words(cmd, num);
+                if (count - i >= need && need <= 2048) {
+                    unpack(cmd, num, imm, &w[i]);
+                    i += need;
+                } else {
+                    vif.need = need;
+                }
             }
             break; /* NOP, MSKPATH3, MARK, FLUSHE, FLUSH, FLUSHA */
         }
@@ -287,6 +320,51 @@ static const uint32_t *vu(uint32_t qw) { return (const uint32_t *)&VU1_DATA[(qw 
 static int vec(uint32_t qw, uint32_t x, uint32_t y, uint32_t z, uint32_t w) {
     const uint32_t *v = vu(qw);
     return v[0] == x && v[1] == y && v[2] == z && v[3] == w;
+}
+
+/* The per-format fast paths (unpack_fast) against the general loop: every unmasked format, signed and unsigned, with
+   STCYCL writing whole or skipping, short and full (256) UNPACKs that wrap around the end of VU memory, random data
+   over random memory; both must leave VU memory alike. */
+static void unpack_selftest(void) {
+    static uint32_t cmd[2 + 1024];
+    static uint8_t before[0x4000], fast[0x4000];
+    static const uint8_t cycles[][2] = {{0, 0}, {1, 1}, {4, 4}, {2, 1}, {4, 3}, {3, 1}}; /* CL, WL */
+    static const uint32_t nums[] = {1, 7, 0};
+    uint32_t seed = 0x13579BDFu, cases = 0, differ = 0, f, usn, y, z, i;
+
+    for (f = 0; f < 16; f++) {
+        for (usn = 0; usn < 2; usn++) {
+            for (y = 0; y < sizeof cycles / sizeof cycles[0]; y++) {
+                for (z = 0; z < 3; z++) {
+                    uint32_t imm = (z == 1 ? 0x3FCu : 0x3E0u + 9 * y) | usn << 14, words;
+                    Gs_Vif1Reset();
+                    cmd[0] = 0x01000000u | (uint32_t)cycles[y][1] << 8 | cycles[y][0]; /* STCYCL */
+                    Gs_Vif1(cmd, 1);
+                    words = unpack_words(0x60 | f, nums[z]);
+                    cmd[0] = (0x60u | f) << 24 | nums[z] << 16 | imm;
+                    for (i = 0; i < words; i++) {
+                        seed = seed * 1103515245u + 12345u;
+                        cmd[1 + i] = seed ^ (seed >> 15);
+                    }
+                    for (i = 0; i < 0x4000; i++) {
+                        seed = seed * 1103515245u + 12345u;
+                        before[i] = (uint8_t)(seed >> 23);
+                    }
+                    memcpy(VU1_DATA, before, 0x4000);
+                    Gs_Vif1(cmd, 1 + words);
+                    memcpy(fast, VU1_DATA, 0x4000);
+                    memcpy(VU1_DATA, before, 0x4000);
+                    sUnpackGeneral = 1;
+                    Gs_Vif1(cmd, 1 + words);
+                    sUnpackGeneral = 0;
+                    cases++;
+                    differ += memcmp(fast, VU1_DATA, 0x4000) != 0;
+                }
+            }
+        }
+    }
+    printf("ttt: gs self-test: unpack: 16 formats, %u cases, %u differ from the general loop\n", cases, differ);
+    expect(differ == 0, "UNPACK fast paths against the general loop");
 }
 
 int Port_GsVifSelfTest(void) {
@@ -351,6 +429,7 @@ int Port_GsVifSelfTest(void) {
     s[0] = 0x4A020004u; s[1] = 0x11111111u; s[2] = 0x22222222u; s[3] = 0x33333333u; s[4] = 0x44444444u;
     Gs_Vif1(s, 5);
     expect(memcmp(&VU1_MICRO[32], &s[1], 16) == 0, "MPG into VU1 micro memory");
+    unpack_selftest();
     Gs_Vif1Reset();
     memset(VU1_DATA, 0, 0x4000);
     memset(VU1_MICRO, 0, 0x4000);
