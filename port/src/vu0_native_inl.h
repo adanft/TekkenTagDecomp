@@ -15,7 +15,12 @@
  *     sign, which is v4_op_in's mapping; the other half of that mapping (exponent 255 is the largest number) cannot be
  *     done by the host, but such an operand can only come from outside the program (results round toward zero and
  *     never reach exponent 255), so the registers the programs read and every quadword they load are tested for it
- *     and the rest of the program then uses v4_add / v4_mul (`slow`). No CPU without DAZ runs the fast path.
+ *     before the program starts (n0_inputs_bad: the programs write neither data memory nor the vi they address it
+ *     with, so every load is known then), and a run with such an operand goes to the interpreter instead (as does
+ *     every run on a CPU without DAZ);
+ *   - the MAC flags' entries of a stretch of straight code are kept aside and only the last eight written into the
+ *     queue (n0_mac / n0_flush), and the program's state is held in fields the compiler can keep in registers (no
+ *     field is reached through an index known only when the program runs).
  * The differential checks (vu0_micro.c: TTT_VU0_CHECK=1 on the game, TTT_SELFTEST=vu0 on random states) compare the
  * results with the interpreter's byte for byte: registers, data memory, the whole pipeline state.
  */
@@ -24,44 +29,48 @@ typedef struct N0 {
     VuCore *u;
     V4 v[32], acc;      /* the registers, in the host's registers while the program runs (written back after) */
     uint32_t cycle, mt; /* the step, the MAC queue's next free entry (run_fast's mt / mc) */
-    int mc, slow;
-    /* the MAC flags' entries not yet in the queue (n0_mac / n0_flush): np of them, the last eight kept */
-    V4 mres[8];
-    uint32_t mcyc[8], mmsk[8];
+    int mc;
+    /* the MAC flags' entries not yet in the queue (n0_mac / n0_flush): np of them, the last eight kept, entry i in
+       m<i & 7> (named fields reached through constant indices only: the compiler keeps the whole state in registers) */
+    V4 m0, m1, m2, m3, m4, m5, m6, m7;
+    uint32_t y0, y1, y2, y3, y4, y5, y6, y7, d0, d1, d2, d3, d4, d5, d6, d7; /* its step + 4, its dest mask */
     int np;
 } N0;
 
 #define N0_DAZ 0x0040u
-#define N0_EXP V4_SET1(0x7F800000)
+/* the last step count a program starts from in C: the longest run (the highlight's loop 65535 times, four steps each,
+   and the rest) stays clear of the count's wrap-around, which n0_macq_now leaves out */
+#define N0_LASTSTART (0xFFFFFFFFu - 0x80000u)
 /* a dest mask (x = bit 3) as all-ones lanes, a constant once inlined */
 #define N0_MASK(d) _mm_set_epi32(-((d) & 1), -(((d) >> 1) & 1), -(((d) >> 2) & 1), -(((d) >> 3) & 1))
 
 static int n0_daz = -1; /* whether the CPU has the denormals-are-zero bit (FXSAVE's MXCSR_MASK) */
 
-static inline __attribute__((always_inline)) int n0_bad(V4 v) { /* any lane with exponent 255 */
-    return _mm_movemask_epi8(_mm_cmpeq_epi32(_mm_and_si128(v, N0_EXP), N0_EXP));
+/* The exponent-255 test of n0_inputs_bad, on many quadwords at once: n0_bad(x, v, d) folds the dest-mask lanes d of v
+   into x, the bytewise maximum of each lane shifted left by one (its exponent in the top byte); n0_any_bad(x): whether
+   one of the lanes folded in had exponent 255 (a top byte of 0xFF). */
+static inline __attribute__((always_inline)) V4 n0_bad(V4 x, V4 v, uint32_t d) {
+    if (d != 15) {
+        v = _mm_and_si128(v, N0_MASK(d));
+    }
+    return _mm_max_epu8(x, _mm_add_epi32(v, v));
+}
+static inline __attribute__((always_inline)) int n0_any_bad(V4 x) {
+    return (_mm_movemask_epi8(_mm_cmpeq_epi8(x, V4_SET1(0xFFFFFFFFu))) & 0x8888) != 0;
 }
 static inline __attribute__((always_inline)) uint32_t n0_lane(V4 v, int c) {
     return (uint32_t)_mm_cvtsi128_si32(c == 0 ? v : c == 1 ? _mm_shuffle_epi32(v, 0x55) : c == 2 ? _mm_shuffle_epi32(v, 0xAA)
                                                                                               : _mm_shuffle_epi32(v, 0xFF));
 }
-/* the exact arithmetic out of line: rarely run, it keeps the programs' code small */
-static __attribute__((noinline)) V4 n0_mul_exact(V4 a, V4 b) { return v4_mul(a, b); }
-static __attribute__((noinline)) V4 n0_add_exact(V4 a, V4 b) { return v4_add(a, b); }
-static inline __attribute__((always_inline)) V4 n0_mul(const N0 *s, V4 a, V4 b) {
-    if (__builtin_expect(s->slow, 0)) {
-        return n0_mul_exact(a, b);
-    }
+/* v4_mul / v4_add / v4_sub on operands without exponent 255 (n0_inputs_bad), under DAZ */
+static inline __attribute__((always_inline)) V4 n0_mul(V4 a, V4 b) {
     return _mm_castps_si128(_mm_mul_ps(_mm_castsi128_ps(a), _mm_castsi128_ps(b)));
 }
-static inline __attribute__((always_inline)) V4 n0_add(const N0 *s, V4 a, V4 b) {
-    if (__builtin_expect(s->slow, 0)) {
-        return n0_add_exact(a, b);
-    }
+static inline __attribute__((always_inline)) V4 n0_add(V4 a, V4 b) {
     return _mm_castps_si128(_mm_add_ps(_mm_castsi128_ps(a), _mm_castsi128_ps(b)));
 }
-static inline __attribute__((always_inline)) V4 n0_sub(const N0 *s, V4 a, V4 b) { /* v4_sub: a + (b, sign flipped) */
-    return n0_add(s, a, _mm_xor_si128(b, V4_SET1(0x80000000u)));
+static inline __attribute__((always_inline)) V4 n0_sub(V4 a, V4 b) { /* v4_sub: a + (b, sign flipped) */
+    return n0_add(a, _mm_xor_si128(b, V4_SET1(0x80000000u)));
 }
 /* the upper result r over a register's old value under a dest mask */
 static inline __attribute__((always_inline)) V4 n0_sel(V4 r, V4 old, uint32_t dest) {
@@ -72,11 +81,14 @@ static inline __attribute__((always_inline)) V4 n0_sel(V4 r, V4 old, uint32_t de
    constants the compiler keeps in registers. Every join of paths is preceded by a flush (np then 0 on all of them),
    so np is a constant at every push. */
 static inline __attribute__((always_inline)) void n0_mac(N0 *s, V4 r, uint32_t dest) {
-    int k = s->np & 7;
+    const uint32_t c = s->cycle + 4;
 
-    s->mres[k] = r;
-    s->mcyc[k] = s->cycle + 4;
-    s->mmsk[k] = dest;
+    switch (s->np & 7) {
+#define N0_MP(j)                                                                                                       \
+    case j: s->m##j = r, s->y##j = c, s->d##j = dest; break;
+        N0_MP(0) N0_MP(1) N0_MP(2) N0_MP(3) N0_MP(4) N0_MP(5) N0_MP(6) N0_MP(7)
+#undef N0_MP
+    }
     s->np++;
 }
 /* The entries kept aside into the queue as the pushes one by one would leave it. */
@@ -85,27 +97,50 @@ static inline __attribute__((always_inline)) void n0_flush(N0 *s) {
 
     for (i = n > 8 ? n - 8 : 0; i < n; i++) {
         VuMacStep *st = &s->u->macQueue[(s->mt + (uint32_t)i) & 7];
-        st->cycle = s->mcyc[i & 7];
-        st->mask = s->mmsk[i & 7];
-        V4_STORE(st->res, s->mres[i & 7]);
+        switch (i & 7) {
+#define N0_MS(j)                                                                                                       \
+    case j: st->cycle = s->y##j, st->mask = s->d##j, V4_STORE(st->res, s->m##j); break;
+            N0_MS(0) N0_MS(1) N0_MS(2) N0_MS(3) N0_MS(4) N0_MS(5) N0_MS(6) N0_MS(7)
+#undef N0_MS
+        }
     }
     s->mt = (s->mt + (uint32_t)n) & 7;
     s->mc = s->mc + n < 8 ? s->mc + n : 8;
     s->np = 0;
 }
-/* macq_now with one copy into macNow (the last of the entries that arrived; each arrival replaces the one before) */
+/* macq_now with one copy into macNow (the last of the entries that arrived; each arrival replaces the one before).
+   All but the last four entries have arrived when a program reads the flags or ends: each step pushes at most one
+   entry, which arrives four steps later (so only those of this step and the three before can be on their way), and
+   an entry from before the program arrives by its fourth step (Vu0_RunNative runs a program in C only then:
+   n0_macq_late, and never where the step count could wrap around during it). */
 static inline __attribute__((always_inline)) void n0_macq_now(VuCore *u, uint32_t cycle) {
-    int n = u->macCount, h = u->macHead, k = 0;
+    int n = u->macCount, h = u->macHead, k = n > 4 ? n - 4 : 0;
 
     while (k < n && u->macQueue[(h + k) & 7].cycle <= cycle) {
         k++;
     }
     if (k != 0) {
-        u->macNow = u->macQueue[(h + k - 1) & 7];
+        const VuMacStep *e = &u->macQueue[(h + k - 1) & 7];
+        /* (field by field, as n0_flush wrote them: a load across two of its stores waits for both) */
+        u->macNow.cycle = e->cycle;
+        u->macNow.mask = e->mask;
+        V4_STORE(u->macNow.res, V4_LOAD(e->res));
         u->macLazy = 1;
         u->macHead = (h + k) & 7;
         u->macCount = n - k;
     }
+}
+/* Whether an entry on its way at the start of a program (step `start`) would not arrive by the program's fourth step,
+   start + 4, as the interpreter compares steps: one pushed by the last step of the run before arrives then, but one
+   left by a run across the step count's wrap-around (its step from before it) never does, and skin_hide pushes no
+   entry of its own over it. */
+static inline __attribute__((always_inline)) int n0_macq_late(const VuCore *u, uint32_t start) {
+    int k, late = 0;
+
+    for (k = 0; k < u->macCount; k++) {
+        late |= u->macQueue[(u->macHead + k) & 7].cycle > start + 4;
+    }
+    return late;
 }
 /* MACSYNC: the queue brought up to the step (FMAND) */
 static inline __attribute__((always_inline)) void n0_macsync(N0 *s) {
@@ -115,18 +150,13 @@ static inline __attribute__((always_inline)) void n0_macsync(N0 *s) {
     n0_macq_now(s->u, s->cycle);
     s->mc = s->u->macCount;
 }
-/* lq.dest vf[t], off(vi[b]) (t != 0): the loaded lanes tested for exponent 255 */
+/* the quadword at off(vi[b]) */
+static inline __attribute__((always_inline)) V4 n0_ld(const VuCore *u, int b, int32_t off) {
+    return V4_LOAD(u->data + (((uint32_t)((int32_t)u->vi[b] + off)) & u->dataMask) * 16);
+}
+/* lq.dest vf[t], off(vi[b]) (t != 0; its lanes were tested for exponent 255 by n0_inputs_bad) */
 static inline __attribute__((always_inline)) void n0_lq(N0 *s, int t, uint32_t dest, int32_t off, int b) {
-    const uint8_t *m = s->u->data + (((uint32_t)((int32_t)s->u->vi[b] + off)) & s->u->dataMask) * 16;
-    V4 v = V4_LOAD(m);
-
-    if (dest == 15) {
-        s->slow |= n0_bad(v);
-        s->v[t] = v;
-    } else {
-        s->slow |= n0_bad(_mm_and_si128(v, N0_MASK(dest)));
-        s->v[t] = v4_sel(N0_MASK(dest), v, s->v[t]);
-    }
+    s->v[t] = n0_sel(n0_ld(s->u, b, off), s->v[t], dest);
 }
 /* QSETF */
 static inline __attribute__((always_inline)) void n0_qset(N0 *s, uint32_t v, uint32_t lat) {
@@ -134,17 +164,8 @@ static inline __attribute__((always_inline)) void n0_qset(N0 *s, uint32_t v, uin
     s->u->qPending = v;
     s->u->qReady = s->cycle + lat;
 }
-/* clipw.xyz vf[fs], vf[ft]w */
-static inline __attribute__((always_inline)) void n0_clip(N0 *s, int fs, int ft) {
-    V4 a = s->v[fs];
-    int32_t w = sf_key(n0_lane(s->v[ft], 3) & 0x7FFFFFFFu), x = sf_key(n0_lane(a, 0)), y = sf_key(n0_lane(a, 1)),
-            z = sf_key(n0_lane(a, 2));
-    uint32_t fl = (x > w) | (x < -w) << 1 | (y > w) << 2 | (y < -w) << 3 | (z > w) << 4 | (z < -w) << 5;
-    VuCore *u = s->u;
-
-    u->clipLatest = ((u->clipLatest << 6) | fl) & 0xFFFFFF;
-    queue(u->clipQueue, &u->clipHead, &u->clipCount, s->cycle, u->clipLatest);
-}
+/* clipw.xyz vf[fs], vf[ft]w (the keys on four lanes: n1_clip) */
+static inline __attribute__((always_inline)) void n0_clip(N0 *s, int fs, int ft) { n1_clip(s->u, s->v[fs], s->v[ft], s->cycle); }
 
 /* The notation of the programs below: one line per instruction (its micro-memory slot in the comment). */
 #define T s->cycle++
@@ -153,11 +174,11 @@ static inline __attribute__((always_inline)) void n0_clip(N0 *s, int fs, int ft)
 #define QB (q_now(s->u, s->cycle), V4_SET1(*s->u->q))
 #define IB V4_SET1(s->u->i)
 #define ACC s->acc
-#define MUL(a, b) n0_mul(s, a, b)
-#define ADD(a, b) n0_add(s, a, b)
-#define SUB(a, b) n0_sub(s, a, b)
-#define MADD(a, b) n0_add(s, ACC, n0_mul(s, a, b))
-#define MSUB(a, b) n0_sub(s, ACC, n0_mul(s, a, b))
+#define MUL(a, b) n0_mul(a, b)
+#define ADD(a, b) n0_add(a, b)
+#define SUB(a, b) n0_sub(a, b)
+#define MADD(a, b) n0_add(ACC, n0_mul(a, b))
+#define MSUB(a, b) n0_sub(ACC, n0_mul(a, b))
 #define MAC(d) n0_mac(s, r, d)
 #define TO(n, d) (s->v[n] = n0_sel(r, s->v[n], d))
 #define TOACC(d) (s->acc = n0_sel(r, s->acc, d))
@@ -600,6 +621,66 @@ static inline __attribute__((always_inline)) uint32_t n0_hide(N0 *s) {
     T;                                                                                      /* ED */
     FLUSH;
     return 4;
+}
+
+/* n0_bad of the n quadwords from first(vi[b]) on (n0_ld's addresses: in one stretch unless they wrap around data
+   memory) */
+static inline __attribute__((always_inline)) V4 n0_rows_bad(const VuCore *u, int b, int32_t first, int n) {
+    const uint32_t a = ((uint32_t)((int32_t)u->vi[b] + first)) & u->dataMask;
+    V4 x = _mm_setzero_si128();
+    int r;
+
+    if (__builtin_expect(a + (uint32_t)n - 1 <= u->dataMask, 1)) {
+        const uint8_t *m = u->data + a * 16;
+        for (r = 0; r < n; r++) {
+            x = n0_bad(x, V4_LOAD(m + r * 16), 15);
+        }
+    } else {
+        for (r = 0; r < n; r++) {
+            x = n0_bad(x, n0_ld(u, b, first + r), 15);
+        }
+    }
+    return x;
+}
+/* Whether an operand of exponent 255 could reach an add / multiply of program `prog` (vu_fast.c Vu0_RunNative: then
+   the interpreter runs it): the registers the programs read before writing them (vf24 by some lanes only), Q (now or
+   on its way), and the dest-mask lanes of every quadword the program loads (LQ above): the bone blend's rows from vi2
+   .. vi5 (n0_blend: rows nr .. nr + 2 of the next bone are loaded before the test of its vi) and the program's own
+   from vi0, which is 0 here. Loads on a path the run may not take are tested too (a bad lane there only sends a run
+   to the interpreter). */
+static int n0_inputs_bad(const VuCore *u, int prog) {
+    V4 b = _mm_setzero_si128();
+    int k;
+
+#define N0_REG(n) b = n0_bad(b, V4_LOAD(u->vf[n]), 15);
+    N0_REG(2) N0_REG(3) N0_REG(4) N0_REG(5) N0_REG(6) N0_REG(7) N0_REG(8) N0_REG(9) N0_REG(10) N0_REG(11)
+    N0_REG(24) N0_REG(26) N0_REG(27) N0_REG(28) N0_REG(29)
+#undef N0_REG
+#define N0_LD(vi, off, d) b = n0_bad(b, n0_ld(u, vi, off), d)
+#define N0_ROWS(vi, first, n) b = _mm_max_epu8(b, n0_rows_bad(u, vi, first, n))
+    if (prog != 4) {
+        const int nr = prog == 0 ? 8 : 4, pr = prog == 2 ? 4 : 0; /* n0_blend's normal and position rows */
+        N0_ROWS(2, nr, 3);
+        N0_ROWS(2, pr, 4);
+        N0_ROWS(3, nr, 3);
+        for (k = 3; k <= 5 && u->vi[k] != 0; k++) {
+            N0_ROWS(k, pr, 4);
+            if (k < 5) {
+                N0_ROWS(k + 1, nr, 3);
+            }
+        }
+        N0_LD(0, 0, MXYZW);
+    }
+    switch (prog) {
+    case 1: N0_ROWS(0, 8, 4); break;                                 /* specular: 8 .. 11 */
+    case 2: N0_ROWS(0, 4, 8); break;                                 /* gloss: 4 .. 11 */
+    case 3: N0_ROWS(0, 252, 4); N0_LD(0, 11, MXYZW); break;          /* envmap: 252 .. 255, 11 */
+    }
+    N0_LD(0, 1, prog == 3 ? MZ | MW : MW);
+#undef N0_ROWS
+#undef N0_LD
+    return n0_any_bad(b) | ((*u->q & 0x7F800000u) == 0x7F800000u) |
+           (u->qReady != 0 && (u->qPending & 0x7F800000u) == 0x7F800000u);
 }
 
 #undef T

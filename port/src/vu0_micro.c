@@ -423,7 +423,9 @@ static void random_state(TestUnit *a) {
     }
     a->c.i = rnd();
     a->c.p = rnd();
-    cyc = (rnd() & 0x0FFFFFFFu) | 0x100;
+    /* now and then just before the step count wraps around (Vu0_RunNative leaves those to the interpreter: n0_macq_now
+       takes the flags' entries from before the program as arrived, which a count gone round would not show) */
+    cyc = rnd() % 16 == 0 ? 0xFFFFFFFFu - (rnd() & 0x3FF) : (rnd() & 0x0FFFFFFFu) | 0x100;
     a->c.cycle = cyc;
     a->c.qPending = rfloat();
     a->c.qReady = rnd() & 1 ? cyc + 1 + rnd() % 14 : 0;
@@ -533,6 +535,32 @@ int Port_Vu0SelfTest(void) {
     for (k = 0; k < 2; k++) { /* the character select's two programs of their own */
         runs += 5000;
         bad += trials(kSmall[k], 5000, ends[kSmall[k]]);
+    }
+    { /* a run across the step count's wrap-around (on the interpreter on both sides), which can leave MAC flags'
+         entries that never arrive (their step from before the wrap), then skin_hide, which pushes none of its own */
+        uint32_t w, wbad = 0;
+        for (w = 0; w < 20000; w++) {
+            int r0, r1;
+            sEdge = 0;
+            random_state(&sA);
+            sA.c.cycle = 0xFFFFFFFFu - rnd() % 90;
+            sA.c.macCount = sA.c.clipCount = 0;
+            sA.c.qReady = sA.c.pReady = 0;
+            sB = sA;
+            unit_bind(&sB);
+            r0 = Vu_Run(&sA.c, 0x04A);
+            r1 = Vu0_RunNative(&sB.c, 0, 0x04A);
+            r0 |= Vu_Run(&sA.c, 0x0EA);
+            r1 |= Vu0_RunNative(&sB.c, 4, 0x0EA);
+            if ((r0 != r1 || !same_unit(&sA.c, &sB.c)) && wbad++ < 3) {
+                printf("ttt: vu0 self-test: skin_hide after a run across the wrap-around (trial %u) differs from the "
+                       "interpreter (interpreter / C):\n", w);
+                fflush(stdout);
+                unit_diff(&sA.c, &sB.c);
+            }
+        }
+        printf("ttt: vu0 self-test: across the wrap-around then skin_hide: %u runs, %u differ\n", w, wbad);
+        bad += wbad;
     }
     feed_packet(0x4F5F00);
     id[1] = recognised();

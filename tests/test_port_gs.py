@@ -275,6 +275,12 @@ class Vu0Native(unittest.TestCase):
         self.assertGreaterEqual(int(m.group(1)), 100000)
         self.assertGreater(int(m.group(2)), 0)
         self.assertEqual(m.group(3), "0")
+        # old-hw-perf T14: a run across the step count's wrap-around can leave MAC flags' entries that never arrive;
+        # skin_hide after it must still match the interpreter (Vu0_RunNative: n0_macq_late)
+        m = re.search(r"ttt: vu0 self-test: across the wrap-around then skin_hide: (\d+) runs, (\d+) differ", r.stdout)
+        self.assertTrue(m, r.stdout[-2000:])
+        self.assertGreaterEqual(int(m.group(1)), 20000)
+        self.assertEqual(m.group(2), "0")
 
     def test_game_runs_the_same_with_and_without_the_programs_in_c(self):
         """TTT_VU0_CHECK=1 runs every VU0 program the game starts in C and on the interpreter (from a copy of the

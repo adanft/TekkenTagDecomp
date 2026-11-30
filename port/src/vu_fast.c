@@ -580,6 +580,17 @@ int Vu_Run(VuCore *u, uint32_t start) {
 
 /* ------------------------------------------------------------------------------------- VU0 programs in C (T31) */
 
+/* clipw.xyz a, b.w at step `cycle`: run_fast's K_CLIP, the keys on four lanes (the C programs of VU0 and VU1) */
+static inline __attribute__((always_inline)) void n1_clip(VuCore *u, V4 a, V4 b, uint32_t cycle) {
+    V4 k = v4_key(a), w = _mm_shuffle_epi32(v4_key(_mm_and_si128(b, V4_SET1(0x7FFFFFFF))), 0xFF);
+    V4 gt = _mm_cmpgt_epi32(k, w), lt = _mm_cmpgt_epi32(_mm_sub_epi32(_mm_setzero_si128(), w), k);
+    /* x > w, x < -w, y > w, y < -w (bits 0-3), then z's pair (bits 4-5) */
+    uint32_t fl = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(_mm_unpacklo_epi32(gt, lt))) |
+                  ((uint32_t)_mm_movemask_ps(_mm_castsi128_ps(_mm_unpackhi_epi32(gt, lt))) & 3) << 4;
+    u->clipLatest = ((u->clipLatest << 6) | fl) & 0xFFFFFF;
+    queue(u->clipQueue, &u->clipHead, &u->clipCount, cycle, u->clipLatest);
+}
+
 #include "vu0_native_inl.h"
 
 /* Whether the CPU has the denormals-are-zero bit: FXSAVE's MXCSR_MASK (0: the default mask, without it). */
@@ -594,7 +605,7 @@ static int n0_has_daz(void) {
     return mask != 0 && (mask & N0_DAZ) != 0;
 }
 
-uint32_t gVu0NativeExact; /* runs that met an operand of exponent 255 (the exact arithmetic from there on) */
+uint32_t gVu0NativeExact; /* runs on the interpreter because an operand of exponent 255 could reach the arithmetic */
 
 /* The float mode of the C programs (V4_MXCSR, and DAZ where the CPU has it). LDMXCSR waits for the instructions before
    it (about a third of a program's time when done twice per vertex), so the skinning loop sets the mode once around
@@ -665,18 +676,26 @@ uint32_t *Vu0_Skin(uint32_t (*vf)[4], uint16_t *vi, uint32_t **dst, uint32_t *sr
 /* Program `prog` of vu0_native_inl.h (0 skin_diffuse, 1 skin_specular, 2 skin_gloss, 3 skin_envmap, 4 skin_hide) on
    the unit, as Vu_Run(u, slot) runs the game's words for it at micro-memory slot `slot`. Returns 0 (the programs always
    end). A unit whose vf0 or vi0 is not what the interpreter keeps there (macro-mode code could write them) runs on the
-   interpreter. */
+   interpreter, and so does a run where an operand of exponent 255 could reach the arithmetic (n0_inputs_bad), one that
+   starts near the step count's wrap-around (N0_LASTSTART) or with a MAC flags' entry that would not arrive by its
+   fourth step (n0_macq_late), and every run on a CPU without the denormals-are-zero bit. */
 __attribute__((noinline, force_align_arg_pointer)) int Vu0_RunNative(VuCore *u, int prog, uint32_t slot) {
     const uint32_t csr = _mm_getcsr(), want = n0_csr(), start = u->cycle;
     const int set = (csr & ~0x3Fu) != want; /* (the low six bits: exception flags the arithmetic sets) */
+    uint32_t(*const vf)[4] = u->vf; /* (read once: the stores of quadwords may alias anything) */
     uint32_t end;
     N0 st, *s = &st;
 
-    if (u->vi[0] != 0 || u->vf[0][0] != 0 || u->vf[0][1] != 0 || u->vf[0][2] != 0 || u->vf[0][3] != 0x3F800000u) {
+    if (u->vi[0] != 0 || u->vf[0][0] != 0 || u->vf[0][1] != 0 || u->vf[0][2] != 0 || u->vf[0][3] != 0x3F800000u ||
+        !n0_daz || start > N0_LASTSTART || n0_macq_late(u, start)) {
+        return run_fast(u, slot, 0);
+    }
+    if (__builtin_expect(n0_inputs_bad(u, prog), 0)) {
+        gVu0NativeExact++;
         return run_fast(u, slot, 0);
     }
     st.u = u;
-#define N0_IN(k) st.v[k] = V4_LOAD(u->vf[k]);
+#define N0_IN(k) st.v[k] = V4_LOAD(vf[k]);
     N0_IN(0) N0_IN(1) N0_IN(2) N0_IN(3) N0_IN(4) N0_IN(5) N0_IN(6) N0_IN(7) N0_IN(8) N0_IN(9) N0_IN(10) N0_IN(11)
     N0_IN(12) N0_IN(13) N0_IN(14) N0_IN(15) N0_IN(16) N0_IN(17) N0_IN(18) N0_IN(19) N0_IN(20) N0_IN(21) N0_IN(22)
     N0_IN(23) N0_IN(24) N0_IN(25) N0_IN(26) N0_IN(27) N0_IN(28) N0_IN(29) N0_IN(30) N0_IN(31)
@@ -686,16 +705,6 @@ __attribute__((noinline, force_align_arg_pointer)) int Vu0_RunNative(VuCore *u, 
     st.mc = u->macCount;
     st.mt = (uint32_t)(u->macHead + u->macCount) & 7;
     st.np = 0;
-    st.slow = !n0_daz;
-    if (!st.slow) { /* the registers the programs read before writing them (some lanes only: vf24), and Q */
-        V4 b = _mm_setzero_si128();
-#define N0_BAD(k) b = _mm_or_si128(b, _mm_cmpeq_epi32(_mm_and_si128(st.v[k], N0_EXP), N0_EXP));
-        N0_BAD(2) N0_BAD(3) N0_BAD(4) N0_BAD(5) N0_BAD(6) N0_BAD(7) N0_BAD(8) N0_BAD(9) N0_BAD(10) N0_BAD(11)
-        N0_BAD(24) N0_BAD(26) N0_BAD(27) N0_BAD(28) N0_BAD(29)
-#undef N0_BAD
-        st.slow = _mm_movemask_epi8(b) | ((*u->q & 0x7F800000u) == 0x7F800000u) |
-                  (u->qReady != 0 && (u->qPending & 0x7F800000u) == 0x7F800000u);
-    }
     if (set) {
         _mm_setcsr(want);
     }
@@ -709,9 +718,8 @@ __attribute__((noinline, force_align_arg_pointer)) int Vu0_RunNative(VuCore *u, 
     if (set) {
         _mm_setcsr(csr);
     }
-    gVu0NativeExact += st.slow != 0 && n0_daz;
     /* the registers the programs write */
-#define N0_OUT(k) V4_STORE(u->vf[k], st.v[k]);
+#define N0_OUT(k) V4_STORE(vf[k], st.v[k]);
     N0_OUT(1) N0_OUT(2) N0_OUT(3) N0_OUT(7) N0_OUT(12) N0_OUT(13) N0_OUT(14) N0_OUT(15) N0_OUT(16) N0_OUT(17)
     N0_OUT(18) N0_OUT(19) N0_OUT(20) N0_OUT(21) N0_OUT(22) N0_OUT(23) N0_OUT(24) N0_OUT(25) N0_OUT(26) N0_OUT(31)
 #undef N0_OUT
@@ -898,15 +906,6 @@ N1_INL uint32_t n1_word(const uint8_t *m) {
 N1_INL void n1_isw(uint8_t *m, uint32_t x, uint32_t ld) { /* ISW / ISWR: LANES, the dest mask a constant */
     uint32_t c;
     LANES(ld) memcpy(m + c * 4, &x, 4);
-}
-N1_INL void n1_clip(VuCore *u, V4 a, V4 b, uint32_t cycle) { /* run_fast's K_CLIP, the keys on four lanes */
-    V4 k = v4_key(a), w = _mm_shuffle_epi32(v4_key(_mm_and_si128(b, V4_SET1(0x7FFFFFFF))), 0xFF);
-    V4 gt = _mm_cmpgt_epi32(k, w), lt = _mm_cmpgt_epi32(_mm_sub_epi32(_mm_setzero_si128(), w), k);
-    /* x > w, x < -w, y > w, y < -w (bits 0-3), then z's pair (bits 4-5) */
-    uint32_t fl = (uint32_t)_mm_movemask_ps(_mm_castsi128_ps(_mm_unpacklo_epi32(gt, lt))) |
-                  ((uint32_t)_mm_movemask_ps(_mm_castsi128_ps(_mm_unpackhi_epi32(gt, lt))) & 3) << 4;
-    u->clipLatest = ((u->clipLatest << 6) | fl) & 0xFFFFFF;
-    queue(u->clipQueue, &u->clipHead, &u->clipCount, cycle, u->clipLatest);
 }
 N1_INL uint32_t n1_esum2(V4 a) { /* esum2 */
     uint32_t x = n1_lane(a, 0), y = n1_lane(a, 1), z = n1_lane(a, 2);

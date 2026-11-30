@@ -1175,13 +1175,20 @@ date exactly where the interpreter does it, so their timing needs no reasoning a
 at the start (skin_envmap leaves one) comes out the same; the state hash, which covers the whole pipeline, does not
 change. What goes away is the decoding, the dispatch and the operand mapping of add / multiply: with
 denormals-are-zero added to the round-toward-zero / flush-to-zero mode the SSE unit reads exponent-0 operands as the
-model does, and an exponent-255 operand (which only the registers and memory the program reads can hold) switches the
-rest of the run to the exact `v4_add` / `v4_mul`. The code is compiled inside `vu_fast.c` (the files allowed host float,
+model does, and an exponent-255 operand (which only the registers and memory the program reads can hold) sends the
+run to the interpreter. Since old-hw-perf T14 that test is made before the program starts (`n0_inputs_bad`: the
+programs write neither data memory nor the vi they address it with, so every quadword they will load is known), the
+program's state (registers, MAC entries kept aside, step count) is held in fields the compiler keeps in host registers
+(none reached through an index known only at run time), only the last eight MAC entries of a stretch of straight code
+reach the queue, and the flags' queue is scanned from its fourth entry from the end on (the ones before have arrived;
+a run starting near the step count's wrap-around, or with an entry on its way that would not arrive by its fourth
+step, as one left by a run across the wrap-around, goes to the interpreter): game-thread instructions over the timed
+fight 19.9 -> 14.0 G, its CPU about -22%. The code is compiled inside `vu_fast.c` (the files allowed host float,
 `toolchain.SIMD_FILES`). `vu0_micro.c` runs a program in C only while micro memory holds the game's words for it (an
 FNV-1a hash of its slots, checked again after any MPG word or state load), else on the interpreter; the skinning loop
 sets the float mode once around its vertices (`Vu0_NativeEnter`: LDMXCSR waits for the instructions before it).
 `TTT_VU0_NATIVE=0` turns it off, `TTT_VU0_CHECK=1` compares every run with the interpreter's byte for byte,
-`TTT_SELFTEST=vu0` does so on random states. A vertex costs about 300 cycles instead of 1500.
+`TTT_SELFTEST=vu0` does so on random states. A vertex costs about 300 cycles instead of 1500 (about 40% fewer since T14).
 
 Smaller hooks (all `#ifdef PORT` / `#ifndef PORT`, matching objects unchanged):
 
