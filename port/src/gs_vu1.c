@@ -13,14 +13,16 @@
  * old-hw-perf T5: the game's own programs (src/vu1/vu1.vsm) run as C instead (vu1_native_inl.h, which
  * port/tools/vu1gen.py writes from the listings; Vu1_RunNative in vu_fast.c) while micro memory holds their words: each
  * program's FNV-1a hash is checked again when micro memory may have changed (an MPG, a reset, a state load), and the
- * first word of an entry at every run. Other programs, other start slots and vf0 / vi0 out of place run on the
- * interpreter. TTT_VU1_NATIVE=0 runs everything on the interpreter; TTT_VU_CHECK=1 compares the reference with what
- * runs (the C program where there is one).
+ * first instruction of an entry at every run (against its copy taken from micro memory when the program was
+ * recognised: no game word is in the program). Other programs, other start slots and vf0 / vi0 out of place run on the interpreter. TTT_VU1_NATIVE=0
+ * runs everything on the interpreter; TTT_VU_CHECK=1 compares the reference with what runs (the C program where there
+ * is one).
  *
  * TTT_SELFTEST=vu1 runs small hand-assembled programs (scripts/vuasm.py) through VIF1 and checks their results
  * against the VU's rules: pairing, branches and their delay slots, the E bit, Q / P latency, the MAC and clipping
  * flags' delay, integer and EFU instructions, XTOP / XITOP with the double buffer, XGKICK; then the programs in C
- * against the reference interpreter from random states (native_selftest).
+ * against the reference interpreter from random states (native_selftest), their words from the game's boot packet in
+ * the game data (skipped, and said so, without it).
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -50,9 +52,11 @@ static int sTimed = -1;
 static int sNative = -1;
 static uint32_t sNativeRuns;
 /* micro memory as last identified: gGsVu1Mpg and sMicroGen (resets, state loads, writes of the self-tests) then, and
-   the gVu1NativeEntry starting at each slot (-1: none, or its program's words are not there) */
+   the gVu1NativeEntry starting at each slot (-1: none, or its program's words are not there), and each recognised
+   entry's instruction as micro memory held it then (valid only where sNativeAt names the entry) */
 static uint32_t sMicroGen = 1, sIdMpg, sIdGen;
 static int16_t sNativeAt[0x800];
+static uint8_t sEntryWord[256][8];
 
 static void kick(uint32_t qw);
 
@@ -79,9 +83,10 @@ static void identify(void) {
     for (k = 0; k < 0x800; k++) {
         sNativeAt[k] = -1;
     }
-    for (k = 0; k < gVu1NativeEntries; k++) {
-        if (ok[gVu1NativeEntry[k].prog]) {
+    for (k = 0; k < gVu1NativeEntries && k < 256; k++) {
+        if (ok[gVu1NativeEntry[k].prog]) { /* its program's hash matched: the words it was generated from are there */
             sNativeAt[gVu1NativeEntry[k].pc] = (int16_t)k;
+            memcpy(sEntryWord[k], VU1_MICRO + gVu1NativeEntry[k].pc * 8, 8);
         }
     }
     sIdMpg = gGsVu1Mpg;
@@ -90,7 +95,6 @@ static void identify(void) {
 
 /* The gVu1NativeEntry for a run from slot pc, or -1 (the interpreter). */
 static int native_entry(uint32_t pc) {
-    const Vu1NativeProg *g;
     int k;
 
     if (sNative <= 0) {
@@ -112,9 +116,9 @@ static int native_entry(uint32_t pc) {
     if (k < 0) {
         return -1;
     }
-    /* the entry's own word too (cheap: the EE's own writes to micro memory, Gfx_Init's clearing, bump no counter) */
-    g = &gVu1NativeProg[gVu1NativeEntry[k].prog];
-    if (memcmp(VU1_MICRO + (pc & 0x7FF) * 8, &gVu1NativeWords[(g->word + (pc & 0x7FF) - g->slot) * 2], 8) != 0) {
+    /* the entry's own instruction too (cheap: the EE's own writes to micro memory, Gfx_Init's clearing, bump no
+       counter), against the copy identify() took when the program's hash matched: the generated program's words */
+    if (memcmp(VU1_MICRO + (pc & 0x7FF) * 8, sEntryWord[k], 8) != 0) {
         return -1;
     }
     return k;
@@ -778,17 +782,49 @@ static int native_trial(int k, uint32_t i, uint32_t *bad) {
     return 0;
 }
 
+/* The game's VU1 boot packet (D_004F7A00, the DMA chain Gfx_Init sends once: every program's MPG, the double buffer,
+   two constants, MSCAL of init) through VIF1 from the game data in EE RAM, as the game sends it; -1 when it is not
+   there (no game data: EE RAM stays zero under TTT_SELFTEST). The program holds no word of the game's programs. */
+static int boot_packet(void) {
+    const uint32_t *p = (const uint32_t *)Port_DmaPtr(0x4F7A00u);
+    int n;
+
+    for (n = 0; n < 16; n++) {
+        uint32_t qwc = p[0] & 0xFFFF, id = (p[0] >> 28) & 7;
+        if ((id != 1 && id != 7) || qwc > 0x400 || (n == 0 && (id != 1 || qwc != 1))) {
+            return -1;
+        }
+        Gs_Vif1(&p[2], 2);
+        Gs_Vif1(&p[4], qwc * 4);
+        if (id == 7) {
+            return 0;
+        }
+        p += 4 + qwc * 4;
+    }
+    return -1;
+}
+
 static int native_selftest(void) {
     const uint32_t cap = gVu1NativeCap, bail0 = gVu1NativeBail, vf00 = gVu1NativeVf0;
     uint32_t runs = 0, bad = 0, seen[8] = {0}, word[2], t[2] = {0, 0}, steps = 0;
     uint32_t memRuns = 0, memBail = 0, memBad = 0, qRuns = 0, qBad = 0;
     int k, i, progs = 0, entries = 0, fails = 0, mesh = -1, me, moved;
 
+    Gs_Vif1Reset();
     Gs_Vu1Reset();
     memset(VU1_MICRO, 0, 0x4000);
+    if (boot_packet() != 0) {
+        printf("ttt: vu1 native: self-test skipped: no game data (the programs' words come from the game's boot "
+               "packet in it: TTT_DISC or TTT_DATA)\n");
+        return 0;
+    }
     for (k = 0; k < gVu1NativeProgs; k++) {
-        mpg_words(gVu1NativeProg[k].slot, &gVu1NativeWords[gVu1NativeProg[k].word * 2], gVu1NativeProg[k].len);
         mesh = strcmp(gVu1NativeProg[k].name, "mesh") == 0 ? k : mesh;
+        if (micro_hash(gVu1NativeProg[k].slot, gVu1NativeProg[k].len) != gVu1NativeProg[k].hash) {
+            printf("ttt: vu1 native: the boot packet's %s (slot 0x%03X) is not what vu1_native_inl.h was made from\n",
+                   gVu1NativeProg[k].name, gVu1NativeProg[k].slot);
+            fails++;
+        }
     }
     sNative = 1;
     for (k = 0; k < gVu1NativeEntries; k++) {
@@ -806,7 +842,7 @@ static int native_selftest(void) {
         return 1;
     }
     /* one changed word in mesh's second MPG block (slot 0x100): mesh is not recognised, the others are; then back */
-    memcpy(word, &gVu1NativeWords[(gVu1NativeProg[mesh].word + 0xB0) * 2], 8);
+    memcpy(word, VU1_MICRO + (gVu1NativeProg[mesh].slot + 0xB0) * 8, 8);
     word[0] ^= 1;
     mpg_words(gVu1NativeProg[mesh].slot + 0xB0, word, 1);
     moved = native_entry(gVu1NativeProg[mesh].slot) < 0 && native_entry(0x004) >= 0;
@@ -814,6 +850,15 @@ static int native_selftest(void) {
     mpg_words(gVu1NativeProg[mesh].slot + 0xB0, word, 1);
     if (!moved || native_entry(gVu1NativeProg[mesh].slot) < 0) {
         printf("ttt: vu1 native: mesh recognised after one changed word, or not after it was put back\n");
+        fails++;
+    }
+    /* mesh's entry instruction changed behind the VIF (as the EE's own writes do: no counter moves, the hashes stay):
+       the spot check refuses it, and takes it again once put back */
+    VU1_MICRO[gVu1NativeProg[mesh].slot * 8 + 4] ^= 0x80;
+    moved = native_entry(gVu1NativeProg[mesh].slot) < 0;
+    VU1_MICRO[gVu1NativeProg[mesh].slot * 8 + 4] ^= 0x80;
+    if (!moved || native_entry(gVu1NativeProg[mesh].slot) < 0) {
+        printf("ttt: vu1 native: mesh's entry recognised with a changed instruction there, or not once put back\n");
         fails++;
     }
     for (k = 0; k < gVu1NativeEntries; k++) {

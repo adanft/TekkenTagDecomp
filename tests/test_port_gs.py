@@ -127,9 +127,16 @@ class Vu1SelfTest(unittest.TestCase):
         memory (and no more after one changed word), then runs from random states (registers, VU memory, results in
         flight, vf0 / vi0 out of place, settling on or off) from each of its entries, also handing over to the
         interpreter part way (a lowered step-count check, an exponent-255 value met in VU memory), and leaves the same
-        registers, memory, pipeline state and kicked packets as the reference interpreter, the host's MXCSR as it was."""
+        registers, memory, pipeline state and kicked packets as the reference interpreter, the host's MXCSR as it was.
+        release-0.1.6 R1: the programs' words come from the game's boot packet in the game data (the program holds
+        none); without the disc the part is skipped and says so."""
         r = run_ttt(timeout=300, TTT_SELFTEST="vu1")
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
+        if disc() is None:
+            self.assertIn("ttt: vu1 native: self-test skipped: no game data", r.stdout)
+            self.assertIn("ttt: vu1 self-test OK", r.stdout)
+            self.skipTest("no disc data (TTT_DISC or iso/TEKKEN.BIN): the programs in C were not checked")
+        self.assertNotIn("self-test skipped", r.stdout)
         m = re.search(r"ttt: vu1 native: (\d+) programs \((\d+) entries\) recognised; (\d+) random runs, (\d+) handed "
                       r"over to the interpreter, (\d+) on it \(vf0 / vi0\), (\d+) differ", r.stdout)
         self.assertTrue(m, r.stdout[-2000:])
@@ -152,6 +159,17 @@ class Vu1SelfTest(unittest.TestCase):
         self.assertEqual(e.group(5), "0")
         self.assertGreater(int(e.group(6)), 0)
         self.assertEqual(e.group(7), "0")
+        self.assertIn("ttt: vu1 self-test OK", r.stdout)
+
+    def test_programs_in_c_skipped_without_game_data(self):
+        """release-0.1.6 R1: without game data (an empty disc folder, no data file) the check of the programs in C is
+        skipped with its reason, the rest of the VU1 self-test runs and passes."""
+        with tempfile.TemporaryDirectory(prefix="ttt-nodata-") as tmp:
+            r = run_ttt(timeout=300, TTT_SELFTEST="vu1", TTT_DISC=tmp, TTT_DATA=str(Path(tmp) / "none.dat"))
+        self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
+        self.assertIn("ttt: vu1 native: self-test skipped: no game data", r.stdout)
+        self.assertNotIn("programs (", r.stdout)
+        self.assertIn("ttt: vu fast: ", r.stdout)
         self.assertIn("ttt: vu1 self-test OK", r.stdout)
 
 
@@ -269,6 +287,40 @@ class Vu1Generator(unittest.TestCase):
         for stores, n in flushes:
             self.assertEqual(stores.count("N1_MS("), min(int(n), 8), stores)
         self.assertGreater(max(int(n) for _, n in flushes), 8)  # (a stretch whose earlier entries are never written)
+
+
+def game_executable():
+    """The game's SLUS_200.01 on this machine (the disc directory, else build/), or None."""
+    d = disc()
+    for p in ([d / "SLUS_200.01"] if d is not None and d.is_dir() else []) + [ROOT / "build/SLUS_200.01"]:
+        if p.is_file():
+            return p
+    return None
+
+
+class NoGameVuWords(unittest.TestCase):
+    VUDATA = (0x1B6F00, 0x1BC810)  # .vudata (0x4F5F00): the VU0 packets and the VU1 boot packet D_004F7A00
+    BOOT = 0x1B8A00 - 0x1B6F00     # the boot packet's DMA tag in it
+
+    def test_programs_hold_no_window_of_the_vu_microcode(self):
+        """release-0.1.6 R1: the programs carry none of the game's VU microcode (the release content check refuses
+        an archive whose program holds the game's bytes): no 64-byte window of .vudata (the VU1 boot packet, the VU0
+        packets), at every 16 bytes, is in build/port/ttt or build/port-win64/ttt.exe. Skipped without the game's
+        executable or a built program."""
+        slus = game_executable()
+        if slus is None:
+            self.skipTest("no SLUS_200.01 (TTT_DISC, iso/ or build/)")
+        vudata = slus.read_bytes()[self.VUDATA[0]:self.VUDATA[1]]
+        self.assertEqual(vudata[self.BOOT:self.BOOT + 4], bytes.fromhex("01000010"))  # DMA tag cnt, 1 quadword
+        windows = [vudata[i:i + 64] for i in range(0, len(vudata) - 63, 16) if len(set(vudata[i:i + 64])) >= 16]
+        self.assertGreater(len(windows), 1000)
+        programs = [p for p in (EXE, ROOT / "build/port-win64/ttt.exe") if p.exists()]
+        if not programs:
+            self.skipTest("no program built")
+        for prog in programs:
+            data = prog.read_bytes()
+            found = [i for i, w in enumerate(windows) if w in data]
+            self.assertEqual(found, [], f"{prog.relative_to(ROOT)} holds {len(found)} of {len(windows)} windows")
 
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")

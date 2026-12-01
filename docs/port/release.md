@@ -138,7 +138,10 @@ lists of its own.
   standard powers-of-ten tables are therefore not sampled (`vendored_tables`); everything else still is.
 
 Result on the current programs: both archives clean (no name outside the allowlist, no forbidden name, no game file,
-none of 13,098 samples found, no checkout path).
+none of 14,195 samples found, no checkout path). The first dry run after v0.1.5 refused the Linux archive: `ttt` held
+the game's VU1 programs' words (the table the programs in C were recognised by, 11.5 KB). Since then the program keeps
+only hashes of them and the VU1 self-test reads the words from the game data
+([README](README.md#vu1)); `tests/test_port_gs.py` checks that no window of the game's `.vudata` is in the programs.
 
 ## Portability
 

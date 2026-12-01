@@ -727,15 +727,16 @@ HEAD = """/*
  * defines the N1_* notation): one function per program, one line per instruction with what run_fast does for it
  * (vu1gen.py's header says how). gVu1NativeProg: each program's micro-memory slots and the FNV-1a hash of their words
  * (gs_vu1.c runs a program in C only while micro memory holds these words); gVu1NativeEntry: where a run may start
- * (MSCAL at the program's first slot, MSCNT after one of its E bits); gVu1NativeWords: the words, slot by slot (lower
- * word first), for the self-test and gs_vu1.c's spot check.
+ * (MSCAL at the program's first slot, MSCNT after one of its E bits). No word of the game is in this file or the
+ * program: gs_vu1.c keeps the entries' instructions as it found them in micro memory, and the self-test takes the
+ * words from the game's boot packet in the game data.
  */
 """
 
 
 def generate():
     progs = programs()
-    funcs, table, entry_rows, word_rows, notes = [], [], [], [], []
+    funcs, table, entry_rows, notes = [], [], [], []
     for name, start, words in progs:
         try:
             text, entries = translate(name, start, words)
@@ -747,27 +748,19 @@ def generate():
         table.append((start, len(words), fnv(words), name))
         for e, p in enumerate(entries):
             entry_rows.append((p, k, e))
-        word_rows += words
     out = [HEAD]
     if notes:
         out.append("/* " + "\n   ".join(notes) + " */\n")
     out += funcs
     out.append(f"const int gVu1NativeProgs = {len(table)};")
     out.append("const Vu1NativeProg gVu1NativeProg[] = {")
-    off = 0
     for start, n, h, name in table:
-        out.append(f"    {{0x{start:03X}, {n}, {off}, 0x{h:016X}ull, \"{name}\"}},")
-        off += n
+        out.append(f"    {{0x{start:03X}, {n}, 0x{h:016X}ull, \"{name}\"}},")
     out.append("};")
     out.append(f"const int gVu1NativeEntries = {len(entry_rows)};")
     out.append("const Vu1NativeEntry gVu1NativeEntry[] = {")
     for p, k, e in sorted(entry_rows):
         out.append(f"    {{0x{p:03X}, {k}, {e}}}, /* {table[k][3]} */")
-    out.append("};")
-    out.append("const uint32_t gVu1NativeWords[] = {")
-    flat = [w for pair in word_rows for w in pair]
-    for i in range(0, len(flat), 8):
-        out.append("    " + " ".join(f"0x{w:08X}u," for w in flat[i:i + 8]))
     out.append("};")
     out.append("")
     out.append("static int n1_run(VuCore *u, int prog, int entry, uint32_t cap) {")

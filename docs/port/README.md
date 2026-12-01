@@ -309,7 +309,7 @@ wait loops drive the hardware.
 | `plat_pad.c` | libpad / libmtap: two DualShock 2 pads on ports 0 and 1, or four on the multitap's slots 1A-1D (`input.multitap`), the per-VBlank latch, vibration to the window, `TTT_INPUT_PLAY` / `TTT_INPUT_RECORD`, `TTT_SELFTEST=pad` ([Input](#input), [input.md](input.md)) |
 | `gs_core.c` | GS: GIF paths (PACKED / REGLIST / IMAGE), registers, 4 MB GS memory with its layout, CLUT buffer, the software reference rasteriser, the frame dump, `TTT_SELFTEST=gs` |
 | `gs_vif1.c` | VIF1: UNPACK into VU1 memory, MPG, DIRECT / DIRECTHL to the GIF, MSCAL / MSCALF / MSCNT run the VU1 program |
-| `gs_vu1.c` | VU1: registers, the program runs (the game's programs in C while micro memory holds their words), XGKICK on PATH1, `TTT_VU1_NATIVE`, `TTT_VU_CHECK`, `TTT_SELFTEST=vu1` |
+| `gs_vu1.c` | VU1: registers, the program runs (the game's programs in C while micro memory holds their words, recognised by hashes), XGKICK on PATH1, `TTT_VU1_NATIVE`, `TTT_VU_CHECK`, `TTT_SELFTEST=vu1` (the programs in C with the boot packet from the game data) |
 | `vu_micro.c` | The reference micro-mode interpreter shared by VU0 and VU1 (`Vu_RunRef`, one step per instruction in integer arithmetic), `Vu_SameState` |
 | `vu_fast.c` | The predecoded interpreter the game runs on (`Vu_Run` with a `VuOp` cache) ([VU1](#vu1), [Speed](#speed)) |
 | `vu0_native_inl.h` | The VU0 skinning programs in C (T31), included by `vu_fast.c` only (its SSE exception): `Vu0_RunNative` ([Hand replacements](#hand-replacements)) |
@@ -1071,12 +1071,17 @@ with `port/src/vu_micro.c` (`Vu_RunRef`) as its reference ([Speed](#speed)). The
   interpreter at the next instruction; and the MAC flags' results are kept aside, only the last eight of a stretch of
   straight code written into the queue (before a flag read, a jump, a label, a hand-over or the end). `gs_vu1.c` starts a program in C when
   the run's start slot is one of its entries and micro memory holds its words: each program's FNV-1a hash, worked out
-  again after an MPG, a reset or a state load, and the entry's own word at every run; else, or with vf0 / vi0 out of
-  place, the interpreter. `build.py` regenerates the header when the listings change (it is checked in;
-  `tests/test_port_gs.py` checks it is current). `TTT_VU1_NATIVE=0` turns it off; `TTT_VU_CHECK=1` and
-  `TTT_SELFTEST=vu1` compare it with the reference interpreter (and the self-test with the predecoded one, byte for
-  byte; since T12 also with edge values only in VU memory, Q on its way with exponent 255, and the host's MXCSR
-  checked after each program and inside each XGKICK).
+  again after an MPG, a reset or a state load, and the entry's own instruction at every run (against the copy taken
+  from micro memory when its program's hash matched); else, or with vf0 / vi0 out of place, the interpreter. The
+  header and the program hold no word of the game's programs (release-0.1.6: the release content check refuses the
+  game's bytes), only the programs' hashes. `build.py` regenerates the
+  header when the listings change (it is checked in; `tests/test_port_gs.py` checks it is current, and that no
+  64-byte window of the game's `.vudata` is in the built programs). `TTT_VU1_NATIVE=0` turns it off; `TTT_VU_CHECK=1`
+  and `TTT_SELFTEST=vu1` compare it with the reference interpreter (and the self-test with the predecoded one, byte
+  for byte; since T12 also with edge values only in VU memory, Q on its way with exponent 255, and the host's MXCSR
+  checked after each program and inside each XGKICK). The self-test sends the game's own boot packet (`D_004F7A00`)
+  from the game data through VIF1 and checks each program's hash; without game data that part prints
+  `ttt: vu1 native: self-test skipped: ...` and the rest of the self-test still runs.
 - **Cost.** About 1.35 million program runs and 2.8 billion VU instructions in 3000 VBlanks of the attract path
   (`mesh.vsm`, entry 0x050, is almost all of it). See [Speed](#speed) for the run times since T30.
 - The reference project's interpreter computes with the host's float unit, so its structure and decoding were
