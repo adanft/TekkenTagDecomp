@@ -439,6 +439,7 @@ Switches:
 | `TTT_GL_TIMER=2` | As `1` (the picture's whole GPU time then comes from timestamps taken at each picture), and that GPU time split by kind of work, for finding what weighs on a weak GPU, whatever its maker. `ttt: gl: GPU time per VBlank picture by kind`: mean ms per picture, share of the time measured and spans per picture for draw calls, GS memory uploads, CLUT rows (made on the CPU), CLUT on the GPU, resolves, target loads, snapshots, texture decodes, read backs, pictures (the display pass) and window (clear and scaling into the window). Each kind's GL work is timed in its own spans (timer queries, read a few pictures later, never waited for), so the time the window thread spends between GL work is in none and the measured sum can be below the whole on a GPU that waits for it; a span's own cost is in its kind's time (`an empty one`: a span with no work). `ttt: gl: GPU time per VBlank picture of draw calls by class`: the draw calls' time split four ways (blending: opaque, blended, the two-output program; depth: off, test, test and write; texture: none, texture cache, CLUT or direct colour read from GS memory, snapshot, replacement, mixed; alpha test: none, failing pixels discarded, a second pass), each with its GL primitives and the GS pixels they cover per picture, then the five costliest classes. Only measures: same pictures and state. |
 | `TTT_GS_TEXTARGET=0` / `1` / `2` | Textures in a target's pages (drawn by the game) in the GL back end's texture cache: `0` read from GS memory per texel as before; `1` (default) decoded into the cache too while no target is drawing their pages, again after each resolve of them; `2` also a finished target the game reads while it draws into another (its flicker filter's copy of the frame into the display buffer), as an entry of that target's rectangle when the texels a primitive reads lie inside it (the copy's last row and column read the display buffer's own pages: they stay in GS memory, in batches of their own, about 9 more draw calls per VBlank). The same pictures in each; the `ttt: gl: texture cache:` line says which and counts those decodes. |
 | `TTT_GS_TEXCHECK=1` | The GL back end counts, per batch, the pixels whose cached texels differ from GS memory's (`ttt: gl: texture cache:` line; slow: one blocking query per batch). |
+| `TTT_GS_PALCHECK=1` | The GL back end also looks for each 4-bit texture's CLUT row it found by the row's CLUT entries (T15) by its colours, as before that shortcut, and counts those that would have been another row (`ttt: gl: CLUT rows:` line; never any, slower). |
 | `TTT_WINDOW_HIDDEN=1` | The window stays hidden (tests, measurements; with `SDL_VIDEO_DRIVER=offscreen` no display is needed). |
 | `TTT_GS_ASYNC=0 / 1 / 2` | The GS threads ([Speed](#speed)): 1 one GS thread, 2 two (VIF1 / VU1, then the GIF / GS front end). Default 1 (with GL or raster threads; 2 was the default with GL until the VU1 programs ran as C, now slower on a 2-core PC), 0 for traces and self-tests. The same results in every mode (`tests/test_port_gl.py`). |
 | `TTT_SELFTEST=gl` | The GL back end's rules on made-up primitives, no GL context: the alpha test's outcome over a primitive's alpha range, the shared depth write, the texels a UV primitive reads, the CLUT halves of a load (`tests/test_port_gl.py`). |
@@ -886,6 +887,23 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
     picture (CLUT loads 0.49 -> 0.29), GS thread CPU over VBlanks 1101-1451 1694 -> 1587 ms; instructions (`perf`,
     the whole run) window thread -22%, GS thread -22%; on 4 logical CPUs (`taskset -c 0-3`) CLUT loads 0.77 -> 0.42
     ms and VBlanks 1101-1451 about 7% sooner.
+  - *Fewer window-thread instructions per drawn frame (T15).* Three exact cuts, measured over the scripted fight's timed
+    VBlanks (`perf`, a 1451-VBlank run minus an 1100-VBlank one). PSMT8 uploads, 8-bit textures (about 770 KB per VBlank
+    in a fight), write four whole rows at a time: each 16 x 4 column is 64 bytes in a row of GS memory, made by
+    interleaving the four 16-byte source rows with SSE2 integer instructions (`up8_columns`, every x86-64 CPU has them
+    and the 32-bit variants already need them) instead of 64 single-byte writes through the page table; the GS self-test
+    compares it with the byte loop on random uploads (`8-bit uploads` line). The CLUT row of a 4-bit texture is found by
+    its CLUT entries, CPSM, CSA and TEXA among the rows made on the CPU (they all hold different colours, so that row is
+    the one with its colours) before its colours are made and compared: 93% of those look-ups in a fight, the colours of
+    each found again without expanding them (`Gs_Palette` gone from the profile; `TTT_GS_PALCHECK=1` checks each such
+    row against its colours). The batch key (`struct Key`) packs its fields into 20 bytes, so that the comparison and
+    copies prim makes for every primitive move three words instead of thirteen. Same pictures, draw counters and state.
+    Window thread: instructions over VBlanks 1101-1451 21.46 -> 19.80 G (-7.7%; without the GL driver's code 19.33 ->
+    17.59 G, -9%): prim 9.49 -> 8.55 G, uploads (`exec_upload`) 1.79 -> 0.99 G with `up8_columns`, `Gs_Palette` 0.32 G
+    -> none; uploads 0.23 -> 0.15 ms per VBlank picture. On the NVIDIA GPU here the thread's time is mostly the driver's
+    in flushes (0.5 to 2 ms per picture from one run to the next), so its CPU time moves within that noise (1185-1291 ->
+    1182-1221 ms over those VBlanks); GPU time per picture unchanged (about 3.4 ms). Tried and left out: prefetching
+    only the lines a command reads and further ahead (no measurable gain here).
 - **Video options (T37, [video.md](video.md)).** Internal resolution 1x-8x (GS memory stays 1x: resolves read each
   pixel's first sample; textures that are colour targets in the same format sample a full-resolution snapshot),
   widescreen 16:9 / 21:9 (margins on 640-wide targets: the 3D scene the VU1 programs already clip at the guard band,

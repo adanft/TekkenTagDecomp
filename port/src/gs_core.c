@@ -32,6 +32,7 @@
 #include <string.h>
 #define memcpy __builtin_memcpy /* -fno-builtin: inline the small copies of the hot paths */
 #include <time.h>
+#include <emmintrin.h> /* (up8_columns only: SSE2 integer instructions in a function built for them) */
 #include "port_addr.h"
 #include "gs.h"
 #include "gs_int.h"
@@ -1927,6 +1928,72 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
     }
 }
 
+/* PSMT8 uploads by columns (T15): four whole rows, from a row whose y is a multiple of 4, fill whole 16 x 4 columns,
+   each 64 bytes in a row of GS memory: one interleave of four 16-byte rows replaces 64 single-byte writes (the window
+   thread's uploads: 8-bit textures, about 8% of its instructions in a fight). Off (sUp8Columns 0) only in the
+   self-test, which compares both ways. sUp8Cols / sUp8Wraps count the columns written (self-test). */
+static int sUp8Columns = 1;
+static uint32_t sUp8Cols, sUp8Wraps;
+
+/* Rows y..y+3 (y a multiple of 4) of a PSMT8 upload, columns x..x+w-1 (x and w multiples of 16), from src (rows
+   `pitch` bytes apart); base and in as exec_upload's for row y (the same for the four rows). In a column, byte b
+   holds the pixel of row (b >> 3 & 1) + 2 (b & 1), x (b >> 2 & 1) + 2 (b >> 4 & 1) + 8 (b >> 1 & 1) + 4 (b >> 5 & 1
+   ^ b & 1), the 4 inverted in odd columns (y & 4: tables_init's x ^ 4): rows 2 and 3 (or 0 and 1) with their 32-bit
+   halves swapped, then rows 0 and 2, 1 and 3 interleaved by bytes, those by 16 bits and those by 64 bits. SSE2 integer
+   instructions only, in this function alone (target("sse2"): the file itself is built without SSE). Every x86-64 CPU
+   has them, and the port's 32-bit variants already need them (toolchain.SIMD_FILES). */
+/* 16 bytes in and out through movdqu, written out: a compiler that knows the address is aligned would otherwise pick
+   movaps / movups (float-domain names that tests/test_port_float.py rightly refuses outside the SIMD files). */
+__attribute__((target("sse2"))) static inline __m128i up8_load(const uint8_t *p) {
+    __m128i v;
+    __asm__("movdqu %1, %0" : "=x"(v) : "m"(*(const __m128i *)(const void *)p));
+    return v;
+}
+__attribute__((target("sse2"))) static inline void up8_store(uint8_t *p, __m128i v) {
+    __asm__("movdqu %1, %0" : "=m"(*(__m128i *)(void *)p) : "x"(v));
+}
+
+__attribute__((target("sse2"))) static void up8_columns(uint8_t *vram8, uint32_t base, const uint16_t *in, uint32_t x, uint32_t w,
+                                                        const uint8_t *src, uint32_t pitch, int odd) {
+    uint32_t j, r, k;
+    sUp8Cols += w >> 4;
+    for (j = 0; j < w; j += 16, x += 16) {
+        uint32_t xs = x & 0x7FF, pg = base + ((xs >> 7) << 13);
+        const uint8_t *s = src + j;
+        if (pg + 0x1FFF <= 0x3FFFFF) { /* the page does not wrap around the end of GS memory */
+            __m128i a = up8_load(s), c = up8_load(s + pitch), b = up8_load(s + 2 * pitch), d = up8_load(s + 3 * pitch);
+            __m128i p, q, u0, u1, w0, w1;
+            uint8_t *dst = vram8 + pg + (in[xs & 127] & ~63u);
+            if (odd) {
+                a = _mm_shuffle_epi32(a, 0xB1);
+                c = _mm_shuffle_epi32(c, 0xB1);
+            } else {
+                b = _mm_shuffle_epi32(b, 0xB1);
+                d = _mm_shuffle_epi32(d, 0xB1);
+            }
+            p = _mm_unpacklo_epi8(a, b);
+            q = _mm_unpackhi_epi8(a, b);
+            u0 = _mm_unpacklo_epi16(p, q);
+            u1 = _mm_unpackhi_epi16(p, q);
+            p = _mm_unpacklo_epi8(c, d);
+            q = _mm_unpackhi_epi8(c, d);
+            w0 = _mm_unpacklo_epi16(p, q);
+            w1 = _mm_unpackhi_epi16(p, q);
+            up8_store(dst, _mm_unpacklo_epi64(u0, w0));
+            up8_store(dst + 16, _mm_unpackhi_epi64(u0, w0));
+            up8_store(dst + 32, _mm_unpacklo_epi64(u1, w1));
+            up8_store(dst + 48, _mm_unpackhi_epi64(u1, w1));
+        } else {
+            for (r = 0; r < 4; r++) {
+                for (k = 0; k < 16; k++) {
+                    vram8[(base + ((((x + k) & 0x7FF) >> 7) << 13) + in[r * 128 + ((x + k) & 127)]) & 0x3FFFFF] = s[r * pitch + k];
+                }
+            }
+            sUp8Wraps++;
+        }
+    }
+}
+
 static void exec_upload(const Cmd *c) {
     uint64_t bb = c->u.upload.bitbltbuf;
     uint32_t dbp = (bb >> 32) & 0x3FFF, dbw = (bb >> 48) & 0x3F, dpsm = (bb >> 56) & 0x3F;
@@ -1949,6 +2016,13 @@ static void exec_upload(const Cmd *c) {
             if (dpsm == 0x13) {
                 const uint16_t *in = sIn8[y & 63];
                 uint32_t base = (dbp + (y >> 6) * 32 * (bw >> 1)) << 8;
+                if (col == 0 && (y & 3) == 0 && ((tx | tw) & 15) == 0 && count - i >= 4 * tw && total - tpos >= 4 * tw &&
+                    sUp8Columns) { /* four whole rows by columns */
+                    up8_columns(vram8, base, in, tx, tw, p + i, tw, (y >> 2) & 1);
+                    i += 4 * tw;
+                    tpos += 4 * tw;
+                    continue;
+                }
                 for (j = 0; j < run;) {
                     /* the pixels up to the next page column (128 wide) go into one 8 KB page: where it does not wrap
                        around GS memory's end (the mask then changes no address), without the mask (the window
@@ -3491,6 +3565,74 @@ static void selftest_upload_bits(void) {
     memset(sVram, 0, sizeof sVram);
 }
 
+/* T15: PSMT8 uploads by columns against the row loop (sUp8Columns 0), over the same random GS memory: random buffers
+   (some whose pages wrap around the end of GS memory) of any width 0-63, transfer widths (half of them multiples of 16;
+   a fifth up to 4095 / 4080, wider than GS memory's 2048 columns so that a row covers its own pixels again), positions
+   (half of them at multiples of 16), heights, and transfers starting part way and ending early. */
+static uint32_t u8_rnd(uint32_t *seed) {
+    *seed = *seed * 1103515245u + 12345u;
+    return *seed >> 8;
+}
+
+static void selftest_upload8(void) {
+    static uint8_t img[256 * 64];
+    uint32_t *start = malloc(sizeof sVram), *rows = malloc(sizeof sVram), i, w, seed = 4242, differ = 0;
+    uint32_t cols = sUp8Cols, wraps = sUp8Wraps;
+    int threads = sThreads;
+    if (start == NULL || rows == NULL) {
+        expect(0, "8-bit uploads memory");
+        free(start);
+        free(rows);
+        return;
+    }
+    for (w = 0; w < 1u << 20; w++) {
+        uint32_t lo = u8_rnd(&seed);
+        start[w] = lo ^ u8_rnd(&seed) << 16;
+    }
+    for (i = 0; i < 400; i++) {
+        Cmd c;
+        uint32_t bp = i % 8 == 0 ? 0x3FC0 + u8_rnd(&seed) % 64 : u8_rnd(&seed) % 0x4000, bw = u8_rnd(&seed) % 64;
+        uint32_t wide = i % 5 == 0, th, total, from, n;
+        uint32_t tw = i % 2 ? 16 * (1 + u8_rnd(&seed) % (wide ? 255 : 16)) : 1 + u8_rnd(&seed) % (wide ? 4095 : 256);
+        th = 1 + u8_rnd(&seed) % 64;
+        if (tw * th > sizeof img) {
+            th = (uint32_t)sizeof img / tw;
+        }
+        total = tw * th;
+        from = u8_rnd(&seed) % 4 == 0 ? u8_rnd(&seed) % total : 0;
+        n = u8_rnd(&seed) % 4 == 0 ? 1 + u8_rnd(&seed) % (total - from) : total - from;
+        for (w = 0; w < n; w++) {
+            img[w] = (uint8_t)u8_rnd(&seed);
+        }
+        memset(&c, 0, sizeof c);
+        c.type = CMD_UPLOAD;
+        c.u.upload.bitbltbuf = (uint64_t)bp << 32 | (uint64_t)bw << 48 | (uint64_t)0x13 << 56;
+        c.u.upload.tx = (i / 2) % 2 ? 16 * (u8_rnd(&seed) % 128) : u8_rnd(&seed) % 2048;
+        c.u.upload.ty = (i / 4) % 2 ? 4 * (u8_rnd(&seed) % 512) : u8_rnd(&seed) % 2048;
+        c.u.upload.tw = tw;
+        c.u.upload.th = th;
+        c.u.upload.tpos = from;
+        c.u.upload.bytes = n;
+        c.u.upload.data = img;
+        memcpy(sVram, start, sizeof sVram);
+        sThreads = 0; /* (exec_upload frees the data with raster threads) */
+        sUp8Columns = 0;
+        exec_upload(&c);
+        memcpy(rows, sVram, sizeof sVram);
+        memcpy(sVram, start, sizeof sVram);
+        sUp8Columns = 1;
+        exec_upload(&c);
+        differ += memcmp(rows, sVram, sizeof sVram) != 0;
+    }
+    sThreads = threads;
+    printf("ttt: gs self-test: 8-bit uploads: %u cases, %u columns, %u wrapping, %u differ from the row loop\n", i,
+           sUp8Cols - cols, sUp8Wraps - wraps, differ);
+    expect(differ == 0, "8-bit uploads by columns");
+    free(start);
+    free(rows);
+    memset(sVram, 0, sizeof sVram);
+}
+
 void Port_GsSelfTest(void) {
     if (sThreads < 0) {
         sThreads = 0; /* the checks read GS memory right after drawing */
@@ -3502,6 +3644,7 @@ void Port_GsSelfTest(void) {
     selftest_same();
     selftest_upload_pages();
     selftest_upload_bits();
+    selftest_upload8();
     sFails += Port_GsVifSelfTest();
     memset(sVram, 0, sizeof sVram);
     Gs_Reset();

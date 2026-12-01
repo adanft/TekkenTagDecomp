@@ -785,22 +785,28 @@ typedef struct GlVtx {
     uint32_t z, rgba, s, t, q, fog, state;
 } GlVtx;
 
-/* What a draw call shares (a change ends the batch). */
+/* What a draw call shares (a change ends the batch). Small fields in 20 bytes with no padding (pad, pad2: 0, from
+   key_of's memset), so that key_eq compares, and a copy moves, three words (T15: prim compares and copies keys for
+   every primitive, a tenth of its time with a word per field). */
 typedef struct Key {
-    int rt, zrt;            /* target, depth target (-1: none) */
-    int src;                /* the target whose snapshot the texture is (-1: GS memory) */
-    int kind;               /* 0 triangles, 1 lines, 2 points */
-    int blend;              /* 0 off, 1 add, 2 subtract, 3 reverse subtract, 4 zero */
-    int dfunc, dwrite;      /* depth (dfunc 0: no depth test) */
-    int prog;               /* the draw program's variant: PROG_CACHED or PROG_SNAP, | PROG_SINGLE */
-    int cmask;              /* colour mask r g b a = bits 0..3 */
-    int pass;               /* 0 one pass, no alpha test; 1 one pass, failing pixels dropped; 2 two passes */
-    int fmask, fdwrite;     /* the second pass's masks */
+    int8_t rt, zrt;         /* target, depth target (-1: none) */
+    int8_t src;             /* the target whose snapshot the texture is (-1: GS memory) */
+    uint8_t kind;           /* 0 triangles, 1 lines, 2 points */
+    uint8_t blend;          /* 0 off, 1 add, 2 subtract, 3 reverse subtract, 4 zero; bits 4-6 the weight (dst_weight) */
+    uint8_t dwrite;         /* depth write (dfunc below) */
+    uint8_t prog;           /* the draw program's variant: PROG_CACHED or PROG_SNAP, | PROG_SINGLE */
+    uint8_t cmask;          /* colour mask r g b a = bits 0..3 */
+    uint8_t pass;           /* 0 one pass, no alpha test; 1 one pass, failing pixels dropped; 2 two passes */
+    uint8_t fmask, fdwrite; /* the second pass's masks */
+    uint8_t pad;
+    uint16_t dfunc;         /* the depth test (0: none) */
+    uint16_t pad2;
     GLuint repl;            /* a texture pack's replacement the primitives sample instead (T39), 0 none */
 } Key;
+_Static_assert(sizeof(Key) == 20 && MAX_RT <= 127, "Key: 20 bytes without padding, target numbers in 8 bits");
 
 /* What started each batch (sSplitBy): the first after a flush, the first field of the key that differs from the last
-   batch's (in struct Key's order), or a two-pass batch's primitive with a new state record meeting its pixels. */
+   batch's (key_diff's order), or a two-pass batch's primitive with a new state record meeting its pixels. */
 static const char *const kSplitWhy[] = {"after a flush", "target", "depth target", "snapshot", "kind", "blend",
                                         "depth test", "depth write", "program", "colour mask", "alpha pass", "failing masks",
                                         "replacement", "two-pass overlap"};
@@ -808,9 +814,15 @@ static uint32_t sSplitBy[sizeof kSplitWhy / sizeof kSplitWhy[0]];
 
 /* Whether two keys are equal (memcmp's answer: struct Key has no padding), without a call into the C library. */
 static int key_eq(const Key *a, const Key *b) {
-    return ((a->rt ^ b->rt) | (a->zrt ^ b->zrt) | (a->src ^ b->src) | (a->kind ^ b->kind) | (a->blend ^ b->blend) |
-            (a->dfunc ^ b->dfunc) | (a->dwrite ^ b->dwrite) | (a->prog ^ b->prog) | (a->cmask ^ b->cmask) | (a->pass ^ b->pass) |
-            (a->fmask ^ b->fmask) | (a->fdwrite ^ b->fdwrite) | (int)(a->repl ^ b->repl)) == 0;
+    uint64_t a0, a1, b0, b1;
+    uint32_t a2, b2;
+    memcpy(&a0, a, 8);
+    memcpy(&a1, (const char *)a + 8, 8);
+    memcpy(&a2, (const char *)a + 16, 4);
+    memcpy(&b0, b, 8);
+    memcpy(&b1, (const char *)b + 8, 8);
+    memcpy(&b2, (const char *)b + 16, 4);
+    return ((a0 ^ b0) | (a1 ^ b1) | (a2 ^ b2)) == 0;
 }
 
 static int key_diff(const Key *a, const Key *b) {
@@ -2085,11 +2097,40 @@ static void flush(int why) {
     sNb = 0;
 }
 
-/* The CLUT row of an indexed texture (expanded through TEXA), shared by the primitives that use the same one. */
+/* TTT_GS_PALCHECK=1 (T15): each row pal_row finds by its CLUT entries is also looked for by its colours, as before
+   that shortcut (Gs_Palette and the comparison with the cached rows); `other` counts those where the colours give
+   another row or none (never, if the shortcut is exact). Report line `ttt: gl: CLUT rows:`. */
+static int sPalCheck;
+static uint32_t sPalByRaw, sPalChecked, sPalOther;
+
+/* The CLUT buffer entries a 4-bit texture's row is made of (gs_core.c clut_read): 16 from CSA's, and for CT32 / CT24
+   their upper halves 256 entries on; the rest of raw zero. */
+static void pal_raw(uint32_t cpsm, uint32_t csa, uint16_t raw[32]) {
+    uint32_t i;
+    if (cpsm == 0 || cpsm == 1) {
+        uint32_t e = csa * 16 & 255;
+        for (i = 0; i < 16; i++) {
+            raw[i] = sClut[e + i];
+            raw[16 + i] = sClut[e + i + 256];
+        }
+    } else {
+        for (i = 0; i < 16; i++) {
+            raw[i] = sClut[csa * 16 + i];
+            raw[16 + i] = 0;
+        }
+    }
+}
+
+/* The CLUT row of an indexed texture (expanded through TEXA), shared by the primitives that use the same one. The
+   cache's rows made on the CPU all hold different colours (a row is made only when none of them has the colours), so
+   the one with this texture's colours, if any, is a single one. T15: a 4-bit texture's row with the same CLUT entries
+   (raw), CPSM, CSA and TEXA has them (the colours are made of nothing else): it is that row, found without making
+   the colours (93% of the 4-bit rows looked for by content in a fight; the CLUT buffer's other entries change). */
 static int pal_row(const Draw *d) {
-    static struct { uint64_t ver, texa; uint32_t cpsm, csa, bits, hash, n; int row; } cache[32];
+    static struct { uint64_t ver, texa; uint32_t cpsm, csa, bits, hash, n; int row; uint16_t raw[32]; } cache[32];
     static uint32_t cacheNext;
     uint32_t cpsm = (d->tex0 >> 51) & 15, csa = (d->tex0 >> 56) & 31, tmp[256], n = d->tbits == 8 ? 256 : 16, h = 2166136261u, i;
+    uint16_t raw[32];
 
     if (sPalKey.row >= 0 && sPalKey.ver == sClutHash && sPalKey.cpsm == cpsm && sPalKey.csa == csa && sPalKey.bits == d->tbits &&
         sPalKey.texa == d->texa) {
@@ -2161,6 +2202,34 @@ static int pal_row(const Draw *d) {
             return sPalKey.row;
         }
     }
+    if (n == 16) {
+        pal_raw(cpsm, csa, raw);
+        for (i = 0; i < 32; i++) {
+            if (cache[i].row >= 0 && cache[i].row < (int)sPalNext && cache[i].n == 16 && cache[i].cpsm == cpsm &&
+                cache[i].csa == csa && cache[i].bits == d->tbits && cache[i].texa == d->texa &&
+                memcmp(cache[i].raw, raw, sizeof raw) == 0) {
+                sPalKey.row = cache[i].row;
+                sPalByRaw++;
+                if (sPalCheck) { /* the row the colours give, as below (read only) */
+                    uint32_t j, k, hc = 2166136261u;
+                    int byColour = -1;
+                    Gs_Palette(sClut, d, tmp);
+                    for (k = 0; k < n; k++) {
+                        hc = (hc ^ tmp[k]) * 16777619u;
+                    }
+                    for (j = 0; j < 32 && byColour < 0; j++) {
+                        if (cache[j].row >= 0 && cache[j].row < (int)sPalNext && cache[j].hash == hc && cache[j].n == n &&
+                            memcmp(sPal[cache[j].row], tmp, n * 4) == 0) {
+                            byColour = cache[j].row;
+                        }
+                    }
+                    sPalChecked++;
+                    sPalOther += byColour != sPalKey.row;
+                }
+                return sPalKey.row;
+            }
+        }
+    }
     Gs_Palette(sClut, d, tmp);
     for (i = 0; i < n; i++) {
         h = (h ^ tmp[i]) * 16777619u;
@@ -2202,6 +2271,9 @@ static int pal_row(const Draw *d) {
     cache[i].bits = d->tbits;
     cache[i].hash = h;
     cache[i].n = n;
+    if (n == 16) {
+        memcpy(cache[i].raw, raw, sizeof raw);
+    }
     cache[i].row = (int)sPalNext;
     sPalKey.row = (int)sPalNext++;
     return sPalKey.row;
@@ -4783,6 +4855,8 @@ int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen) {
         sTcOn = (e == NULL || strcmp(e, "0") != 0) && max >= 2048;
         e = getenv("TTT_GS_TEXCHECK");
         sTcCheck = sTcOn && e != NULL && atoi(e) > 0;
+        e = getenv("TTT_GS_PALCHECK");
+        sPalCheck = e != NULL && atoi(e) > 0;
         e = getenv("TTT_GS_TEXTARGET"); /* textures in targets' pages: 0 GS memory, 1 cached while no target draws them
                                            (default), 2 also a finished target's rectangle read while another is drawn */
         sTcTarget = e == NULL || *e == 0 ? 1 : atoi(e) < 0 ? 0 : atoi(e) > 2 ? 2 : atoi(e);
@@ -4996,6 +5070,8 @@ void Gl_Report(void) {
                "pixels\n", sTcOn ? "on" : "off", sTcTarget, sTcStat.decodes, (unsigned long long)sTcStat.texels, sTcStat.rtDecodes,
                (unsigned long long)sTcStat.rtTexels, sTcStat.hits, sTcStat.direct, sTcStat.resets, sTcStat.checked,
                sTcStat.differing);
+        printf("ttt: gl: CLUT rows: %u found by their CLUT entries; checked by their colours %u, another row %u\n", sPalByRaw,
+               sPalChecked, sPalOther);
         printf("ttt: gl: snapshots: %llu copies, %llu target pixels copied; checked whole %u, differing %u; at 1x %u primitives "
                "sampled the target they draw into\n", (unsigned long long)sSnapCopies, (unsigned long long)sSnapPixels,
                sSnapChecks, sSnapMismatch, sSelfSnaps);

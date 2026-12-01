@@ -80,6 +80,20 @@ class GsSelfTest(unittest.TestCase):
         self.assertEqual(int(m.group(1)), 16 * 2 * 6 * 3)
         self.assertEqual(int(m.group(2)), 0)
 
+    def test_8_bit_uploads_by_columns_match_the_row_loop(self):
+        """PSMT8 uploads four rows at a time, a 16 x 4 column per 64-byte store (T15): random buffers, widths,
+        positions (aligned and not), heights, transfers split part way through and pages wrapping around the end of GS
+        memory, over random GS memory, leave GS memory exactly as the pixel-at-a-time row loop does."""
+        r = run_ttt(TTT_SELFTEST="gs", TTT_FRAMES="1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        m = re.search(r"ttt: gs self-test: 8-bit uploads: (\d+) cases, (\d+) columns, (\d+) wrapping, (\d+) differ "
+                      r"from the row loop", r.stdout)
+        self.assertIsNotNone(m, r.stdout)
+        self.assertEqual(int(m.group(1)), 400)
+        self.assertGreater(int(m.group(2)), 2000)
+        self.assertGreater(int(m.group(3)), 0)
+        self.assertEqual(int(m.group(4)), 0)
+
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")
 class Vu1SelfTest(unittest.TestCase):

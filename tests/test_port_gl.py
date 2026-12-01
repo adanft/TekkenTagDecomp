@@ -222,13 +222,21 @@ class Video(unittest.TestCase):
                 self.assertEqual((t.group(4), t.group(5)), ("0", "0"), t.group(0))
         self.assertLess(counts[id(plain)], counts[id(old)])
         # TTT_GS_TEXTARGET=2 also caches a finished target read while another one is drawn (an entry of its rectangle):
-        # same pictures and state, and no cached texel differs from GS memory's (TTT_GS_TEXCHECK)
-        narrow, d3 = self.run_gl("narrow", TTT_PACE_FROM="100", TTT_GS_TEXTARGET="2", TTT_GS_TEXCHECK="1")
+        # same pictures and state, and no cached texel differs from GS memory's (TTT_GS_TEXCHECK); each CLUT row found
+        # by its CLUT entries (T15) is the row its colours give (TTT_GS_PALCHECK)
+        narrow, d3 = self.run_gl("narrow", TTT_PACE_FROM="100", TTT_GS_TEXTARGET="2", TTT_GS_TEXCHECK="1",
+                                 TTT_GS_PALCHECK="1")
         self.assertEqual(state(narrow), state(plain))
         for name in ("frame_00150.png", "frame_00300.png"):
             self.assertEqual((d3 / name).read_bytes(), (d0 / name).read_bytes(), name)
         self.assertRegex(narrow.stdout, r"ttt: gl: texture cache: on, targets' pages 2, .*checked [1-9]\d* batches, "
                                         r"0 differing pixels")
+        p = re.search(r"ttt: gl: CLUT rows: (\d+) found by their CLUT entries; checked by their colours (\d+), another row "
+                      r"(\d+)", narrow.stdout)
+        self.assertIsNotNone(p, narrow.stdout[-2000:])
+        self.assertGreater(int(p.group(2)), 0, p.group(0))
+        self.assertEqual(p.group(1), p.group(2), p.group(0))
+        self.assertEqual(p.group(3), "0", p.group(0))
         for r in (plain, timed):
             f = re.search(r"ttt: gl: (\d+) flushes: (.*); from VBlank 100: \d+\.\d\d ms in flushes per VBlank picture "
                           r"\(\d+\.\d\d uploading\)", r.stdout)
