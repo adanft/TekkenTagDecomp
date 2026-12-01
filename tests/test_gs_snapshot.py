@@ -308,7 +308,9 @@ class SnapshotReads(unittest.TestCase):
                                       "decodes 3 cached 1 direct 0",   # 16 bits, TEXA 0x80
                                       "decodes 4 cached 1 direct 0",   # TEXA 0x40: another entry
                                       "decodes 4 cached 1 direct 0",   # TEXA 0x80 again: the first one
-                                      "decodes 4 cached 0 direct 1"])  # in the target's page: GS memory
+                                      # in the primitive's own target's page: read from that target's snapshot
+                                      # (95228e3), neither the cache nor GS memory
+                                      "decodes 4 cached 0 direct 0"])
 
     def test_the_cache_turns_off(self):
         self.assertEqual(self.cache_off, ["decodes 0 cached 0 direct 0"] * 7)

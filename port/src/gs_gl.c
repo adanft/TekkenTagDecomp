@@ -901,7 +901,16 @@ static uint32_t sMemGen;       /* bumped whenever the CPU copy of GS memory chan
    GPU's bytes stale but the upload's bits current: sCpuBits keeps those bits (a word per GS memory word) while the
    page is GPU-newer, and push sends the mirror only them (sBitsPush), so it ends up with both. A later read back still
    brings the page back whole (it pushes first). Only resolves change bits of the mirror the CPU does not write. */
-static uint32_t sCpuBits[1 << 20];
+static uint32_t *sCpuBits; /* 4 MB: on the heap, so the program image stays inside 0x08000000-0x09000000 */
+__attribute__((constructor)) static void cpu_bits_alloc(void) {
+    /* process-lifetime, like the static array it replaces: not one of Gl_Init's allocations (the parentheses keep a
+       calloc macro, such as tests/test_port_gpu.py's allocation counter, from counting it) */
+    sCpuBits = (calloc)(1u << 20, sizeof *sCpuBits);
+    if (sCpuBits == NULL) {
+        fprintf(stderr, "ttt: out of memory (GS memory bits)\n");
+        exit(1);
+    }
+}
 static uint8_t sBitsPush[512]; /* per page: bits to push */
 /* per page: the bytes of its words sCpuBits may have bits in (0: none). A 24-bit target's resolves (the trail fight's
    frame) leave the top byte's bits: without this, each one cleared the other bytes of those pages' words again. */

@@ -1106,6 +1106,10 @@ static int compare(const uint8_t *a, const uint8_t *b, uint32_t vb) {
         }
         for (i = 0; i + 4 <= n; i += 4) {
             uint32_t wa, wb;
+            /* the words region_hash leaves out: the program's ELF header and the EE stack (host return addresses) */
+            if ((sReg[r].flags & PS_EERAM) && ((i >= ELFHDR_LO && i < ELFHDR_HI) || i >= STACK_LO)) {
+                continue;
+            }
             memcpy(&wa, pa + i, 4);
             memcpy(&wb, pb + i, 4);
             if (sReg[r].flags & PS_GSPRIV) {

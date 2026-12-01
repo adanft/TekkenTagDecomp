@@ -236,7 +236,7 @@ static void wait_until(int64_t ns) {
 }
 
 static void screen(int pending) {
-    static uint8_t black[640 * 448 * 3];
+    static uint8_t *black; /* on the heap: 860 KB less in the program image (0x08000000-0x09000000) */
     const char *test = getenv("TTT_SETUP_TEST");
     char req[1024], disc[1024];
     int code, i;
@@ -245,6 +245,10 @@ static void screen(int pending) {
     snprintf(sPath, sizeof sPath, "%s", test != NULL && *test ? "" : Port_DiscName());
     snprintf(sError, sizeof sError, "%s", pending > 0 ? Port_DataError() : "");
     pthread_mutex_unlock(&sLock);
+    if (black == NULL && (black = calloc(640 * 448 * 3, 1)) == NULL) {
+        fprintf(stderr, "ttt: out of memory (setup screen)\n");
+        exit(1);
+    }
     Port_WindowPresent(black, 640, 448); /* the software renderer's picture under the screen */
     __atomic_store_n(&sActive, 1, __ATOMIC_RELEASE);
     printf("ttt: setup: the setup screen is open%s%s\n", pending > 0 ? ": " : "", pending > 0 ? Port_DataError() : "");
