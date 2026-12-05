@@ -259,6 +259,32 @@ class RealTime(unittest.TestCase):
         self.assertGreaterEqual(int(m.group(2)), self.HEADLESS_FRAMES * 9 // 10, r.stdout[-2000:])
         self.assertRegex(re.search(r"ttt: modes: (.*)", r.stdout).group(1), r"\b5@\d+ 4@\d+$")  # in the fight
 
+    def test_speed_until_runs_the_menus_on_the_headless_clock(self):
+        """TTT_SPEED_UNTIL=900: the headless clock (no waiting) through the menus and the stage load, real time from
+        VBlank 900 on. The same presses reach the fight, the 100 timed VBlanks after it (TTT_TIME_FROM) take their real
+        time, and the whole run takes far less than the 16.7 s of 1000 VBlanks in real time."""
+        import time
+        from test_port_input import IN_THE_FIGHT, TO_THE_FIGHT, stream
+
+        with tempfile.TemporaryDirectory(prefix="ttt-rt-") as d:
+            p = Path(d) / "in.txt"
+            p.write_text(stream(*TO_THE_FIGHT, *IN_THE_FIGHT))
+            t0 = time.monotonic()
+            r = run_ttt(TTT_FRAMES=str(self.VBLANKS), TTT_HEADLESS="0", TTT_SEED="1", TTT_INPUT_PLAY=str(p),
+                        TTT_WINDOW="1", TTT_WINDOW_HIDDEN="1", TTT_RENDERER="gl", TTT_AUDIO="0", TTT_VSYNC="0",
+                        SDL_VIDEO_DRIVER="offscreen", TTT_SPEED_UNTIL="900", TTT_TIME_FROM="900")
+            wall = time.monotonic() - t0
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+        if "OpenGL renderer" not in r.stdout:
+            self.skipTest("no OpenGL 3.3 context here: " + r.stdout[-500:])
+        m = re.search(r"ttt: time: vblanks 900-(\d+) in (\d+) ms", r.stdout)
+        self.assertIsNotNone(m, r.stdout[-2000:])
+        n, ms = int(m.group(1)) - 900, int(m.group(2))
+        self.assertGreaterEqual(n, 99)
+        self.assertAlmostEqual(ms, n / 59.94 * 1000, delta=250)  # real time after VBlank 900
+        self.assertLess(wall, 12.0)
+        self.assertRegex(re.search(r"ttt: modes: (.*)", r.stdout).group(1), r"\b5@\d+ 4@\d+$")  # in the fight
+
 
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")

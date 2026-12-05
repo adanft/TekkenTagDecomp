@@ -109,11 +109,20 @@ static __attribute__((noinline)) uint64_t cycles_to_ns(uint64_t c) {
 static int sSpeedWant = 100;          /* written by the window's thread (atomic) */
 static int sSpeed = 100;              /* in use (the game's thread) */
 static uint64_t sSpeedHost, sSpeedVirt; /* the last rebase: host ns and scaled ns there */
+/* TTT_SPEED_UNTIL=<vblank> (scripted runs, real time only): until that VBlank the clock is the headless one (as fast
+   as it goes, the VBlanks where the game's frames put them: a replayed press of a few VBlanks is never missed, as a
+   scaled real-time clock let it be when a frame took longer than a scaled VBlank), then the real-time clock starts
+   from there. A scripted replay reaches its fight in a second or two instead of its menus' real time. */
+#define RUSH_SPEED 1000 /* what Port_Speed says meanwhile: not 100, so the sound ring stays quiet */
+static uint64_t sRushUntil;
+static int sRushOn; /* the rush is in use (the game's thread writes it, Port_Speed reads it from others: atomic) */
 void Port_SetSpeed(int pct) {
     __atomic_store_n(&sSpeedWant, pct < 10 ? 10 : pct > 1000 ? 1000 : pct, __ATOMIC_RELEASE);
 }
 int Port_Speed(void) {
-    return sHeadless == 1 ? 100 : __atomic_load_n(&sSpeedWant, __ATOMIC_ACQUIRE);
+    return sHeadless == 1                                ? 100
+           : __atomic_load_n(&sRushOn, __ATOMIC_ACQUIRE) ? RUSH_SPEED
+                                                         : __atomic_load_n(&sSpeedWant, __ATOMIC_ACQUIRE);
 }
 static __attribute__((noinline)) uint64_t rt_scale(uint64_t host) {
     int want = __atomic_load_n(&sSpeedWant, __ATOMIC_ACQUIRE);
@@ -124,6 +133,24 @@ static __attribute__((noinline)) uint64_t rt_scale(uint64_t host) {
     }
     return sSpeedVirt + (host - sSpeedHost) * (uint64_t)sSpeed / 100u;
 }
+/* 1 while the TTT_SPEED_UNTIL rush runs the headless clock; at its end the real-time clock's origin is set so that the
+   bus cycles reached so far are "now" (no burst of VBlanks to catch up, none dropped). */
+static __attribute__((noinline)) int rush_clock(void) {
+    static int done;
+    if (done) {
+        return 0;
+    }
+    if (sVBlanks < sRushUntil) {
+        if (!__atomic_load_n(&sRushOn, __ATOMIC_RELAXED)) {
+            __atomic_store_n(&sRushOn, 1, __ATOMIC_RELEASE);
+        }
+        return 1;
+    }
+    done = 1;
+    sHostStart = rt_scale(host_ns()) - cycles_to_ns(sCycles);
+    __atomic_store_n(&sRushOn, 0, __ATOMIC_RELEASE);
+    return 0;
+}
 
 int Port_NetOn(void); /* plat_net.c */
 int Port_Headless(void) {
@@ -131,6 +158,7 @@ int Port_Headless(void) {
         const char *h = getenv("TTT_HEADLESS"), *f = getenv("TTT_FRAMES");
         sFrameLimit = f != NULL ? (uint32_t)strtoul(f, NULL, 0) : 0;
         sTimeFrom = getenv("TTT_TIME_FROM") != NULL ? (uint32_t)strtoul(getenv("TTT_TIME_FROM"), NULL, 0) : 0;
+        sRushUntil = getenv("TTT_SPEED_UNTIL") != NULL ? strtoull(getenv("TTT_SPEED_UNTIL"), NULL, 0) : 0;
         /* netplay (T45) runs on this clock, the same on both sides, paced by plat_net.c */
         sHeadless = Port_NetOn() ? 1 : h != NULL ? atoi(h) != 0 : sFrameLimit != 0;
         sHostStart = host_ns();
@@ -605,7 +633,7 @@ void Port_HwPoll(void) {
         Port_OffEe(pause_off, NULL);
     }
     sInPoll = 1;
-    if (Port_Headless()) {
+    if (Port_Headless() || rush_clock()) {
         to = sCycles + TICK_CYCLES;
     } else {
         uint64_t now = rt_scale(host_ns()) - sHostStart, next = vblank_cycle(sVBlanks + 1);
@@ -643,7 +671,7 @@ int Port_WaitVBlank(void) {
         return (int)((REG(0x12001000u) >> 13) & 1);
     }
     while (sVBlanks == n) {
-        if (Port_Headless()) {
+        if (Port_Headless() || rush_clock()) {
             /* nothing else can happen before it: jump there */
             sInPoll = 1;
             REG(0x1000F520u) = REG(0x1000F590u);
