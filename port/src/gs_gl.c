@@ -1509,7 +1509,8 @@ enum { FL_FULL, FL_RESOLVE, FL_TARGET, FL_CLUT, FL_SNAP, FL_PACK, FL_TCRESET, FL
 static const char *const kFlushWhy[FL_N] = {"full", "resolve", "target", "CLUT rows", "snapshot", "texture pack",
                                              "atlas reset", "texture re-decoded", "upload", "copy", "display", "state"};
 static uint32_t sFlushBy[FL_N];
-static uint64_t sFlushNs[2]; /* time in flush() from the pacing VBlank on: all of it, its uploads */
+static uint64_t sFlushNs[5]; /* time in flush() from the pacing VBlank on: all of it, its uploads, its draw calls, its
+                                 mask changes (set_masks), its grouping (group_pieces) */
 /* Old hardware: the window thread's time by kind of work from the pacing VBlank on (host clock, the time of the work
    nested inside each left out: sInner holds the whole time of the timed work so far). */
 enum { T_RESOLVE, T_UPLOAD, T_COPY, T_CLUT, T_SHOW, T_N };
@@ -1935,8 +1936,256 @@ static void merge_batches(void) {
     sNb = j + 1;
 }
 
+/* Old hardware (TTT_GS_GROUP, on by default; issues 11, 12): some stages draw one material in passes over many small
+   pieces. Ogre's and Hwoarang's draw each piece of 3-20 triangles opaque, then Cd * As, then Cs * As + Cd, all
+   alpha-tested in two passes: three batches a piece, some 1700 pieces and 10000 draw calls a VBlank, each one costly
+   on a weak driver (the depth mask switched for each). Batches that repeat in a cycle of keys (a piece: 2 to
+   GROUP_PERIOD batches) are drawn key by key over a group of pieces instead, when no two pieces of the group cover a
+   pixel in common (their triangles, tris_apart): each pixel then gets the same writes in the same order, so the same
+   picture. Only triangles from GS memory (no snapshot): draw calls then meet only through the target's pixels. */
+#define GROUP_PIECES 16 /* pieces in a group at most */
+#define GROUP_TRIS 64   /* a piece's triangles at most (more: not grouped) */
+#define GROUP_PERIOD 4  /* batches in a piece at most */
+static int sGroupOn = -1;
+static uint32_t sGroups, sGroupPieces, sGroupMet; /* groups made, the pieces in them, groups ended by a piece meeting */
+/* A piece's triangle: its box and, once needed (ready), its edges (12.4), each as n . p + c, positive inside (deg: no
+   inside). */
+typedef struct GTri {
+    int32_t x[3], y[3], x0, x1, y0, y1;
+    int ready, deg;
+    int64_t nx[3], ny[3], c[3];
+} GTri;
+static GTri sGrTri[GROUP_PIECES][GROUP_TRIS];
+static struct { int n, x0, x1, y0, y1; } sGrPiece[GROUP_PIECES];
+
+static int groupable(const Batch *b) {
+    return b->k.kind == 0 && b->k.src < 0 && b->count % 3 == 0;
+}
+
+/* Whether batches a and b have the same vertex positions. */
+static int same_xy(const Batch *a, const Batch *b) {
+    uint32_t i;
+    if (a->count != b->count) {
+        return 0;
+    }
+    for (i = 0; i < a->count; i++) {
+        uint64_t u, v; /* x and y */
+        memcpy(&u, &sV[a->first + i].x, 8);
+        memcpy(&v, &sV[b->first + i].x, 8);
+        if (u != v) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* The triangles of the piece of batches b0 .. b0 + per - 1 into sGrTri[m], sGrPiece[m] (0: too many). */
+static int piece_shapes(uint32_t b0, uint32_t per, int m) {
+    uint32_t j, i;
+    int n = 0, x0 = INT32_MAX, x1 = INT32_MIN, y0 = INT32_MAX, y1 = INT32_MIN;
+    for (j = 0; j < per; j++) {
+        const Batch *b = &sB[b0 + j];
+        if (j != 0 && same_xy(&sB[b0], b)) {
+            continue;
+        }
+        if (n + (int)(b->count / 3) > GROUP_TRIS) {
+            return 0;
+        }
+        for (i = 0; i < b->count; i += 3) {
+            GTri *t = &sGrTri[m][n++];
+            const GlVtx *o = &sV[b->first + i];
+            int e;
+            t->ready = 0;
+            for (e = 0; e < 3; e++) {
+                t->x[e] = o[e].x, t->y[e] = o[e].y;
+            }
+            t->x0 = t->x[0] < t->x[1] ? t->x[0] : t->x[1];
+            t->x0 = t->x[2] < t->x0 ? t->x[2] : t->x0;
+            t->x1 = t->x[0] > t->x[1] ? t->x[0] : t->x[1];
+            t->x1 = t->x[2] > t->x1 ? t->x[2] : t->x1;
+            t->y0 = t->y[0] < t->y[1] ? t->y[0] : t->y[1];
+            t->y0 = t->y[2] < t->y0 ? t->y[2] : t->y0;
+            t->y1 = t->y[0] > t->y[1] ? t->y[0] : t->y[1];
+            t->y1 = t->y[2] > t->y1 ? t->y[2] : t->y1;
+            x0 = t->x0 < x0 ? t->x0 : x0, x1 = t->x1 > x1 ? t->x1 : x1;
+            y0 = t->y0 < y0 ? t->y0 : y0, y1 = t->y1 > y1 ? t->y1 : y1;
+        }
+    }
+    sGrPiece[m].n = n, sGrPiece[m].x0 = x0, sGrPiece[m].x1 = x1, sGrPiece[m].y0 = y0, sGrPiece[m].y1 = y1;
+    return n > 0;
+}
+
+static void tri_edges(GTri *t) {
+    int e;
+    t->deg = 0;
+    for (e = 0; e < 3; e++) {
+        int p = e, q = e == 2 ? 0 : e + 1, r = e == 0 ? 2 : e - 1;
+        int64_t nx = -(int64_t)(t->y[q] - t->y[p]), ny = (int64_t)(t->x[q] - t->x[p]);
+        int64_t c = -(nx * t->x[p] + ny * t->y[p]), side = nx * t->x[r] + ny * t->y[r] + c;
+        if (side < 0) {
+            nx = -nx, ny = -ny, c = -c;
+        }
+        t->deg |= side == 0;
+        t->nx[e] = nx, t->ny[e] = ny, t->c[e] = c;
+    }
+    t->ready = 1;
+}
+
+/* Whether GL samples a pixel at (x, y) (12.4): the vertex shader puts GS pixel (x, y) at the centre of GL's, sScale GL
+   pixels a GS pixel. */
+static int pixel_centre(int32_t x, int32_t y) {
+    return ((x * sScale) & 15) == 0 && ((y * sScale) & 15) == 0;
+}
+
+/* Whether edge e of triangle a has all of b on its outer side: strictly; or along that same edge (both triangles have
+   its two vertices: GL draws the pixels of a shared edge once); or but for one vertex of b on its line that is no
+   pixel's centre (the two then share only that point, so no pixel). */
+static int tri_out(const GTri *a, int e, const GTri *b) {
+    int v, on = 0, ends = 0, last = 0;
+    int p = e, q = e == 2 ? 0 : e + 1;
+    for (v = 0; v < 3; v++) {
+        int64_t t = a->nx[e] * b->x[v] + a->ny[e] * b->y[v] + a->c[e];
+        if (t > 0) {
+            return 0;
+        }
+        if (t == 0) {
+            on++;
+            last = v;
+            ends += (b->x[v] == a->x[p] && b->y[v] == a->y[p]) || (b->x[v] == a->x[q] && b->y[v] == a->y[q]);
+        }
+    }
+    return on == 0 || (on == 2 && ends == 2) || (on == 1 && !pixel_centre(b->x[last], b->y[last]));
+}
+
+/* Whether triangles a and b cover no pixel in common (conservative). */
+static int tris_apart(GTri *a, GTri *b) {
+    int e;
+    if (a->x1 < b->x0 || b->x1 < a->x0 || a->y1 < b->y0 || b->y1 < a->y0) {
+        return 1;
+    }
+    if (!a->ready) {
+        tri_edges(a);
+    }
+    if (!b->ready) {
+        tri_edges(b);
+    }
+    if (a->deg || b->deg) {
+        return 0;
+    }
+    for (e = 0; e < 3; e++) {
+        if (tri_out(a, e, b) || tri_out(b, e, a)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Whether piece m covers no pixel of pieces 0 .. m - 1. */
+static int piece_apart(int m) {
+    int o, a, b;
+    for (o = 0; o < m; o++) {
+        if (sGrPiece[m].x1 < sGrPiece[o].x0 || sGrPiece[o].x1 < sGrPiece[m].x0 || sGrPiece[m].y1 < sGrPiece[o].y0 ||
+            sGrPiece[o].y1 < sGrPiece[m].y0) {
+            continue;
+        }
+        for (a = 0; a < sGrPiece[m].n; a++) {
+            GTri *t = &sGrTri[m][a];
+            if (t->x1 < sGrPiece[o].x0 || sGrPiece[o].x1 < t->x0 || t->y1 < sGrPiece[o].y0 || sGrPiece[o].y1 < t->y0) {
+                continue;
+            }
+            for (b = 0; b < sGrPiece[o].n; b++) {
+                if (!tris_apart(t, &sGrTri[o][b])) {
+                    return 0;
+                }
+            }
+        }
+    }
+    return 1;
+}
+
+/* The batches' cycle length at batch i (0: none). */
+static uint32_t cycle_at(uint32_t i) {
+    uint32_t per, j;
+    for (per = 2; per <= GROUP_PERIOD && i + 2 * per <= sNb; per++) {
+        for (j = 0; j < per; j++) {
+            if (!groupable(&sB[i + j]) || !key_eq(&sB[i + j].k, &sB[i + per + j].k)) {
+                break;
+            }
+        }
+        if (j == per) {
+            return per;
+        }
+    }
+    return 0;
+}
+
+static void group_pieces(void) {
+    uint32_t i = 0, w = 0;
+    if (sGroupOn < 0) {
+        const char *e = getenv("TTT_GS_GROUP");
+        sGroupOn = e == NULL || strcmp(e, "0") != 0;
+    }
+    if (!sGroupOn || sNb < 4) {
+        return;
+    }
+    while (i < sNb) {
+        uint32_t per = cycle_at(i), n = 0, j, m;
+        if (per != 0 && piece_shapes(i, per, 0)) {
+            for (n = 1; n < GROUP_PIECES && i + (n + 1) * per <= sNb; n++) {
+                uint32_t b0 = i + n * per;
+                for (j = 0; j < per && key_eq(&sB[b0 + j].k, &sB[i + j].k); j++) {
+                }
+                if (j < per || !piece_shapes(b0, per, (int)n)) {
+                    break;
+                }
+                if (!piece_apart((int)n)) {
+                    sGroupMet++;
+                    break;
+                }
+            }
+        }
+        if (n < 2) {
+            sB[w++] = sB[i++];
+            continue;
+        }
+        { /* the group's vertices key by key (put together after the queued ones: at most GROUP_PIECES * GROUP_PERIOD *
+             GROUP_TRIS * 3), then its batches */
+            uint32_t start = sB[i].first, at = 0, end = sB[i + n * per - 1].first + sB[i + n * per - 1].count;
+            GlVtx *tmp = &sV[sNv];
+            Batch nb[GROUP_PERIOD];
+            for (m = 0; m + 1 < n * per && sB[i + m].first + sB[i + m].count == sB[i + m + 1].first; m++) {
+            }
+            if (m + 1 < n * per || sNv + (end - start) > MAX_VERTS) {
+                sB[w++] = sB[i++]; /* not one run of vertices (not expected), or no room: not grouped */
+                continue;
+            }
+            for (j = 0; j < per; j++) {
+                nb[j] = sB[i + j];
+                nb[j].first = start + at;
+                nb[j].count = 0;
+                for (m = 0; m < n; m++) {
+                    const Batch *b = &sB[i + m * per + j];
+                    memcpy(&tmp[at], &sV[b->first], b->count * sizeof *sV);
+                    at += b->count;
+                    nb[j].count += b->count;
+                    nb[j].disjoint &= b->disjoint;
+                }
+            }
+            memcpy(&sV[start], tmp, at * sizeof *sV);
+            for (j = 0; j < per; j++) {
+                sB[w++] = nb[j];
+            }
+            sGroups++;
+            sGroupPieces += n;
+            i += n * per;
+        }
+    }
+    sNb = w;
+}
+
 /* Carries out the queued primitives: their vertices and state records go to the GPU in one upload, then one draw call
    per batch (two with an alpha test that writes on failure), setting only the GL state that changes between them. */
+#define FL_TIMED(n, x) do { if (sPaceOn) { uint64_t a_ = stamp(); x; sFlushNs[n] += stamp() - a_; } else { x; } } while (0)
 static void flush(int why) {
     uint64_t t0, t1;
     uint32_t i;
@@ -1957,6 +2206,8 @@ static void flush(int why) {
     }
     push();
     pal_upload();
+    merge_batches();
+    FL_TIMED(4, group_pieces());
     /* Both go after what earlier flushes wrote, unsynchronised (the GPU still reads those parts, never these); a ring
        that wraps gets new storage (the driver keeps the old one until the GPU is done with it). Giving the buffers new
        storage at every flush cost the driver fresh pages each time (T30 batch 4: 700 page faults per fight VBlank). */
@@ -1972,7 +2223,6 @@ static void flush(int why) {
     }
     ring_write(GL_ARRAY_BUFFER, sVbBase == 0, (GLintptr)sVbBase * (GLintptr)sizeof(GlVtx), (GLsizeiptr)sNv * (GLsizeiptr)sizeof(GlVtx), sV);
     t1 = stamp();
-    merge_batches();
     gl.BindVertexArray(sVao);
     for (i = 0; i < sNb; i++) {
         const Key *k = &sB[i].k;
@@ -2064,26 +2314,26 @@ static void flush(int why) {
                draws the same, and starting with the failing ones when the masks already are theirs saves two mask
                changes. Switching depth writes for every batch (an alpha-tested stage) stalls the GPU at 4x. */
             gl.Uniform1i(u->pass, 2);
-            gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count);
-            set_masks(k->cmask, k->dwrite, &curCmask, &curDmask);
+            FL_TIMED(2, gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count));
+            FL_TIMED(3, set_masks(k->cmask, k->dwrite, &curCmask, &curDmask));
             gl.Uniform1i(u->pass, 1);
             curPass = 1;
-            gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count);
+            FL_TIMED(2, gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count));
             sGlStat.draws += 2;
             continue;
         }
-        set_masks(k->cmask, k->dwrite, &curCmask, &curDmask);
+        FL_TIMED(3, set_masks(k->cmask, k->dwrite, &curCmask, &curDmask));
         if ((k->pass != 0) != curPass) {
             curPass = k->pass != 0;
             gl.Uniform1i(u->pass, curPass);
         }
-        gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count);
+        FL_TIMED(2, gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count));
         sGlStat.draws++;
         if (k->pass == 2) { /* the failing pixels: usually only the depth mask changes (FB_ONLY) */
-            set_masks(k->fmask, k->fdwrite, &curCmask, &curDmask);
+            FL_TIMED(3, set_masks(k->fmask, k->fdwrite, &curCmask, &curDmask));
             gl.Uniform1i(u->pass, 2);
             curPass = 2;
-            gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count);
+            FL_TIMED(2, gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count));
             sGlStat.draws++;
         }
     }
@@ -5108,7 +5358,9 @@ void Gl_Report(void) {
             for (i = 0; i < sizeof sSplitBy / sizeof sSplitBy[0]; i++) {
                 printf("%s %s %u", i ? "," : "", kSplitWhy[i], sSplitBy[i]);
             }
-            printf("; %u merged (TTT_GS_MERGE %s)\n", sMerged, sMerge ? "on" : "off");
+            printf("; %u merged (TTT_GS_MERGE %s); %u groups of %u pieces drawn key by key, %u ended by pieces meeting "
+                   "(TTT_GS_GROUP %s)\n", sMerged, sMerge ? "on" : "off", sGroups, sGroupPieces, sGroupMet,
+                   sGroupOn > 0 ? "on" : "off");
             printf("ttt: gl: between batches: %u program changes, %u blend changes\n", sSwitch[0], sSwitch[1]);
             printf("ttt: gl: texture uploads: %u through the pixel buffer ring, %u from memory (TTT_GL_PBO %s)\n", sTexUploads[1],
                    sTexUploads[0], sPboOn ? "on" : "off");
@@ -5131,9 +5383,13 @@ void Gl_Report(void) {
             for (i = 0; i < FL_N; i++) {
                 printf("%s %s %u", i ? "," : "", kFlushWhy[i], sFlushBy[i]);
             }
-            printf("; from VBlank %u: %u.%02u ms in flushes per VBlank picture (%u.%02u uploading)\n", (unsigned)sPaceFrom,
+            printf("; from VBlank %u: %u.%02u ms in flushes per VBlank picture (%u.%02u uploading, %u.%02u of it grouping, "
+                   "%u.%02u in draw calls, %u.%02u in mask changes)\n", (unsigned)sPaceFrom,
                    hundredths(stamp_ns(sFlushNs[0]) / shows) / 100, hundredths(stamp_ns(sFlushNs[0]) / shows) % 100,
-                   hundredths(stamp_ns(sFlushNs[1]) / shows) / 100, hundredths(stamp_ns(sFlushNs[1]) / shows) % 100);
+                   hundredths(stamp_ns(sFlushNs[1]) / shows) / 100, hundredths(stamp_ns(sFlushNs[1]) / shows) % 100,
+                   hundredths(stamp_ns(sFlushNs[4]) / shows) / 100, hundredths(stamp_ns(sFlushNs[4]) / shows) % 100,
+                   hundredths(stamp_ns(sFlushNs[2]) / shows) / 100, hundredths(stamp_ns(sFlushNs[2]) / shows) % 100,
+                   hundredths(stamp_ns(sFlushNs[3]) / shows) / 100, hundredths(stamp_ns(sFlushNs[3]) / shows) % 100);
             if (sGpu.on) {
                 uint64_t mean = sGpu.n ? sGpu.sum / sGpu.n : 0;
                 printf("ttt: gl: GPU time per VBlank picture from VBlank %u: %u measured, %u dropped, mean %u.%02u ms, max %u.%02u ms, "

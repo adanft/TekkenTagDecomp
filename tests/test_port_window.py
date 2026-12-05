@@ -142,6 +142,37 @@ class Window(unittest.TestCase):
                 mean = sum(abs(x - y) for x, y in zip(a, b)) / len(a)
                 self.assertLess(mean, 4.0, name)
 
+    @unittest.skipUnless(any(p.exists() for p in SDL_LIBS), NO_SDL)
+    def test_gl_piece_groups_draw_the_same_pictures(self):
+        """TTT_GS_GROUP (issues 11, 12): batches that repeat in a cycle of keys (a material's passes over many small
+        pieces) are drawn key by key over a group of pieces when no two of them cover a pixel in common. In the first
+        attract demo (no input) many groups are made (the report counts them), and the pictures (every 100 VBlanks of
+        its fight) are the ones drawn without it, byte for byte. (Some later demos' pictures differ from run to run with
+        or without it: not compared.)"""
+        with tempfile.TemporaryDirectory() as d:
+            groups, dumps = {}, {}
+            for on in ("0", "1"):
+                dumps[on] = Path(d) / f"dump{on}"
+                dumps[on].mkdir()
+                r = run_ttt(timeout=600, TTT_FRAMES="1901", TTT_SEED="1", TTT_WINDOW="1", TTT_WINDOW_HIDDEN="1",
+                            TTT_RENDERER="gl", TTT_AUDIO="0", TTT_VSYNC="0", SDL_VIDEO_DRIVER="offscreen",
+                            TTT_DUMP=str(dumps[on]), TTT_DUMP_EVERY="100", TTT_DUMP_FROM="1000", TTT_GS_GROUP=on)
+                self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+                if "OpenGL renderer" not in r.stdout:
+                    self.skipTest("no OpenGL 3.3 context here: " + r.stdout[-500:])
+                m = re.search(r"(\d+) groups of (\d+) pieces drawn key by key, \d+ ended by pieces meeting "
+                              r"\(TTT_GS_GROUP (on|off)\)", r.stdout)
+                self.assertIsNotNone(m, r.stdout[-2000:])
+                self.assertEqual(m.group(3), "on" if on == "1" else "off")
+                groups[on] = (int(m.group(1)), int(m.group(2)))
+            self.assertEqual(groups["0"], (0, 0))
+            self.assertGreater(groups["1"][0], 50000)  # 130661 groups of 652003 pieces on 2026-12-05
+            self.assertGreater(groups["1"][1], 2 * groups["1"][0])
+            names = sorted(p.name for p in dumps["0"].iterdir())
+            self.assertEqual(len(names), 10)
+            self.assertEqual(names, sorted(p.name for p in dumps["1"].iterdir()))
+            for name in names:
+                self.assertEqual((dumps["0"] / name).read_bytes(), (dumps["1"] / name).read_bytes(), name)
 
 OVERLAY = re.compile(r"ttt: overlay: (\d+) frames drawn \((gl|sw)\), pages (\d)/9, key capture (\d) "
                      r"\(pad 1 square: (\w+)\)")
