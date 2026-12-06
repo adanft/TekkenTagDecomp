@@ -200,7 +200,9 @@ class Video(unittest.TestCase):
             m = re.search(r"ttt: gl: batches started: (.*); (\d+) merged \(TTT_GS_MERGE (on|off)\)", r.stdout)
             self.assertIsNotNone(m, r.stdout[-2000:])
             started = sum(int(n) for n in re.findall(r" (\d+)", m.group(1)))
-            self.assertEqual(started - int(m.group(2)), batches, m.group(0))
+            joined = re.search(r"pieces drawn key by key \((\d+) batches fewer\)", r.stdout)
+            self.assertIsNotNone(joined, m.group(0))
+            self.assertEqual(started - int(m.group(2)) - int(joined.group(1)), batches, m.group(0))
             self.assertEqual(m.group(3), "off" if r is old else "on")
             self.assertRegex(r.stdout, r"ttt: gl: between batches: \d+ program changes, \d+ blend changes")
             self.assertRegex(r.stdout, r"ttt: gl: window thread per VBlank picture from VBlank 100: CPU \d+\.\d\d ms; flushes "
@@ -239,7 +241,7 @@ class Video(unittest.TestCase):
         self.assertEqual(p.group(3), "0", p.group(0))
         for r in (plain, timed):
             f = re.search(r"ttt: gl: (\d+) flushes: (.*); from VBlank 100: \d+\.\d\d ms in flushes per VBlank picture "
-                          r"\(\d+\.\d\d uploading\)", r.stdout)
+                          r"\(\d+\.\d\d uploading, \d+\.\d\d of it grouping, \d+\.\d\d in draw calls, \d+\.\d\d in mask changes\)", r.stdout)
             self.assertIsNotNone(f, r.stdout[-2000:])
             self.assertEqual(sum(int(n) for n in re.findall(r" (\d+)", f.group(2))), int(f.group(1)), f.group(0))
             self.assertGreater(int(f.group(1)), 0)

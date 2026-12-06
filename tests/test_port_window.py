@@ -160,8 +160,8 @@ class Window(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
                 if "OpenGL renderer" not in r.stdout:
                     self.skipTest("no OpenGL 3.3 context here: " + r.stdout[-500:])
-                m = re.search(r"(\d+) groups of (\d+) pieces drawn key by key, \d+ ended by pieces meeting "
-                              r"\(TTT_GS_GROUP (on|off)\)", r.stdout)
+                m = re.search(r"(\d+) groups of (\d+) pieces drawn key by key \(\d+ batches fewer\), \d+ ended by "
+                              r"pieces meeting \(TTT_GS_GROUP (on|off)\)", r.stdout)
                 self.assertIsNotNone(m, r.stdout[-2000:])
                 self.assertEqual(m.group(3), "on" if on == "1" else "off")
                 groups[on] = (int(m.group(1)), int(m.group(2)))

@@ -1959,6 +1959,7 @@ static void merge_batches(void) {
 #define GROUP_PERIOD 4  /* batches in a piece at most */
 static int sGroupOn = -1;
 static uint32_t sGroups, sGroupPieces, sGroupMet; /* groups made, the pieces in them, groups ended by a piece meeting */
+static uint32_t sGroupJoined; /* batches fewer for the groups: n pieces of `per` batches drawn as `per` */
 /* A piece's triangle: its box and, once needed (ready), its edges (12.4), each as n . p + c, positive inside (deg: no
    inside). */
 typedef struct GTri {
@@ -2211,6 +2212,7 @@ static void group_pieces(void) {
             }
             sGroups++;
             sGroupPieces += n;
+            sGroupJoined += (n - 1) * per;
             i += n * per;
         }
     }
@@ -5510,8 +5512,8 @@ void Gl_Report(void) {
             for (i = 0; i < sizeof sSplitBy / sizeof sSplitBy[0]; i++) {
                 printf("%s %s %u", i ? "," : "", kSplitWhy[i], sSplitBy[i]);
             }
-            printf("; %u merged (TTT_GS_MERGE %s); %u groups of %u pieces drawn key by key, %u ended by pieces meeting "
-                   "(TTT_GS_GROUP %s)\n", sMerged, sMerge ? "on" : "off", sGroups, sGroupPieces, sGroupMet,
+            printf("; %u merged (TTT_GS_MERGE %s); %u groups of %u pieces drawn key by key (%u batches fewer), %u ended by "
+                   "pieces meeting (TTT_GS_GROUP %s)\n", sMerged, sMerge ? "on" : "off", sGroups, sGroupPieces, sGroupJoined, sGroupMet,
                    sGroupOn > 0 ? "on" : "off");
             printf("ttt: gl: between batches: %u program changes, %u blend changes\n", sSwitch[0], sSwitch[1]);
             printf("ttt: gl: texture uploads: %u through the pixel buffer ring, %u from memory (TTT_GL_PBO %s)\n", sTexUploads[1],

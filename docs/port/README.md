@@ -912,7 +912,8 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
     cycle of 2-4 keys are drawn key by key over a group of up to 16 pieces, when no two pieces of the group cover a
     pixel in common (their triangles, exactly: shared edges, and shared points that are no pixel's centre, are apart):
     each pixel gets the same writes in the same order. Only triangles from GS memory (no snapshot). The
-    `ttt: gl: batches started:` line counts the groups and their pieces, the flushes line the time spent grouping;
+    `ttt: gl: batches started:` line counts the groups, their pieces and the batches they save (the batches started,
+    less the merged ones and those, are the batches drawn), the flushes line the time spent grouping;
     `TTT_GS_GROUP=0` turns it off. Same pictures: dumps every 10 VBlanks of a 6 s VS fight on each of the 20 stages
     are byte-identical on and off (Ogre and Hwoarang also at internal resolution 2x and 3x); the test compares the
     first attract demo's pictures. Draw calls over the whole run: Ogre 5.74 M -> 1.65 M, Hwoarang 3.12 M -> 0.98 M,
