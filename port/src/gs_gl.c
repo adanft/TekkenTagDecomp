@@ -3709,8 +3709,10 @@ static Same *same_way(const Draw *d) {
    drawn. Those two pictures are then not presented, and the third is whole again: with one VBlank in four left out,
    every other picture of the 20 stages' fights is byte-identical (TTT_GL_SKIP=test, tests/test_port_window.py). Skipping
    starts only within 25 ms of the last present, so a window thread that never catches up still presents (show's own
-   rule); a PC that keeps up has no newer picture queued and skips nothing. TTT_GL_SKIP=0 turns it off; off with dumps
-   (every picture is compared) and with states. */
+   rule); a PC that keeps up has no newer picture queued and skips nothing. Off by default: on the i3 with the VU1
+   programs in C (the window thread then behind more often) whole black pictures flashed on screen with it, which the
+   dumps (test mode starts skipping at a picture's start, the real rule part way) never showed. TTT_GL_SKIP=1 turns it
+   on; never with dumps (every picture is compared) or states. */
 #define FS_TARGETS 16
 static struct {
     int on;            /* -1 until decided; 2: TTT_GL_SKIP=test */
@@ -3732,7 +3734,7 @@ static void fs_init(void) {
     } else {
         /* (TTT_DUMP itself: Gs_DumpDir is set at the GS thread's first VBlank, which this thread can get ahead of) */
         const char *dump = getenv("TTT_DUMP");
-        sFs.on = (e == NULL || strcmp(e, "0") != 0) && (dump == NULL || *dump == 0) && getenv("TTT_SYNCTEST") == NULL &&
+        sFs.on = e != NULL && strcmp(e, "1") == 0 && (dump == NULL || *dump == 0) && getenv("TTT_SYNCTEST") == NULL &&
                  getenv("TTT_ROLLBACK") == NULL && getenv("TTT_SAVESTATE") == NULL && getenv("TTT_LOADSTATE") == NULL;
     }
     sFs.lastIdx = -1;

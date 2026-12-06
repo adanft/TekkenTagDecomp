@@ -179,14 +179,15 @@ class Window(unittest.TestCase):
         shown. A picture holds its own VBlank's primitives and the VBlank before's (the flicker filter's copy comes
         first), so the pictures that hold none left out must be the ones drawn without it. TTT_GL_SKIP=test leaves out
         the VBlanks after 4n + 1, whatever the queue: in the first attract demo's fight the pictures at 4n (every 100
-        VBlanks) are byte for byte those of a run without it, and the report counts what was left out. With dumps
-        and no test mode it is off (every picture is compared)."""
+        VBlanks) are byte for byte those of a run without it, and the report counts what was left out. It is off by
+        default, and with dumps even under TTT_GL_SKIP=1 (every picture is compared; the GS thread's dump folder is
+        not what decides: it is set at its first VBlank, which the window thread can get ahead of)."""
         with tempfile.TemporaryDirectory() as d:
             dumps, lines = {}, {}
             for mode in ("off", "test"):
                 dumps[mode] = Path(d) / mode
                 dumps[mode].mkdir()
-                env = {"TTT_GL_SKIP": "test"} if mode == "test" else {}
+                env = {"TTT_GL_SKIP": "test" if mode == "test" else "1"}
                 r = run_ttt(timeout=600, TTT_FRAMES="1901", TTT_SEED="1", TTT_WINDOW="1", TTT_WINDOW_HIDDEN="1",
                             TTT_RENDERER="gl", TTT_AUDIO="0", TTT_VSYNC="0", SDL_VIDEO_DRIVER="offscreen",
                             TTT_DUMP=str(dumps[mode]), TTT_DUMP_EVERY="100", TTT_DUMP_FROM="1000", **env)
