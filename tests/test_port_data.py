@@ -26,8 +26,10 @@ LAYOUT = ROOT / "port/tools/data_layout.txt"
 # are integers equal to a function's address (test_integer_words_keep_the_disc_value) keep the disc's value instead of
 # a host address, the only words of EE RAM that changed (same spin, cycles and pictures; docs/port/README.md gotcha 33).
 # v0.1.3 (014296d): 0x61dc0b370ff7019b before; the music stream voices' repeat address, which is hashed, is restored
-# after each buffer fill (docs/port/sound.md "Stream repeat-address correction").
-IDLE_HASH = "0x90d60983435aa33b"
+# after each buffer fill (docs/port/sound.md "Stream repeat-address correction"). 2d1fd91: 0x90d60983435aa33b before;
+# a MAC queue entry keeps only its dest lanes, the others 0 (never read: port/src/vu_micro.h), so the VU0 pipeline
+# region (vu0.pipe) is the only region hash that changed (same spin, cycles and pictures).
+IDLE_HASH = "0xa433b313229c1407"
 IDLE_PICTURES = "ad85b47ca328ddc43b05d2a1f1158219aee67b6e"
 
 

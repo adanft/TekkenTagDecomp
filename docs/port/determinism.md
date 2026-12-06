@@ -202,9 +202,11 @@ Checked: a build with 4 KB of padding in the game's code (every game function mo
 final hashes as the build without, over the idle run and the scripted fight; `TTT_SELFTEST=state` checks the rule on
 the two callbacks. The hash does not depend on the GS thread modes (`TTT_GS_THREADS`, `TTT_GS_ASYNC`).
 
-Values (sw, `TTT_SEED=1 TTT_MOVIES=0`, empty card): the 2551-VBlank idle run ends with `hash 0x90d60983435aa33b`
+Values (sw, `TTT_SEED=1 TTT_MOVIES=0`, empty card): the 2551-VBlank idle run ends with `hash 0xa433b313229c1407`
 (17 frames unchanged), the scripted fight of `tests/test_port_input.py` (1451 VBlanks, software and GL) with
-`0xfa64e7b274d7c846`. Before v0.1.3 they were `0x61dc0b370ff7019b` and `0xa1623a6d44cb57a6`: the music stream
+`0xce7b9a0bae89bdfa`. Before 2d1fd91 (v0.1.7) they were `0x90d60983435aa33b` and `0xfa64e7b274d7c846`: a VU MAC queue
+entry now keeps only its dest lanes, the others 0 (never read: `port/src/vu_micro.h`), and the VU0 pipeline region
+(`vu0.pipe`) is the only region hash that changed (`TTT_HASH_REGIONS=1`; same spin, cycles and pictures). Before v0.1.3 they were `0x61dc0b370ff7019b` and `0xa1623a6d44cb57a6`: the music stream
 voices' repeat address is hashed state, and v0.1.3 restores it after each buffer fill ([sound.md](sound.md) "Stream
 repeat-address correction"). Before T42 b1 they were `0xd36c82e9a145875a` and `0x3c2cd520128fc04d` (`0xaeed4a40f6029792` for
 1450 VBlanks at T27): two values the game reads from uninitialised stack bytes (`dma_spr.c` `func_0035D790`'s DMA
