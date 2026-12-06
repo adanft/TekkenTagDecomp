@@ -1114,7 +1114,11 @@ with `port/src/vu_micro.c` (`Vu_RunRef`) as its reference ([Speed](#speed)). The
   denormals-are-zero bit (which is the mapping of exponent 0; a CPU without it runs every program on the
   interpreter): the lanes an add / multiply may use are checked for exponent 255 where a value comes in from outside
   (a load, MFIR, MFP, FTOI, and the registers, Q and I at the entry), and one with it hands the program over to the
-  interpreter at the next instruction; and the MAC flags' results are kept aside, only the last eight of a stretch of
+  interpreter at the next instruction. Only the lanes an operation's dest mask reads are checked (the broadcast lane,
+  or the lanes the OPMULA / OPMSUB rotations bring there): every unit keeps only the dest lanes of a result in the MAC
+  queue, the others 0, so the lanes it leaves out may hold anything. Before (T3 of the slow stages) all four lanes of
+  an operand counted, and the old values left in the unused lanes (`vf16.w`, `vf23.yw` in Yoshimitsu B) handed over
+  every second `mesh` run; and the MAC flags' results are kept aside, only the last eight of a stretch of
   straight code written into the queue (before a flag read, a jump, a label, a hand-over or the end). `gs_vu1.c` starts a program in C when
   the run's start slot is one of its entries and micro memory holds its words: each program's FNV-1a hash, worked out
   again after an MPG, a reset or a state load, and the entry's own instruction at every run (against the copy taken

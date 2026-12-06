@@ -9,7 +9,9 @@ typedef struct VuFlagStep {
     uint32_t cycle, value;
 } VuFlagStep;
 
-/* An upper instruction's result on its way to the MAC flags: the flags are worked out from it only when read. */
+/* An upper instruction's result on its way to the MAC flags: the flags are worked out from it only when read. res
+   holds the lanes of the dest mask, the others 0 (they are never read: every unit writes them so, which keeps a
+   program in C free to compute them from any operand value, vu1gen.py operands()). */
 typedef struct VuMacStep {
     uint32_t cycle, mask, res[4];
 } VuMacStep;

@@ -330,7 +330,7 @@ __attribute__((noinline, force_align_arg_pointer)) static int run_fast(VuCore *u
         VuMacStep *st_ = &u->macQueue[mt];                                                                             \
         st_->cycle = cycle + 4;                                                                                        \
         st_->mask = o->dest;                                                                                           \
-        V4_STORE(st_->res, res);                                                                                       \
+        V4_STORE(st_->res, _mm_and_si128(res, v4_mask(o->dest))); /* (the dest lanes only: vu_micro.h) */              \
         mt = (mt + 1) & 7;                                                                                             \
         mc += mc < 8;                                                                                                  \
     } while (0)
@@ -757,7 +757,8 @@ __attribute__((noinline, force_align_arg_pointer)) int Vu0_RunNative(VuCore *u, 
        in (N1_CHECK after a load, MFIR, MFP, FTOI; the registers, Q and I at the entry), and one with exponent 255
        hands the program over to the interpreter at the next instruction (which maps it). The few operands that cannot
        be checked so (an I that may hold such a constant, an E bit's delay slot) keep the mapping (N1_IN). Only the
-       result lanes of the dest mask are visible (registers, MAC flags), so only theirs are checked;
+       result lanes of the dest mask are visible (registers, and the MAC queue, which keeps only those: vu_micro.h),
+       so only the operand lanes they read are checked;
      - the MAC flags' entries are kept aside (N1_MP) and only the last eight of a stretch of straight code written
        into the queue (N1_MS / N1_MF), before a flag read, a jump, a label, a hand-over or the end: the earlier ones
        would have been overwritten there before anything read them (n0_mac / n0_flush, done by the generator). */
@@ -833,7 +834,7 @@ uint32_t gVu1NativeVf0;   /* runs on the interpreter because vf0 / vi0 were out 
         VuMacStep *st_ = &u->macQueue[(mt + (i)) & 7];                                                                 \
         st_->cycle = cycle + 4 - (back);                                                                               \
         st_->mask = (d);                                                                                               \
-        V4_STORE(st_->res, m##k);                                                                                      \
+        V4_STORE(st_->res, _mm_and_si128(m##k, v4_mask(d)));                                                           \
     } while (0)
 #define N1_MF(n)                                                                                                       \
     do {                                                                                                               \

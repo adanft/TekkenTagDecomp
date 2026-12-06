@@ -188,7 +188,9 @@ int Vu_RunRef(VuCore *u, uint32_t start) {
             VuMacStep *st = &u->macQueue[(u->macHead + u->macCount) & 7];
             st->cycle = u->cycle + 4;
             st->mask = wmask;
-            memcpy(st->res, res, 16);
+            for (c = 0; c < 4; c++) { /* the dest lanes only (vu_micro.h) */
+                st->res[c] = ((wmask >> (3 - c)) & 1) ? res[c] : 0;
+            }
             if (u->macCount < 8) {
                 u->macCount++;
             } else {

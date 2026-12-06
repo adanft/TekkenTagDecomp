@@ -99,7 +99,7 @@ static inline __attribute__((always_inline)) void n0_flush(N0 *s) {
         VuMacStep *st = &s->u->macQueue[(s->mt + (uint32_t)i) & 7];
         switch (i & 7) {
 #define N0_MS(j)                                                                                                       \
-    case j: st->cycle = s->y##j, st->mask = s->d##j, V4_STORE(st->res, s->m##j); break;
+    case j: st->cycle = s->y##j, st->mask = s->d##j, V4_STORE(st->res, _mm_and_si128(s->m##j, v4_mask(s->d##j))); break;
             N0_MS(0) N0_MS(1) N0_MS(2) N0_MS(3) N0_MS(4) N0_MS(5) N0_MS(6) N0_MS(7)
 #undef N0_MS
         }

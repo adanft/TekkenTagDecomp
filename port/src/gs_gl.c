@@ -3730,7 +3730,9 @@ static void fs_init(void) {
     if (e != NULL && strcmp(e, "test") == 0) {
         sFs.on = 2; /* port tests: the VBlanks after 4n + 1 left out, whatever the queue, dumps too */
     } else {
-        sFs.on = (e == NULL || strcmp(e, "0") != 0) && Gs_DumpDir() == NULL && getenv("TTT_SYNCTEST") == NULL &&
+        /* (TTT_DUMP itself: Gs_DumpDir is set at the GS thread's first VBlank, which this thread can get ahead of) */
+        const char *dump = getenv("TTT_DUMP");
+        sFs.on = (e == NULL || strcmp(e, "0") != 0) && (dump == NULL || *dump == 0) && getenv("TTT_SYNCTEST") == NULL &&
                  getenv("TTT_ROLLBACK") == NULL && getenv("TTT_SAVESTATE") == NULL && getenv("TTT_LOADSTATE") == NULL;
     }
     sFs.lastIdx = -1;
