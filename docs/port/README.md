@@ -298,7 +298,7 @@ wait loops drive the hardware.
 | `plat_data.c` | The game's initialised data from the disc into EE RAM at start, through the data file `ttt.dat`; the disc's SHA-1 checks, the refusal of a modified disc, the background check of `TEKKEN.BIN` and the `[modified game data]` state ([data.md](data.md)) |
 | `plat_setup.c` | The setup (T43, [install.md](install.md)): `ttt --setup <disc>` without a window, else the setup screen (overlay.cpp) when the game's data could not be loaded, the disc checked on the host thread while the window thread draws; the built-in browser's listing; `game.disc` remembered |
 | `plat_paths.c` | Where the player's files go: portable (`portable.txt` beside the program), a checkout (`build/port/ttt`: as before), else `$XDG_DATA_HOME/ttt` for `ttt.dat`, `saves/`, `textures/` (Windows: `%LOCALAPPDATA%`, `%APPDATA%`); the settings file's per-user folder (`Port_UserDir`) |
-| `plat_os.h` / `plat_os_posix.c` / `plat_os_win32.c` | The operating system under all of it (T42 b6, [windows.md](windows.md)): fixed-address memory, crash handlers, page tracking, the program's path and image, the command line, files and folders, shared libraries, child processes, socket set-up. Linux: inline calls in the header (each keeps its file's PLT / GOT discipline) and `plat_os_posix.c`; Windows: `plat_os_win32.c` (b7: built, not run yet) |
+| `plat_os.h` / `plat_os_posix.c` / `plat_os_win32.c` | The operating system under all of it (T42 b6, [windows.md](windows.md)): fixed-address memory, crash handlers, page tracking, the program's path and image, the command line, files and folders, shared libraries, child processes, socket set-up, the GL threads' placement (Windows). Linux: inline calls in the header (each keeps its file's PLT / GOT discipline) and `plat_os_posix.c`; Windows: `plat_os_win32.c` (b7: built, not run yet) |
 | `plat_file.c` | The disc (`TTT_DISC` / `game.disc`: a folder with `TEKKEN.BIN`, names in any case, or an image: `.iso`, raw `.bin` / `.cue`; without it the program stops at the first read, exit code 2) and `sceSdRemote`: RSPU2DRV's file reads (0x204E / 0x2045), status (0x2030), the sound commands passed to `plat_snd.c`, the movie stream's arguments (0x2058) |
 | `spu2.c` | The SPU2 model: 2 MB sound RAM, 2 x 24 voices, PS-ADPCM, pitch, ADSR, the 48 kHz mix, `TTT_SELFTEST=spu` ([sound.md](sound.md)) |
 | `plat_snd.c` | libspu2's commands of RSPU2DRV on the model, the per-VBlank mix, `TTT_WAV`, the ring to the window's audio ([sound.md](sound.md)) |
@@ -435,6 +435,8 @@ Switches:
 | `TTT_RENDERER=gl / sw` | In a window: the GS draws on the GPU (`gl`, default; falls back to `sw` when no OpenGL 3.3 core context can be made) or with the software rasteriser (`sw`). Headless runs and dumps without a window are always `sw`. |
 | `TTT_GS_TEXCACHE=0` | The GL back end reads every texture from GS memory instead of its texture cache. Only the cache: the program variants and the blend weights read from the source alpha stay ([GL back end](#gl-back-end)). |
 | `TTT_GS_MERGE=0`, `TTT_GS_ZSET=1`, `TTT_GS_GROUP=0` | The GL back end's batching for old hardware off: neighbouring batches that differ only in an adding blend's weight stay apart; only the last depth writer lets a primitive with the same vertices keep the depth mask; a material's passes over small pieces stay a batch per pass and piece ([GL back end](#gl-back-end)). Same pictures, more draw calls. |
+| `TTT_GL_SKIP=0` | No frame skip ([GL back end](#gl-back-end)): a window thread behind draws every picture, even those a newer one already queued will hide. On by default; it leaves nothing out on a PC that keeps up, and is off with dumps and states. `ttt: gl: frame skip` line: the pictures and primitives left out. `TTT_GL_SKIP=test` (port tests): the VBlanks after 4n + 1 left out whatever the queue, dumps too. |
+| `TTT_PIN_THREADS=0` | Windows: no thread placement ([Speed](#speed)). By default, with the GL back end on a processor of exactly two cores of two threads each, the window thread gets one core to itself and the game and GS threads share the other (`ttt: threads:` line on stderr). |
 | `TTT_GL_PBO=0` | The GL back end uploads textures (the GS memory mirror's pages, CLUT rows) from the CPU's memory instead of through its 32 MB pixel buffer ring (`ttt: gl: texture uploads:` line). The ring lets the GPU copy them after the draws already queued, where a driver may otherwise make the window thread wait for those draws. Same pictures. |
 | `TTT_GL_TIMER=1` | The GL back end measures the GPU time of each VBlank picture from `TTT_PACE_FROM` on (timer queries, never waited for; `ttt: gl: GPU time per VBlank picture` line). The report always says what started the batches, what ended the flushes and the time spent in them, and the window thread's time per VBlank picture by kind of work (`ttt: gl: window thread per VBlank picture`: its CPU time; flushes, resolves, uploads, copies, CLUT loads, pictures, each without the work nested in it; primitives and the rest; time waiting for commands). |
 | `TTT_GL_TIMER=2` | As `1` (the picture's whole GPU time then comes from timestamps taken at each picture), and that GPU time split by kind of work, for finding what weighs on a weak GPU, whatever its maker. `ttt: gl: GPU time per VBlank picture by kind`: mean ms per picture, share of the time measured and spans per picture for draw calls, GS memory uploads, CLUT rows (made on the CPU), CLUT on the GPU, resolves, target loads, snapshots, texture decodes, read backs, pictures (the display pass) and window (clear and scaling into the window). Each kind's GL work is timed in its own spans (timer queries, read a few pictures later, never waited for), so the time the window thread spends between GL work is in none and the measured sum can be below the whole on a GPU that waits for it; a span's own cost is in its kind's time (`an empty one`: a span with no work). `ttt: gl: GPU time per VBlank picture of draw calls by class`: the draw calls' time split four ways (blending: opaque, blended, the two-output program; depth: off, test, test and write; texture: none, texture cache, CLUT or direct colour read from GS memory, snapshot, replacement, mixed; alpha test: none, failing pixels discarded, a second pass), each with its GL primitives and the GS pixels they cover per picture, then the five costliest classes. Only measures: same pictures and state. |
@@ -642,6 +644,20 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
   skinned vertex costs about 300 cycles instead of 1500, a drawn fight VBlank 6.3-7.9 ms of the game thread instead of
   11-14 ms (headless, software rasteriser), a fight frame run again undrawn about 4 ms instead of 9-11
   ([determinism.md](determinism.md), the rollback budget). The same state hashes.
+- **Thread placement (issues 11, 12, Windows).** With the GL back end three threads are busy (game, GS, window); on a
+  two-core processor of four threads two of them always share a core, and the scheduler often put the window thread,
+  the one the others wait for, beside one of them. On the i3-10110U a fight on Ogre's stage needs about 42 ms of CPU
+  per VBlank over the three threads (game 10.5, GS 13, window 19): the processor is full, and work taken off the
+  window thread came back on the GS thread sharing its core (the sum stayed). So a GL submission thread of its own
+  would only add a fourth busy thread. Measured on the i3 with temporary switches (two runs each): the window
+  thread alone on a core and the game and GS threads on the other core's two threads gave Ogre 81 -> 92 % of real
+  time, Hwoarang 88 -> 96 % (pictures shown 27 -> 45 a second; its window thread 18 -> 13 ms per picture), Lei and
+  Yoshimitsu B unchanged (Lei is at the laptop's ceiling, about 96.7 %; Yoshimitsu B waits for its GS thread, the VU1
+  programs of its foliage, about 24 ms per VBlank). Other placements were slower (the window thread sharing a core
+  with the GS thread 73 %, with the game thread 81 %; a higher priority 80 %), as was a smaller command ring (78 %).
+  `PlatOs_ThreadPlace` (plat_os_win32.c) does it for exactly two cores of two threads each; `TTT_PIN_THREADS=0`
+  turns it off. Upper bounds from the same runs: without the draw calls (pictures wrong) Ogre 95 %, without drawing
+  at all 98 %.
 - **Real time (T38 b0).** The numbers above use the headless clock. On the real-time clock (59.94 VBlanks a second of
   wall time) the scripted fight made only about 400 game frames in 1451 VBlanks, with either renderer, from the
   character select on (about one frame in five VBlanks), although the machine runs it at 84 VBlanks/s headless.
@@ -922,6 +938,18 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
     that group little pay 0.1-0.5 ms of flushes, within the runs' noise. Tried first and left out: moving each
     primitive into an earlier batch with its key (a grid of 8-pixel tiles to find what it meets): about as many draw
     calls saved, but the bookkeeping per primitive cost the i3 more than the draw calls.
+  - *Frame skip (issues 11, 12).* A window thread behind already showed only the newest queued picture, but drew
+    every one. A window picture is the display buffer as the game's flicker filter copy left it, and the game makes
+    that copy first thing after a VBlank, from the frame it drew in the VBlank before: a picture holds its own
+    VBlank's primitives and the VBlank before's. So while two pictures newer than the one being drawn are already
+    queued, neither it nor the next will be shown, and its primitives are left out: only those into a target also
+    drawn for each of the last two pictures (the frame, its auxiliary textures, the display buffer: redrawn whole each
+    time), never a target drawn once. Those two pictures are not presented; skipping starts only within 25 ms of the
+    last present, so a window thread that never catches up still presents. With one VBlank in four left out
+    (`TTT_GL_SKIP=test`) the other pictures of the 20 stages' fights are byte-identical to a run without it. On a PC
+    that keeps up no newer picture is queued: nothing is left out (a 6 s fight on Ogre and Yoshimitsu B here: none).
+    On the i3-10110U, with the threads placed ([Speed](#speed)): Ogre 92.3 -> 94.1 % of real time (two runs each);
+    the window thread seldom falls three pictures behind.
 - **Video options (T37, [video.md](video.md)).** Internal resolution 1x-8x (GS memory stays 1x: resolves read each
   pixel's first sample; textures that are colour targets in the same format sample a full-resolution snapshot),
   widescreen 16:9 / 21:9 (margins on 640-wide targets: the 3D scene the VU1 programs already clip at the guard band,

@@ -384,6 +384,9 @@ int PlatOs_SelfImage(void (*seg)(void *ctx, uint32_t va, uint32_t size),
     }
     return 0;
 }
+/* Not on Linux (measured on Windows only, plat_os_win32.c). */
+void PlatOs_ThreadPlace(int role) { (void)role; }
+
 #else
 typedef int plat_os_posix_unused; /* (Windows: plat_os_win32.c) */
 #endif

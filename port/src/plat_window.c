@@ -974,6 +974,7 @@ static void *window_main(void *arg) {
         fflush(stdout);
         sApplied[0] = -1; /* the first apply sets and reports v-sync */
         Port_WindowApply();
+        PlatOs_ThreadPlace(PLAT_THREAD_WINDOW);
         set_state(2);
         for (;;) { /* the events every 4 ms or so: SDL's event pump is not free, the GS commands come first */
             struct timespec now;

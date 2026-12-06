@@ -54,6 +54,11 @@ typedef struct {
 typedef void (*PlatOsFaultFn)(const PlatOsFault *f);
 
 /* plat_os_posix.c / plat_os_win32.c */
+/* Thread placement with the GL back end (old hardware): on a processor of two cores with two threads each, the window
+   thread gets one core to itself and the game and GS threads share the other (Windows; TTT_PIN_THREADS=0 turns it
+   off). Each of the three calls it for itself. */
+enum { PLAT_THREAD_GAME, PLAT_THREAD_GS, PLAT_THREAD_WINDOW };
+void PlatOs_ThreadPlace(int role);
 int PlatOs_HasArg(const char *arg);        /* the command line holds `arg` after the program's name (before main) */
 int PlatOs_OnMainThread(void);             /* the calling thread is the process's first (signal-safe) */
 int PlatOs_FileKey(const char *path, PlatOsFileKey *k);       /* 0, -1 */

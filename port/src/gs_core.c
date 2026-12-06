@@ -1426,6 +1426,7 @@ int Gs_GlPump(int ms) {
     return n;
 }
 
+uint32_t Gs_GlShowsQueued(void) { return __atomic_load_n(&sGlShows, __ATOMIC_RELAXED); }
 uint32_t Gs_GlCpuMs(void) { return __atomic_load_n(&sGlCpuMs, __ATOMIC_RELAXED); }
 uint64_t Gs_GlWaitNs(void) { return sGlWaitNs; } /* window thread only */
 

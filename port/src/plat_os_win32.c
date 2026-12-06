@@ -808,6 +808,62 @@ void PlatOs_StackWide(void) {
         tib->StackBase = (PVOID)(uintptr_t)0x100000000ull;
     }
 }
+/* Thread placement (no POSIX counterpart; Linux: none). With the GL back end the game, GS and window threads are
+   busy, and on a two-core processor (four threads) two of them always share a core. The scheduler put the window
+   thread, the one the others wait for, beside one of them often enough to cost a fight on Ogre's stage a tenth of
+   real time: on an i3-10110U (two A/Bs, interleaved runs) Ogre 81 -> 92 % of real time, Hwoarang 88 -> 96 %, with
+   the window thread alone on a core (its time per picture 18 -> 13 ms on Hwoarang) and the game and GS threads on the
+   other core's two threads, which had time to spare. Only for exactly two cores of two threads each (what was
+   measured; more cores give each thread its own anyway), inside the process's affinity; TTT_PIN_THREADS=0 turns it
+   off. The other threads (audio, the driver's) stay free. */
+static DWORD_PTR sPlaceMask[3];
+
+static BOOL CALLBACK place_decide(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
+    SYSTEM_LOGICAL_PROCESSOR_INFORMATION info[64];
+    DWORD len = sizeof info, n, k;
+    DWORD_PTR core[2] = {0, 0}, proc = 0, sys = 0, lo;
+    int cores = 0;
+    const char *e = getenv("TTT_PIN_THREADS");
+    (void)once;
+    (void)arg;
+    (void)ctx;
+    if (e != NULL && strcmp(e, "0") == 0) {
+        fprintf(stderr, "ttt: threads: not placed (TTT_PIN_THREADS=0)\n");
+        return TRUE;
+    }
+    if (!GetLogicalProcessorInformation(info, &len) || !GetProcessAffinityMask(GetCurrentProcess(), &proc, &sys)) {
+        return TRUE;
+    }
+    n = len / sizeof info[0];
+    for (k = 0; k < n; k++) {
+        if (info[k].Relationship == RelationProcessorCore) {
+            if (cores < 2) {
+                core[cores] = info[k].ProcessorMask;
+            }
+            cores++;
+        }
+    }
+    if (cores != 2 || __builtin_popcountll(core[0]) != 2 || __builtin_popcountll(core[1]) != 2 ||
+        ((core[0] | core[1]) & ~proc) != 0) {
+        return TRUE; /* (not the case measured: the scheduler's placement) */
+    }
+    lo = core[1] & (~core[1] + 1);
+    sPlaceMask[PLAT_THREAD_WINDOW] = core[0];
+    sPlaceMask[PLAT_THREAD_GS] = lo;
+    sPlaceMask[PLAT_THREAD_GAME] = core[1] & ~lo;
+    fprintf(stderr, "ttt: threads: 2 cores of 2 threads: the window thread on one core, the game and GS threads on the "
+                    "other (TTT_PIN_THREADS=0 turns it off)\n");
+    return TRUE;
+}
+
+void PlatOs_ThreadPlace(int role) { /* (pthread_setaffinity_np) -> SetThreadAffinityMask */
+    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+    InitOnceExecuteOnce(&once, place_decide, NULL, NULL);
+    if (role >= 0 && role < 3 && sPlaceMask[role] != 0) {
+        SetThreadAffinityMask(GetCurrentThread(), sPlaceMask[role]);
+    }
+}
+
 #else
 typedef int plat_os_win32_unused; /* (Linux: plat_os_posix.c) */
 #endif

@@ -3700,6 +3700,89 @@ static Same *same_way(const Draw *d) {
     return old;
 }
 
+/* Frame skip (a window thread behind). A window picture is the display buffer as the flicker filter's copy left it,
+   and the game makes that copy first thing after a VBlank, from the frame it drew in the VBlank before: a picture holds
+   the primitives of its own VBlank and of the one before. While two pictures newer than the one being drawn are
+   already queued, neither it nor the next will be shown (show), so its primitives are left out, but only those
+   drawing into a target drawn for each of the last two pictures as well (the frame, its auxiliary textures and the
+   display buffer, redrawn whole for every picture): a target drawn once (a texture made at a stage's start) is always
+   drawn. Those two pictures are then not presented, and the third is whole again: with one VBlank in four left out,
+   every other picture of the 20 stages' fights is byte-identical (TTT_GL_SKIP=test, tests/test_port_window.py). Skipping
+   starts only within 25 ms of the last present, so a window thread that never catches up still presents (show's own
+   rule); a PC that keeps up has no newer picture queued and skips nothing. TTT_GL_SKIP=0 turns it off; off with dumps
+   (every picture is compared) and with states. */
+#define FS_TARGETS 16
+static struct {
+    int on;            /* -1 until decided; 2: TTT_GL_SKIP=test */
+    int skipping;      /* this picture's primitives are being left out */
+    int stale;         /* pictures still to come that hold primitives left out (not presented) */
+    uint32_t tick;     /* primitives since the last look at the queue */
+    uint32_t fbp[FS_TARGETS], n, last;
+    uint8_t hist[FS_TARGETS], now[FS_TARGETS]; /* drawn for the last pictures (bit 0: the last one); for this one */
+    int lastIdx;
+    uint64_t prims;    /* primitives left out */
+    uint32_t pics;     /* pictures whose primitives were left out */
+    uint32_t picsPaced; /* ... from TTT_PACE_FROM on (the timed part of a run) */
+} sFs = {-1};
+
+static void fs_init(void) {
+    const char *e = getenv("TTT_GL_SKIP");
+    if (e != NULL && strcmp(e, "test") == 0) {
+        sFs.on = 2; /* port tests: the VBlanks after 4n + 1 left out, whatever the queue, dumps too */
+    } else {
+        sFs.on = (e == NULL || strcmp(e, "0") != 0) && Gs_DumpDir() == NULL && getenv("TTT_SYNCTEST") == NULL &&
+                 getenv("TTT_ROLLBACK") == NULL && getenv("TTT_SAVESTATE") == NULL && getenv("TTT_LOADSTATE") == NULL;
+    }
+    sFs.lastIdx = -1;
+}
+
+/* Whether a primitive into the target at fbp is left out (and notes the target as drawn for this picture). */
+static int fs_skip(uint32_t fbp) {
+    int i = sFs.lastIdx;
+    if (i < 0 || sFs.last != fbp) {
+        uint32_t k;
+        for (k = 0; k < sFs.n && sFs.fbp[k] != fbp; k++) {
+        }
+        if (k == sFs.n) {
+            if (k == FS_TARGETS) {
+                return 0; /* (more targets than kept: drawn) */
+            }
+            sFs.fbp[sFs.n++] = fbp;
+            sFs.hist[k] = 0;
+        }
+        i = sFs.lastIdx = (int)k;
+        sFs.last = fbp;
+    }
+    sFs.now[i] = 1;
+    if (!sFs.skipping && sFs.on == 1 && (++sFs.tick & 31) == 0 && Gs_GlShowsQueued() >= 3 && sBlitNs != 0 &&
+        now_ns() - sBlitNs < 25000000ull) {
+        sFs.skipping = 1;
+        sFs.pics++;
+        sFs.picsPaced += sPaceOn;
+    }
+    return sFs.skipping && (sFs.hist[i] & 3) == 3;
+}
+
+/* At each window picture (of VBlank `vblank`): whether it holds primitives left out (it is then not presented); the
+   next picture starts. */
+static int fs_picture(uint32_t vblank) {
+    int was;
+    uint32_t k;
+    for (k = 0; k < sFs.n; k++) {
+        sFs.hist[k] = (uint8_t)(sFs.hist[k] << 1 | sFs.now[k]);
+        sFs.now[k] = 0;
+    }
+    if (sFs.skipping) {
+        sFs.stale = 2;
+    }
+    was = sFs.stale > 0;
+    sFs.stale -= was;
+    sFs.skipping = sFs.on == 2 && vblank % 4 == 1;
+    sFs.pics += sFs.on == 2 && sFs.skipping;
+    sFs.tick = 0;
+    return was;
+}
+
 static void prim(const Cmd *c) {
     Same *s = sSame;
     const Draw *d = c->same ? &s->d : &c->u.prim.d;
@@ -3720,6 +3803,15 @@ static void prim(const Cmd *c) {
         s->d.clutVer = d->clutVer;
         if (!draw_same(d, &s->d)) {
             s = sSame = same_way(d);
+        }
+    }
+    if (sFs.on != 0) {
+        if (sFs.on < 0) {
+            fs_init();
+        }
+        if (sFs.on > 0 && fs_skip(d->fbp)) {
+            sFs.prims++;
+            return;
         }
     }
     if (s->valid && s->rtGen == sRtGen) {
@@ -4908,6 +5000,9 @@ static void show(const Cmd *c) {
            the window got nothing for 1.5 VBlanks: a window thread always behind (a weak PC once the VU1 programs ran
            as C) skipped every picture and the screen stood still. */
         int skip = gGsGlSkip && sBlitNs != 0 && now_ns() - sBlitNs < 25000000ull;
+        if (sFs.on > 0 && fs_picture(c->u.show.vblank)) {
+            skip = 1; /* it holds primitives left out (frame skip) */
+        }
         apply_settings();
         if (sPaceFrom == 0) {
             const char *e = getenv("TTT_PACE_FROM");
@@ -5503,6 +5598,9 @@ void Gl_Report(void) {
                tenths(sPres.latMax[1]) / 10, tenths(sPres.latMax[1]) % 10);
         pace_report("presents", &sPacePres);
         pace_report("VBlank pictures queued", &sPaceQueue);
+        printf("ttt: gl: frame skip %s: %u pictures (%u from VBlank %u on), %llu primitives left out\n",
+               sFs.on == 2 ? "test" : sFs.on > 0 ? "on" : "off", sFs.pics, sFs.picsPaced, (unsigned)sPaceFrom,
+               (unsigned long long)sFs.prims);
         printf("ttt: gl: pacing: %u VBlank pictures, %u without a new game frame, %u not shown (a newer one queued), swap mean %u.%02u ms, max %u.%02u ms\n", sPaceShows, sPaceRepeats, sPaceDropped,
                hundredths(sPacePres.n ? sSwapSum / sPacePres.n : 0) / 100, hundredths(sPacePres.n ? sSwapSum / sPacePres.n : 0) % 100,
                hundredths(sSwapMax) / 100, hundredths(sSwapMax) % 100);

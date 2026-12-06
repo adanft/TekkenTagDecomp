@@ -174,6 +174,39 @@ class Window(unittest.TestCase):
             for name in names:
                 self.assertEqual((dumps["0"] / name).read_bytes(), (dumps["1"] / name).read_bytes(), name)
 
+    def test_gl_frame_skip_keeps_the_shown_pictures(self):
+        """Frame skip (issues 11, 12): a window thread behind leaves out the primitives of a picture that will not be
+        shown. A picture holds its own VBlank's primitives and the VBlank before's (the flicker filter's copy comes
+        first), so the pictures that hold none left out must be the ones drawn without it. TTT_GL_SKIP=test leaves out
+        the VBlanks after 4n + 1, whatever the queue: in the first attract demo's fight the pictures at 4n (every 100
+        VBlanks) are byte for byte those of a run without it, and the report counts what was left out. With dumps
+        and no test mode it is off (every picture is compared)."""
+        with tempfile.TemporaryDirectory() as d:
+            dumps, lines = {}, {}
+            for mode in ("off", "test"):
+                dumps[mode] = Path(d) / mode
+                dumps[mode].mkdir()
+                env = {"TTT_GL_SKIP": "test"} if mode == "test" else {}
+                r = run_ttt(timeout=600, TTT_FRAMES="1901", TTT_SEED="1", TTT_WINDOW="1", TTT_WINDOW_HIDDEN="1",
+                            TTT_RENDERER="gl", TTT_AUDIO="0", TTT_VSYNC="0", SDL_VIDEO_DRIVER="offscreen",
+                            TTT_DUMP=str(dumps[mode]), TTT_DUMP_EVERY="100", TTT_DUMP_FROM="1000", **env)
+                self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+                if "OpenGL renderer" not in r.stdout:
+                    self.skipTest("no OpenGL 3.3 context here: " + r.stdout[-500:])
+                m = re.search(r"ttt: gl: frame skip (on|off|test): (\d+) pictures \(\d+ from VBlank \d+ on\), (\d+) "
+                              r"primitives left out", r.stdout)
+                self.assertIsNotNone(m, r.stdout[-2000:])
+                lines[mode] = (m.group(1), int(m.group(2)), int(m.group(3)))
+            self.assertEqual(lines["off"], ("off", 0, 0))
+            self.assertEqual(lines["test"][0], "test")
+            self.assertGreater(lines["test"][1], 400)  # a quarter of the 1901 VBlanks' pictures
+            self.assertGreater(lines["test"][2], 100000)
+            names = sorted(p.name for p in dumps["off"].iterdir())
+            self.assertEqual(len(names), 10)
+            self.assertEqual(names, sorted(p.name for p in dumps["test"].iterdir()))
+            for name in names:
+                self.assertEqual((dumps["off"] / name).read_bytes(), (dumps["test"] / name).read_bytes(), name)
+
 OVERLAY = re.compile(r"ttt: overlay: (\d+) frames drawn \((gl|sw)\), pages (\d)/9, key capture (\d) "
                      r"\(pad 1 square: (\w+)\)")
 WINDOW_TEST = "ttt: window: overlay test: F1 opens 1, presses blocked 1, Escape asks 1"
