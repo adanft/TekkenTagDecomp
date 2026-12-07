@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 
-from toolchain import (BITS64, BUILD, EXE, GEN, GOT_THUNK, MINGW, ROOT, TEXT64, WIN64, cc, got_thunk_source, march,
+from toolchain import (BITS64, BUILD, EXE, GEN, GOT_THUNK, MINGW, ROOT, SANITIZE, TEXT64, WIN64, cc, got_thunk_source, march,
                        target, tool)
 from undefined import symbol_addresses
 
@@ -165,9 +165,12 @@ def link(objs, extra):
     # runs on the EE stack, whose stale words a state holds and the game reads in places (port/src/plat_libc.c, T27).
     # x86-64 (TTT_CC=clang64): the image at 0x08000000 like the 32-bit one (toolchain.TEXT64), below 4 GB.
     base = [f"-Wl,-Ttext-segment=0x{TEXT64:X}", f"-Wl,--section-start=.ttt_brk_guard=0x{BRK_GUARD:X}"] if BITS64 else []
+    # TTT_SANITIZE=1: clang's minimal undefined-behaviour run time (its report handlers, toolchain.py SANITIZE)
+    ubsan = [subprocess.run([cc(), "-print-file-name=libclang_rt.ubsan_minimal.a"], capture_output=True,
+                            text=True).stdout.strip()] if SANITIZE else []
     cmd = ([cc(), march(), "-no-pie", "-w", "-Wl,--wrap=main", "-Wl,-z,now"] + base +
-           [f"-Wl,--wrap={f}" for f in ("printf", "sprintf", "memcpy", "memset")] + ["-o", str(EXE)] + extra + objs + LIBS +
-           [f"-Wl,-Map={EXE}.map"])
+           [f"-Wl,--wrap={f}" for f in ("printf", "sprintf", "memcpy", "memset")] + ["-o", str(EXE)] + extra + objs + ubsan +
+           LIBS + [f"-Wl,-Map={EXE}.map"])
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
 
 

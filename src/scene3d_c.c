@@ -354,7 +354,13 @@ void func_00350C40(Fighter *f) {
     sceVu0FVECTOR p1;
     sceVu0FVECTOR p2;
     sceVu0FVECTOR d;
+#ifdef PORT
+    /* read and written as u128 below (the colours, func_00350080's arguments): 16-byte aligned, as the PS2's frame
+       had it (only 4 by its type: the Windows program faulted on an aligned vector load once its frame moved) */
+    s32 tri[6][4] __attribute__((aligned(16)));
+#else
     s32 tri[6][4];
+#endif
     sceVu0FVECTOR v;
     Vu0Vector *shape;
     s32 style;

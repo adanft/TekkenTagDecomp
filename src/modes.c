@@ -114,7 +114,13 @@ extern u16 D_005F5C6A;
 extern u16 D_005F5C6E;
 extern u16 D_005F5C7A;
 extern u16 D_005F5C80[2];
+#ifdef PORT
+/* four entries, one per pad port (modes_b.c, options.c), and func_003BAD98 reads [side] with the side of a port no
+   player holds (-1, the halfword in front, as on the PS2): no bound, so clang does not take that as never happening */
+extern u16 D_005F5CB0[];
+#else
 extern u16 D_005F5CB0[2];
+#endif
 extern u16 D_005F5CBC;
 extern u8 D_005F5CBE;
 extern u8 D_005F5CBF;

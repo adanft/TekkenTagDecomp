@@ -263,7 +263,24 @@ same VBlanks from the same state.
 3. **The boundary's own footprint.** The boundary writes the same bytes on the EE stack in every run (the stack switch
    above), whether it saves, hashes or does nothing; a save made directly from C there would have left its own locals
    (buffer pointers) for the game to find.
-4. **Stack protector.** The port's code is built with `-fno-stack-protector` (`toolchain.py`): its frames are on the EE
+4. **Uninitialised locals, everywhere at once (v0.1.8).** The game's code is built with
+   `-ftrivial-auto-var-init=zero` (`toolchain.py` `AUTO_INIT`): every local starts at 0, so a stale read gets 0 on
+   Linux and on Windows alike instead of what the host's frames left. Found needed by two live Linux / Windows
+   sessions (the camera words and `func_003D1468`'s `DrawCtx` above, fixed by hand too) and by the audit build
+   `TTT_AUTO_INIT=pattern` (`build/port-init-pattern/ttt`, every local filled with a pattern): replaying the two
+   recorded sessions, its state parts from the default build's at VBlank 490 of one and 630 of the other, so the game
+   reads more locals it never set; the only difference between the two builds is that fill, so zeroing covers them.
+   The reference hashes did not move (idle, fight, cheat). What it does not cover: reads past a local, the host's
+   registers, a narrow argument's upper bits. Zeroing moved the frames, and that brought out undefined
+   behaviour the original got away with: `Mode_EnterTheater` (`theater.c`) reads `t.id[40]` of a 40-byte copy (clang
+   then made its loop endless: a crash entering the theater), `func_00350C40` (`scene3d_c.c`) reads its `s32 tri[6][4]`
+   as `u128` with only 4-byte alignment (an aligned vector load faulted on Windows in a fight). Both fixed under
+   `PORT`. The audit build `TTT_SANITIZE=1` (`build/port-ubsan/ttt`, clang's `alignment` and `array-bounds` checks with
+   the minimal run time: `ubsan: <check> by <address>` on stderr, the game goes on) over the idle run, the scripted
+   fight, the theater, the two recorded sessions and four generated `net_cross` sessions found two more indexes past
+   a declared bound, now declared with their real bound under `PORT`: `D_005F5CB0` in `modes.c` (read with the side of a
+   port no player holds, -1) and `D_008791A0` in `skeleton.c` (indexed with `f->unk20`).
+5. **Stack protector.** The port's code is built with `-fno-stack-protector` (`toolchain.py`): its frames are on the EE
    stack at the boundary, and a fresh process has another canary.
 
 Results (sw): `TTT_SYNCTEST=4` over the whole idle run and `TTT_SYNCTEST=1` over 600 VBlanks of the scripted fight
@@ -296,8 +313,9 @@ continues with the same pictures, modes and state as the run that saved it.
   latency; the snapshots those options keep between frames are dropped at a save but are not proved equal after it.
 - **Older kernels.** Page tracking needs Linux 6.7 (asynchronous userfaultfd write protection and `PAGEMAP_SCAN`);
   before that every save is a whole copy.
-- **Uninitialised reads.** Stale stack words are now the same in every run of a build, but they can still hold
-  build-dependent values (a frame layout, a code address): the cross-build check (a padding build, `TTT_HASH_DUMP`)
-  found the two above; other paths of the game (menus, other modes) are not checked yet.
+- **Uninitialised reads.** Locals are zeroed (item 4 above); a stale read of anything else (past a local, a
+  register) can still differ between the Linux and the Windows program. `port/tools/net_cross.py` plays generated
+  Linux / Windows sessions through the menus, fights and results and reports any desync; other modes (arcade, the
+  bowl, the theater) are not covered by its menu path yet.
 - **Real time.** The real-time clock is moved to the loaded cycle count after a load. Rollback with live input is
   T45 ([netplay.md](netplay.md)): it runs on the deterministic clock, paced, not on the real-time one.

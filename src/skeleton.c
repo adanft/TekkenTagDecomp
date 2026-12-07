@@ -47,7 +47,13 @@ extern s16 D_00416A18[];
 extern s16 D_00416A1E[][3];
 extern const s16 gSinTable[];
 extern const S32x5 D_004FC668;
+#ifdef PORT
+/* indexed with f->unk20 (Skel_ComputeWorld through func_0034FC68), which goes past side 1 in a fight: no bound on
+   the first index, so clang does not take a larger one as never happening */
+extern GteMatrix D_008791A0[][5];
+#else
 extern GteMatrix D_008791A0[2][5];
+#endif
 extern s32 D_0042F060[14];
 extern s32 D_0042EFB8[8];
 extern const s8 D_0051DE50[18];

@@ -23,7 +23,22 @@ if VARIANT not in VARIANTS:
 CLANG = VARIANT in ("clang", "clang64", "win64")  # every C file through clang, the C++ through clang++
 BITS64 = VARIANT in ("clang64", "win64")  # an x86-64 program with 4-byte game pointers
 WIN64 = VARIANT == "win64"                # ... for Windows (the Win64 calling convention, a PE image)
-BUILD = ROOT / ("build/port" if VARIANT == "clang64" else "build/port-" + VARIANT)  # the default at build/port
+# The game's locals start at 0 (-ftrivial-auto-var-init): the original reads some it never set (stale stack words,
+# docs/port/determinism.md), and what an earlier call left there follows the host's frame layout, which differs
+# between the Linux and the Windows program (a netplay desync) and between compilers. TTT_AUTO_INIT=pattern (a build
+# of its own, build/port-init-pattern) fills them with a pattern instead: a state that differs from the default
+# build's on the same inputs finds a stale read that zeroing hides.
+AUTO_INIT = os.environ.get("TTT_AUTO_INIT") or "zero"
+if AUTO_INIT not in ("zero", "pattern"):
+    raise SystemExit(f"TTT_AUTO_INIT={AUTO_INIT}: zero (the default) or pattern")
+# TTT_SANITIZE=1 (x86-64 Linux; a build of its own, build/port-ubsan): the game's code reports a misaligned access or
+# an index past a fixed-size array and goes on (clang's minimal run time: `ubsan: <check> by 0x<code address>` on
+# stderr, once per place; port/tools/link.py links it): undefined behaviour the original
+# got away with and clang may turn into anything once a frame moves (Mode_EnterTheater's t.id[40], func_00350C40's
+# 4-byte aligned s32 tri[6][4] read as u128).
+SANITIZE = os.environ.get("TTT_SANITIZE") == "1"
+BUILD = ROOT / (("build/port" if VARIANT == "clang64" else "build/port-" + VARIANT)
+                + ("" if AUTO_INIT == "zero" else "-init-" + AUTO_INIT) + ("-ubsan" if SANITIZE else ""))
 GEN = BUILD / "gen"                       # generated sources: game C with the drafts switched on, data, stubs
 OBJ = BUILD / "obj"
 DATA_OBJ = BUILD / "obj_data"             # the game's data, assembled from GEN/data
@@ -185,7 +200,10 @@ def cxx():
 
 def game_cflags():
     """GAME_CFLAGS for this variant."""
-    return bits(GAME_CFLAGS + CLANG_CFLAGS + (GAME64_CFLAGS if BITS64 else []) + win_cflags()) if CLANG else GAME_CFLAGS
+    init = ["-ftrivial-auto-var-init=" + AUTO_INIT]
+    if SANITIZE and CLANG:
+        init += ["-fsanitize=alignment,array-bounds", "-fsanitize-minimal-runtime", "-fsanitize-recover=all"]
+    return (bits(GAME_CFLAGS + CLANG_CFLAGS + (GAME64_CFLAGS if BITS64 else []) + win_cflags()) if CLANG else GAME_CFLAGS) + init
 
 
 def port_cflags():

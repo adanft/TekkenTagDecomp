@@ -426,7 +426,16 @@ INCLUDE_ASM("asm/nonmatchings/theater", func_00354730);
 #if 0
 /* NON_MATCHING: 4 lines: the original keeps 1 and -1 in a2 / a1 for the stores and the call's arguments */
 void Mode_EnterTheater(void) {
+#ifdef PORT
+    /* the loop reads t.id[40], one byte past the 40-byte copy: undefined behaviour, which clang may (and with
+       -ftrivial-auto-var-init does) take to mean the loop never reaches i = 40 and so never ends; the byte past the
+       copy is 0 here (the original read a stale stack byte; entry 40 is turned off below anyway) */
+    struct {
+        u8 id[41];
+    } t;
+#else
     ThIds t;
+#endif
     ThEntry *list;
     ThEntry *e;
     s32 i;
@@ -448,7 +457,15 @@ void Mode_EnterTheater(void) {
     gMode = 13;
     Unlock_ApplyAll();
     list = D_004562F0;
+#ifdef PORT
+    for (i = 0; i < 40; i++) {
+        t.id[i] = D_00522AD0.id[i];
+    }
+    t.id[40] = 0;
+    i = 0;
+#else
     t = D_00522AD0;
+#endif
     e = list;
     do {
         e->unk5 = 1;
