@@ -599,6 +599,9 @@ void Port_CrashVBlank(uint32_t n) {
     }
 }
 
+/* The source's version (git describe, TTT_GIT): netplay's id (plat_state.c Port_StateNetId). */
+const char *Port_BuildVersion(void) { return TTT_GIT; }
+
 /* `ttt --version` (T44, docs/port/release.md): the build (git describe of the source, TTT_GIT), the platform and the
    languages the program finds catalogs for (English, then lang/ beside the program or the player's own); then exits.
    After Settings_Load and Lang_Init, before the window or the game: needs no disc and writes nothing. */

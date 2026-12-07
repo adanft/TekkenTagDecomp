@@ -29,7 +29,8 @@
 #include "plat_state.h"
 
 Spu2Core gSpu2[2];
-static uint8_t sRam[SPU2_RAM_SIZE];
+static uint8_t sRam[SPU2_RAM_SIZE] __attribute__((aligned(4096))); /* (page-aligned: netplay's fingerprint cuts it
+   into pages at the same offsets on Linux and Windows, plat_state.c) */
 /* The previous block's samples 25 and 26 (d[27], d[28] before the next block's decode), per voice: with d[1] (its
    sample 27) they are the three samples the interpolation reaches back to at the start of a block. They
    change only what is heard, never anything the game reads back, so they are saved with the state (rollback) and

@@ -97,7 +97,7 @@ uint32_t Port_VBlankCount(void); /* plat_hw.c */
 void Port_WindowExit(int code);  /* plat_window.c */
 void Port_PadLocal(uint32_t frame, int pad, uint16_t *buttons, uint8_t analog[4]); /* plat_pad.c */
 void Port_PadRecordNet(uint32_t frame, const uint16_t buttons[2], uint8_t analog[2][4]);
-uint64_t Port_StateBuildId(void);                                           /* plat_state.c */
+uint64_t Port_StateNetId(void); /* plat_state.c: the version and the state's layout, the same on Linux and Windows */
 int Port_StateFingerprint(uint64_t *each, int max, uint64_t *total);
 const char *Port_StateRegionName(int hashed);
 extern int gPortModifiedData; /* plat_data.c */
@@ -454,7 +454,8 @@ static int resolve(const char *spec, int passive, struct sockaddr_storage *out, 
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_DGRAM;
     hints.ai_flags = passive ? AI_PASSIVE : 0;
-    if (getaddrinfo(host, port, &hints, &res) != 0 || res == NULL) {
+    /* (Winsock first: on Windows getaddrinfo fails, even for a numeric address, before WSAStartup) */
+    if (PlatOs_NetInit() != 0 || getaddrinfo(host, port, &hints, &res) != 0 || res == NULL) {
         return -1;
     }
     memcpy(out, res->ai_addr, res->ai_addrlen);
@@ -865,7 +866,7 @@ static void my_terms(Terms *t) {
     t->proto = PROTO;
     t->delay = sDelay;
     t->check = sCheck;
-    t->build = Port_StateBuildId();
+    t->build = Port_StateNetId();
     t->boot = Port_StateHash();
     t->settings = h;
     t->modified = (uint32_t)gPortModifiedData;
@@ -1276,7 +1277,7 @@ static void ms_send(const uint8_t *p, uint32_t n) {
 /* The build id the server pairs by (TTT_NET_TEST_BUILD: another one, the version-mismatch test). */
 static uint64_t ms_build(void) {
     const char *e = getenv("TTT_NET_TEST_BUILD");
-    return e != NULL && *e ? strtoull(e, NULL, 16) : Port_StateBuildId();
+    return e != NULL && *e ? strtoull(e, NULL, 16) : Port_StateNetId();
 }
 
 static void ms_request(int type) {
@@ -1428,7 +1429,7 @@ static int manifest_check(const uint8_t *m, uint32_t n, const uint8_t pk[32], ch
         return NET_UPDATE_MALFORMED;
     }
     *build = strtoull(b, NULL, 16);
-    return *build == Port_StateBuildId() ? NET_UPDATE_LATEST : NET_UPDATE_NEWER;
+    return *build == Port_StateNetId() ? NET_UPDATE_LATEST : NET_UPDATE_NEWER;
 }
 
 static int update_key(uint8_t pk[32]) {
@@ -1477,7 +1478,7 @@ static int update_check(uint32_t ms) {
             }
         }
     }
-    printf("ttt: update: this build is %016llx\n", (unsigned long long)Port_StateBuildId());
+    printf("ttt: update: this build is %016llx\n", (unsigned long long)Port_StateNetId());
     if (st == NET_UPDATE_LATEST) {
         printf("ttt: update: this is the newest build (%s)\n", sUpdateVersion);
     } else if (st == NET_UPDATE_NEWER) {
@@ -2193,7 +2194,7 @@ static int self_test(void) {
     fail += ed25519_verify(wsig, (const uint8_t *)"", 0, pk) == 0;
     /* a manifest signed here: verified, then refused once a byte changed */
     n = snprintf((char *)m, sizeof m, "ttt-update 1\nversion 9.9\nbuild %016llx\nurl example.invalid\n",
-                 (unsigned long long)(Port_StateBuildId() ^ 1));
+                 (unsigned long long)(Port_StateNetId() ^ 1));
     ed25519_sign(sig, m, (uint64_t)n, seed);
     n += snprintf((char *)m + n, sizeof m - (size_t)n, "signature ");
     for (st = 0; st < 64; st++) {

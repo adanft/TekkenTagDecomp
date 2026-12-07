@@ -18,8 +18,11 @@ Netplay page). Tests: `tests/test_port_match.py` (loopback only).
        # or by hand: cc -O2 -o ttt-server port/server/ttt-server.c
        python3 port/tools/build_server.py --win64   # Windows (mingw-w64 cross compiler) -> build/server-win64/*.exe
 
-   The Windows programs (T42 b7) cross-build with `-Werror` and need Windows 8 or later; they have not been run on
-   Windows yet.
+   The Windows programs (T42 b7) cross-build with `-Werror` and need Windows 8 or later. They ran on Windows for the
+   first time in v0.1.8, which fixed the order there: Winsock is started (`WSAStartup`) before an address is resolved,
+   or `getaddrinfo` fails even for a numeric one (the game ended with `cannot resolve`, the server with `--listen
+   wants ...`). Checked on a Windows 10 laptop: two games paired by quick match through a Linux server on the LAN and
+   through the Windows server, 600 VBlanks, direct path, 0 desyncs.
 
 2. Run it where both players can reach it (a forwarded UDP port at home, a small VPS):
 
@@ -73,8 +76,10 @@ game A (room)          server                 game B (join K7QX2M)
 - **Pairing.** The room's creator (or the game that waited longest in the queue) is the host, pad 1; the other joins,
   pad 2. The server makes a random 32-bit session id; the host accepts a HELLO only with that id.
 - **Version check before pairing.** Each request carries the netplay protocol version and the build id
-  (`Port_StateBuildId`). A join to a room of another build is refused (`MS_ERR_VERSION`), the quick match only pairs
-  equal builds. The handshake still checks the rest (the game data, the settings that change the game).
+  (`Port_StateNetId`: the source's version, `git describe`, with the state's region names and sizes; not the program's
+  code, so the Linux and the Windows program of one version pair, as both compute the same states,
+  [determinism.md](determinism.md) "Values"). A join to a room of another build is refused (`MS_ERR_VERSION`), the
+  quick match only pairs equal builds. The handshake still checks the rest (the game data, the settings that change the game).
 - **Hole punching.** The server tells each game the other's address as the server saw it (its public endpoint behind
   a NAT) and the local address it reported (two players behind one NAT). Both send PUNCH to those addresses every
   50 ms, which opens each side's NAT mapping; the joining side takes the first address that answers PUNCH_ACK (a path
@@ -186,7 +191,7 @@ There are no official builds or keys yet: whoever distributes builds would publi
 
 - **Lobby and spectators**: no list of open rooms (codes only), no third game watching a session.
 - **NAT types**: two symmetric NATs always fall back to the relay; no port prediction, no IPv4/IPv6 mixing, no UPnP.
-- **Windows**: the server and the socket code are POSIX; the overlay's restart uses `/proc/self/exe` (Linux).
+- **Windows**: the overlay's restart into a session (`PlatOs_Restart`) has not been clicked through on Windows yet.
 - **Restart from the overlay** is not covered by a test (it replaces the process; the tests start sessions with the
   variables).
 - **Encryption** of the session and the chat; a reconnect after a lost path (a lost peer still ends the session).

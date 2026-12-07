@@ -180,10 +180,12 @@ another value than `Port_StateHash`, also a function of the state alone.
 ## The gameplay hash
 
 XXH3-64 (`third_party/xxhash`, BSD-2, scalar code, no new PLT entry) over every region marked hashed above, each region
-hashed alone and the region hashes hashed together, in the order the regions were registered: the order the port's
-constructors run in (priority, then link order). A compiler that runs one of them at another place changes every
-hash with the same memory (T42 b2: clang evaluated `plat_state.c`'s `state_memory` at compile time, so EE RAM came
-first; `TTT_HASH_REGIONS` lists the regions in that order).
+hashed alone and the region hashes hashed together in the order of the regions' names (`plat_state.c` `order`; the
+names are unique). Until v0.1.8 it was the order they were registered in, the order the port's constructors and init
+calls run in: a compiler that runs one of them at another place changed every hash with the same memory (T42 b2:
+clang evaluated `plat_state.c`'s `state_memory` at compile time, so EE RAM came first), and the Windows program
+registers them in another order than the Linux one, so the two gave other totals for equal states. Netplay's
+fingerprint and its per-region list take the same order, and so does `TTT_HASH_REGIONS`.
 
 **Host addresses (F04).** The game keeps host code addresses in its memory: callbacks in its tables and object pools
 (`.sbss` 0x5F6FD0 / 0x5F6FD4 = `func_003D9588` / `func_003DA138`, the effect pools at 0x76D518...) and values derived

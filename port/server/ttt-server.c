@@ -675,20 +675,24 @@ int main(int argc, char **argv) {
         fprintf(stderr, "ttt-server: no memory\n");
         return 1;
     }
+#ifdef _WIN32
+    { /* (before resolve_listen: getaddrinfo fails, even for a numeric address, before WSAStartup) */
+        WSADATA w;
+        if (WSAStartup(MAKEWORD(2, 2), &w) != 0) {
+            fprintf(stderr, "ttt-server: no sockets (WSAStartup)\n");
+            return 2;
+        }
+    }
+#endif
     if (resolve_listen(sOpt.listen, &la, &ll) != 0) {
         fprintf(stderr, "ttt-server: --listen wants <numeric addr>:<port> or [<IPv6>]:<port>\n");
         return 2;
     }
 #ifdef _WIN32
     {
-        WSADATA w;
         u_long on = 1;
         BOOL off = FALSE;
         DWORD got = 0;
-        if (WSAStartup(MAKEWORD(2, 2), &w) != 0) {
-            fprintf(stderr, "ttt-server: no sockets (WSAStartup)\n");
-            return 2;
-        }
         sSock = socket(la.ss_family, SOCK_DGRAM, 0);
         if (sSock == SOCK_NONE || bind(sSock, (struct sockaddr *)&la, ll) != 0 ||
             ioctlsocket(sSock, FIONBIO, &on) != 0) {

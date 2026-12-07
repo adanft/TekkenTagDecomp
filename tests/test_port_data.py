@@ -28,8 +28,11 @@ LAYOUT = ROOT / "port/tools/data_layout.txt"
 # v0.1.3 (014296d): 0x61dc0b370ff7019b before; the music stream voices' repeat address, which is hashed, is restored
 # after each buffer fill (docs/port/sound.md "Stream repeat-address correction"). 2d1fd91: 0x90d60983435aa33b before;
 # a MAC queue entry keeps only its dest lanes, the others 0 (never read: port/src/vu_micro.h), so the VU0 pipeline
-# region (vu0.pipe) is the only region hash that changed (same spin, cycles and pictures).
-IDLE_HASH = "0xa433b313229c1407"
+# region (vu0.pipe) is the only region hash that changed (same spin, cycles and pictures). v0.1.8: 0xa433b313229c1407
+# before; the region hashes are combined in the order of the regions' names, not of their registration (which the
+# Windows program does in another order), every region hash unchanged; the Linux and the Windows program now end
+# here alike (docs/port/determinism.md "The gameplay hash").
+IDLE_HASH = "0x7e36a871c780d07e"
 IDLE_PICTURES = "ad85b47ca328ddc43b05d2a1f1158219aee67b6e"
 
 

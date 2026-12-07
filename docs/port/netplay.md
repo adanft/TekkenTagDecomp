@@ -9,7 +9,8 @@ the chat and the session in the overlay are T46: [matchmaking.md](matchmaking.md
 
 ## Playing
 
-Both players need the same build of the program and the game's data from the same (unmodified USA) disc. One hosts,
+Both players need the same version of the program (Linux and Windows play each other) and the game's data from the
+same (unmodified USA) disc. One hosts,
 the other joins:
 
     TTT_NET_HOST=0.0.0.0:7000 build/port/ttt          # host, pad 1 (player 1), listening on every interface
@@ -51,8 +52,8 @@ The joining side sends HELLO (every 100 ms) until the host answers WELCOME or RE
 name, `net.name`, for the overlay and the title, and the player's mods, `Mods_Summary`: shown to the peer and never
 compared, [mods.md](mods.md)); each compares:
 
-- the protocol version and the **build id** (the program's code hashed with the state's region list,
-  `Port_StateBuildId`): another build of the program is refused;
+- the protocol version and the **build id** (`Port_StateNetId`: the source's version with the state's region names
+  and sizes, the same for the Linux and the Windows program of one version): another version is refused;
 - the **state hash at the first VBlank boundary** (`Port_StateHash` before the game reads a pad): the game's data
   loaded into EE RAM (`ttt.dat`, so another disc or data file differs) and whatever the boot set up;
 - **game data marked modified** (`[modified game data]`, [data.md](data.md)) on either side: refused;

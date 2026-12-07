@@ -74,6 +74,32 @@ static int sRegN;
 static struct { const char *(*busy)(void); void (*before)(void); void (*after)(void); } sHook[MAX_HOOKS];
 static int sHookN;
 
+/* The hashed values (the gameplay hash, netplay's fingerprint and its per-region list, the net id) take the regions
+   in the order of their names, not of their registration: the constructors and init calls that register them run in
+   another order on Windows (PE) than on Linux (ELF), and a Linux and a Windows game must give the same values for the
+   same state (netplay between them). Names are unique (checked). */
+static int sOrd[MAX_REGIONS], sOrdN = -1;
+static void order(void) {
+    int i, j;
+    if (sOrdN == sRegN) {
+        return;
+    }
+    for (i = 0; i < sRegN; i++) {
+        int r = i;
+        for (j = i; j > 0 && strcmp(sReg[sOrd[j - 1]].name, sReg[r].name) > 0; j--) {
+            sOrd[j] = sOrd[j - 1];
+        }
+        sOrd[j] = r;
+    }
+    for (i = 1; i < sRegN; i++) {
+        if (strcmp(sReg[sOrd[i - 1]].name, sReg[sOrd[i]].name) == 0) {
+            fprintf(stderr, "ttt: state: two regions named %s\n", sReg[sOrd[i]].name);
+            exit(2);
+        }
+    }
+    sOrdN = sRegN;
+}
+
 void Port_StateAdd(const char *name, void *p, uint32_t size, int flags) {
     if (sRegN == MAX_REGIONS) {
         fprintf(stderr, "ttt: state: too many regions (%s)\n", name);
@@ -267,14 +293,16 @@ static uint64_t region_hash(int r) {
 
 uint64_t Port_StateHash(void) {
     uint64_t h[MAX_REGIONS];
-    int r, n = 0;
+    int i, n = 0;
     syms_init();
     if (sImgHi != 0 && (sImgLo < HOST_LO || sImgHi > HOST_HI) && !sTold) { /* the window must hold the program image */
         sTold = 1;
         fprintf(stderr, "ttt: state: the program image 0x%08X-0x%08X is not inside 0x%08X-0x%08X: the hash is not "
                 "stable across builds\n", (unsigned)sImgLo, (unsigned)sImgHi, HOST_LO, HOST_HI);
     }
-    for (r = 0; r < sRegN; r++) {
+    order();
+    for (i = 0; i < sRegN; i++) {
+        int r = sOrd[i];
         if (sReg[r].flags & PS_HASH) {
             h[n++] = region_hash(r);
         }
@@ -286,9 +314,11 @@ uint64_t Port_StateHash(void) {
    into `total`; returns how many. Port_StateRegionName names the i-th hashed region. */
 int Port_StateHashEach(uint64_t *each, int max, uint64_t *total) {
     uint64_t h[MAX_REGIONS];
-    int r, n = 0;
+    int i, n = 0;
     syms_init();
-    for (r = 0; r < sRegN; r++) {
+    order();
+    for (i = 0; i < sRegN; i++) {
+        int r = sOrd[i];
         if (sReg[r].flags & PS_HASH) {
             h[n] = region_hash(r);
             if (n < max) {
@@ -302,8 +332,10 @@ int Port_StateHashEach(uint64_t *each, int max, uint64_t *total) {
 }
 
 const char *Port_StateRegionName(int hashed) {
-    int r;
-    for (r = 0; r < sRegN; r++) {
+    int i;
+    order();
+    for (i = 0; i < sRegN; i++) {
+        int r = sOrd[i];
         if ((sReg[r].flags & PS_HASH) && hashed-- == 0) {
             return sReg[r].name;
         }
@@ -313,8 +345,10 @@ const char *Port_StateRegionName(int hashed) {
 
 /* TTT_HASH_REGIONS=1: each hashed region's own hash after the total (to find where two runs part). */
 static void hash_regions_print(void) {
-    int r;
-    for (r = 0; r < sRegN; r++) {
+    int i;
+    order();
+    for (i = 0; i < sRegN; i++) {
+        int r = sOrd[i];
         if (sReg[r].flags & PS_HASH) {
             printf("ttt: hash-region %s %016llx\n", sReg[r].name, (unsigned long long)region_hash(r));
         }
@@ -522,8 +556,34 @@ static uint64_t build_id(void) {
     return sBuild;
 }
 
-/* The build id (netplay's handshake: both sides must run the same program). */
+/* The build id (state files: the same program). */
 uint64_t Port_StateBuildId(void) { return build_id(); }
+
+/* Netplay's id (the handshake and the server's pairing): the source's version (git describe) and the hashed regions'
+   names and sizes, in name order. Not the program's code, which differs between the Linux and the Windows program
+   of the same source: both compute the same states (every region hash equal) and play each other. */
+const char *Port_BuildVersion(void); /* plat_crash.c */
+uint64_t Port_StateNetId(void) {
+    static uint64_t id;
+    if (id == 0) {
+        const char *v = Port_BuildVersion();
+        int i;
+        order();
+        XXH3_64bits_reset(&sXxh);
+        XXH3_64bits_update(&sXxh, v, strlen(v) + 1);
+        for (i = 0; i < sRegN; i++) {
+            int r = sOrd[i];
+            uint8_t sz[4] = {(uint8_t)sReg[r].size, (uint8_t)(sReg[r].size >> 8), (uint8_t)(sReg[r].size >> 16),
+                             (uint8_t)(sReg[r].size >> 24)};
+            if (sReg[r].flags & PS_HASH) {
+                XXH3_64bits_update(&sXxh, sReg[r].name, strlen(sReg[r].name) + 1);
+                XXH3_64bits_update(&sXxh, sz, 4);
+            }
+        }
+        id = XXH3_64bits_digest(&sXxh);
+    }
+    return id;
+}
 
 static uint64_t ns_now(void);
 static uint64_t sPrepNs; /* the last save's or load's preparation (the GS drain, mostly) */
@@ -772,7 +832,7 @@ static uint64_t fp_page(int r, uint32_t off) {
 
 int Port_StateFingerprint(uint64_t *each, int max, uint64_t *total) {
     uint64_t h[MAX_REGIONS];
-    int r, n = 0, inc;
+    int r, i, n = 0, inc;
     if (sFpPage == NULL) { /* the layout: every hashed region's whole pages */
         uint32_t pages = 0;
         for (r = 0; r < sRegN; r++) {
@@ -781,6 +841,10 @@ int Port_StateFingerprint(uint64_t *each, int max, uint64_t *total) {
             sFpBase[r] = pages;
             if ((sReg[r].flags & PS_HASH) && !(sReg[r].flags & PS_HASHONLY) && sReg[r].size >= TRK_MIN && hi > lo) {
                 pages += (uint32_t)(hi - lo) / TRK_PAGE;
+                if (a != lo) { /* (its pages would be cut at another offset on another system: align it) */
+                    fprintf(stderr, "ttt: state: region %s is not page-aligned: the fingerprint differs between "
+                            "Linux and Windows\n", sReg[r].name);
+                }
             }
         }
         sFpPages = pages;
@@ -796,7 +860,9 @@ int Port_StateFingerprint(uint64_t *each, int max, uint64_t *total) {
     if (sTrack > 0) {
         trk_scan();
     }
-    for (r = 0; r < sRegN; r++) {
+    order();
+    for (i = 0; i < sRegN; i++) {
+        int r = sOrd[i];
         uintptr_t a = (uintptr_t)sReg[r].p, lo = (a + TRK_PAGE - 1) & ~(uintptr_t)(TRK_PAGE - 1);
         uintptr_t hi = (a + sReg[r].size) & ~(uintptr_t)(TRK_PAGE - 1);
         uint32_t off = (uint32_t)(lo - a), end = (uint32_t)(hi - a), k, np;
