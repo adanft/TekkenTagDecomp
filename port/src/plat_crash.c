@@ -20,8 +20,14 @@
  *
  * TTT_CRASH_TEST=<kind>[@<vblank>] (port only, for tests/test_port_crash.py): segv, stack (a fault with a bad stack
  * pointer: only an alternate stack can take it), ill, fpe, bus, abrt, thread (a segv on a thread of its own: a host
- * stack), at that VBlank (default 30).
+ * stack), fatal (an error the program ends on: Port_Fatal, exit code 7), at that VBlank (default 30).
+ *
+ * Errors the program ends on (Port_Fatal: a netplay session that ends, no disc, out of memory...) write an error
+ * report of the same kind (Port_ErrorReport). Both kinds hold the machine (system, processor, memory, graphics card,
+ * gathered at start: device_info) and nothing personal: no user or computer name, no address, and the settings that
+ * hold a path, a name or a server as "(set)" (Settings_Summary). The guardian (plat_guard.c) shows them in a window.
  */
+#include <cpuid.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -38,12 +44,23 @@
 #ifndef TTT_GIT
 #define TTT_GIT "unknown"
 #endif
+#if defined(_WIN32)
+#define PLATFORM "Windows x86-64"
+#elif defined(__x86_64__)
+#define PLATFORM "Linux x86-64"
+#else
+#define PLATFORM "Linux x86"
+#endif
 
 uint32_t Port_VBlankCount(void);    /* plat_hw.c */
 int Port_WindowOpen(void);          /* plat_window.c: 1 with a window (already opened) */
 int Port_WindowGl(void);
 int Port_DataState(void);           /* plat_data.c */
 const char *Port_DataWhy(void);
+extern int gPortNet;                /* plat_net.c: netplay */
+int Port_NetSide(void);
+void Port_WindowExit(int code);     /* plat_window.c */
+extern char gPortGpuInfo[];         /* gs_gl.c: the graphics card, once the GL back end is ready */
 extern uint8_t gPortOffStack[], gPortCtxStack[]; /* plat_state.c: the port's own stacks (262144 bytes each) */
 extern uint32_t gPortOffEeEsp;                   /* plat_state.c: the EE stack pointer Port_OffEe left */
 extern char __executable_start[], etext[];
@@ -57,10 +74,15 @@ extern char __executable_start[], etext[];
 #define STACK_ADDR 8                     /* code addresses taken from a stack */
 #define MAX_ADDR (1 + 2 * STACK_ADDR)    /* the instruction's, the current stack's, the EE stack's */
 
-static int sInstalled;
+static int sPrepared;
 static char sDir[1100], sParent[1100]; /* <user dir>/crash and <user dir> */
 static char sSyms[1100];               /* build/port/ttt.syms beside the program */
 static char sRenderer[128];
+/* The machine, gathered before anything can fail (device_info, normal context) and only read by the handler; nothing
+   personal: no user or computer name, no address, no path. */
+static char sSystem[200], sCpu[128], sMemory[32];
+static char sGuardian[24]; /* TTT_GUARDED: the guardian's process id (plat_guard.c), which finds the report by it */
+static int sDevice;
 static char sSettings[2][2048];        /* the settings line; the handler reads sSettings[sCur] */
 static int sCur;
 /* an address on the main thread's host stack, taken at start (the words above it are mapped) */
@@ -320,12 +342,68 @@ static void write_all(int fd, const char *p, size_t n) {
     }
 }
 
-/* The report (on the alternate stack; plat_os_posix.c's handler keeps errno and raises a raised signal again). */
-static void handler(const PlatOsFault *f) {
+/* What every report holds about the program, the machine and the run, after its own first lines: static text and
+   plain words only (the handler writes it too). */
+static void put_common(void) {
     static const char *const kData[] = {"USA release (verified)", "[modified game data]", "being checked",
                                         "not checked"};
+    int state, side;
+    line("platform: ", PLATFORM);
+    line("system: ", sSystem);
+    line("cpu: ", sCpu);
+    line("memory: ", sMemory);
+    line("gpu: ", gPortGpuInfo[0] ? gPortGpuInfo : "(no OpenGL back end)");
+    line("renderer: ", sRenderer);
+    line("language: ", Lang_Current());
+    if (sGuardian[0]) {
+        line("guardian: ", sGuardian);
+    }
+    put("last vblank: ");
+    put_dec(Port_VBlankCount(), 1);
+    put("\nnetplay: ");
+    side = Port_NetSide();
+    if (!gPortNet) {
+        put("off");
+    } else if (side >= 0 && side < 4) {
+        put("on, pad ");
+        put_dec((uint64_t)side + 1, 1);
+    } else {
+        put("on");
+    }
+    put("\n");
+    line("settings: ", sSettings[__atomic_load_n(&sCur, __ATOMIC_ACQUIRE)]);
+    state = Port_DataState();
+    put("game data: ");
+    put(state >= 0 && state < 4 ? kData[state] : "?");
+    if (state != 0 && Port_DataWhy()[0]) {
+        put(" (");
+        put(Port_DataWhy());
+        put(")");
+    }
+    put("\n");
+}
+
+/* The report's file name in sDir: ttt-<kind>-<UTC time>-<pid>.txt (the guardian finds it by the process id). */
+static void report_path(const char *kind, char *path, size_t n) {
+    char when[20];
+    stamp(when, 1);
+    sLen = 0;
+    put(sDir);
+    put("/ttt-");
+    put(kind);
+    put("-");
+    put(when);
+    put("-");
+    put_dec((uint64_t)getpid(), 1);
+    put(".txt");
+    memcpy(path, sReport, (size_t)sLen + 1 < n ? (size_t)sLen : n - 1);
+    path[sLen < (int)n ? sLen : (int)n - 1] = 0;
+}
+
+/* The report (on the alternate stack; plat_os_posix.c's handler keeps errno and raises a raised signal again). */
+static void handler(const PlatOsFault *f) {
     char when[20], path[1300];
-    int sig = f->sig, fd, i, state, nHere;
+    int sig = f->sig, fd, i, nHere;
     uintptr_t fault, esp;
     const char *name = "?";
 
@@ -349,16 +427,7 @@ static void handler(const PlatOsFault *f) {
     }
     resolve_names();
 
-    stamp(when, 1);
-    sLen = 0;
-    put(sDir);
-    put("/ttt-crash-");
-    put(when);
-    put("-");
-    put_dec((uint64_t)getpid(), 1);
-    put(".txt");
-    memcpy(path, sReport, (size_t)sLen + 1 < sizeof path ? (size_t)sLen : sizeof path - 1);
-    path[sLen < (int)sizeof path ? sLen : (int)sizeof path - 1] = 0;
+    report_path("crash", path, sizeof path);
 
     sLen = 0;
     put("Tekken Tag Tournament PC port: crash report\n");
@@ -439,20 +508,7 @@ static void handler(const PlatOsFault *f) {
         put_name(i);
         put("\n");
     }
-    put("last vblank: ");
-    put_dec(Port_VBlankCount(), 1);
-    put("\n");
-    line("renderer: ", sRenderer);
-    line("settings: ", sSettings[__atomic_load_n(&sCur, __ATOMIC_ACQUIRE)]);
-    state = Port_DataState();
-    put("game data: ");
-    put(state >= 0 && state < 4 ? kData[state] : "?");
-    if (state != 0 && Port_DataWhy()[0]) {
-        put(" (");
-        put(Port_DataWhy());
-        put(")");
-    }
-    put("\n");
+    put_common();
 
     PlatOs_MkDir(sParent, 0755);
     PlatOs_MkDir(sDir, 0755);
@@ -475,7 +531,7 @@ static void handler(const PlatOsFault *f) {
 /* The settings line the report shows; after each change too (plat_settings.c), into the buffer not in use. */
 void Port_CrashRefresh(void) {
     int next;
-    if (!sInstalled) {
+    if (!sPrepared) {
         return;
     }
     next = sCur ^ 1;
@@ -484,7 +540,7 @@ void Port_CrashRefresh(void) {
 }
 
 static void test_switch(void) {
-    static const char *const kKinds[] = {"segv", "stack", "ill", "fpe", "bus", "abrt", "thread"};
+    static const char *const kKinds[] = {"segv", "stack", "ill", "fpe", "bus", "abrt", "thread", "fatal"};
     const char *e = getenv("TTT_CRASH_TEST"), *at;
     unsigned i;
     if (e == NULL || !*e) {
@@ -501,19 +557,53 @@ static void test_switch(void) {
         sTestAt = atoi(at + 1);
     }
     if (sTestKind == 0) {
-        fprintf(stderr, "ttt: TTT_CRASH_TEST=segv|stack|ill|fpe|bus|abrt|thread[@<vblank>]\n");
+        fprintf(stderr, "ttt: TTT_CRASH_TEST=segv|stack|ill|fpe|bus|abrt|thread|fatal[@<vblank>]\n");
     }
 }
 
-/* Called by __wrap_main (plat_main.c) after the settings and the window, before the game: on the host stack. */
-void Port_CrashInstall(void) {
-    int sigs[NSIGNALS];
-    const char *cfg = Settings_Path();
+/* The processor's name (cpuid's brand string) and the hardware threads the system offers. */
+static void cpu_name(char *out, size_t n) {
+    unsigned r[12], a, b, c, d, i;
+    const char *p;
+    memset(r, 0, sizeof r);
+    if (__get_cpuid(0x80000000u, &a, &b, &c, &d) && a >= 0x80000004u) {
+        for (i = 0; i < 3; i++) {
+            __get_cpuid(0x80000002u + i, &r[i * 4], &r[i * 4 + 1], &r[i * 4 + 2], &r[i * 4 + 3]);
+        }
+    }
+    for (p = (const char *)r; *p == ' '; p++) {
+    }
+    snprintf(out, n, "%.48s, %ld threads", *p ? p : "?", PlatOs_CpuCount());
+}
+
+/* The machine (normal context, once): the system, the processor, the memory. */
+static void device_info(void) {
+    uint64_t mb = 0;
+    if (sDevice) {
+        return;
+    }
+    sDevice = 1;
+    PlatOs_SystemInfo(sSystem, sizeof sSystem, &mb);
+    cpu_name(sCpu, sizeof sCpu);
+    if (mb != 0) {
+        uint64_t tenths = (mb * 10 + 512) / 1024;
+        snprintf(sMemory, sizeof sMemory, "%llu.%llu GB", (unsigned long long)(tenths / 10),
+                 (unsigned long long)(tenths % 10));
+    } else {
+        snprintf(sMemory, sizeof sMemory, "?");
+    }
+}
+
+/* The reports' folder (<user dir>/crash), the symbol file, the machine and the settings line: before the handlers
+   and before any error report, whichever comes first. */
+static void prepare(void) {
+    const char *cfg;
     char exe[1024];
     long k;
-    int i;
-
-    sMainStack = (uintptr_t)&sigs[NSIGNALS];
+    if (sPrepared) {
+        return;
+    }
+    cfg = Settings_Path();
     if (*cfg) {
         const char *slash = strrchr(cfg, '/');
         snprintf(sParent, sizeof sParent, "%.*s", slash != NULL ? (int)(slash - cfg) : 1, slash != NULL ? cfg : ".");
@@ -529,6 +619,39 @@ void Port_CrashInstall(void) {
         exe[k] = 0;
         snprintf(sSyms, sizeof sSyms, "%s.syms", exe);
     }
+    device_info();
+    {
+        const char *g = getenv("TTT_GUARDED");
+        snprintf(sGuardian, sizeof sGuardian, "%s", g != NULL && strspn(g, "0123456789") == strlen(g) ? g : "");
+    }
+    snprintf(sRenderer, sizeof sRenderer, "not open yet");
+    sPrepared = 1;
+    Port_CrashRefresh();
+}
+
+/* The UTC time now as the reports' names give it ("YYYYMMDD-HHMMSS"): the guardian's start (plat_guard.c). */
+void Port_CrashStamp(char out[16]) { stamp(out, 1); }
+
+/* The reports' folder, for the guardian (plat_guard.c), which looks there for the game's report. */
+const char *Port_CrashDir(void) {
+    prepare();
+    return sDir;
+}
+
+/* The machine as the reports give it (0 the system, 1 the processor, 2 the memory): the guardian's own text when
+   the game left no report. */
+const char *Port_CrashMachine(int which) {
+    device_info();
+    return which == 0 ? sSystem : which == 1 ? sCpu : sMemory;
+}
+
+/* Called by __wrap_main (plat_main.c) after the settings and the window, before the game: on the host stack. */
+void Port_CrashInstall(void) {
+    int sigs[NSIGNALS];
+    int i;
+
+    sMainStack = (uintptr_t)&sigs[NSIGNALS];
+    prepare();
     if (Port_WindowOpen()) {
         snprintf(sRenderer, sizeof sRenderer, "%s window", Port_WindowGl() ? "OpenGL 3.3" : "software (SDL renderer)");
     } else {
@@ -536,9 +659,6 @@ void Port_CrashInstall(void) {
         Settings_GetStr("video.renderer", r, sizeof r);
         snprintf(sRenderer, sizeof sRenderer, "no window (video.renderer %s)", r);
     }
-    sInstalled = 1;
-    Port_CrashRefresh();
-
     for (i = 0; i < NSIGNALS; i++) {
         sigs[i] = kSignals[i].sig;
     }
@@ -546,6 +666,50 @@ void Port_CrashInstall(void) {
         fprintf(stderr, "ttt: crash reports: no alternate signal stack\n");
     }
     test_switch();
+}
+
+/* An error the program ends on (Port_Fatal): its report, ttt-error-<UTC time>-<pid>.txt beside the crash reports,
+   with the message, the exit code and what a crash report says about the program, the machine and the run. Written
+   when a player may see it: under the guardian (plat_guard.c, which shows it) or with a window open; TTT_ERROR_REPORT=1
+   writes it in any run (tests), =0 never. Normal context (not a signal handler). */
+void Port_ErrorReport(int code, const char *msg) {
+    const char *e = getenv("TTT_ERROR_REPORT");
+    char when[20], path[1300];
+    int fd;
+    if (e != NULL && *e ? atoi(e) == 0 : getenv("TTT_GUARDED") == NULL && !Port_WindowOpen()) {
+        return;
+    }
+    prepare();
+    report_path("error", path, sizeof path);
+    sLen = 0;
+    put("Tekken Tag Tournament PC port: error report\n");
+    stamp(when, 0);
+    line("time (UTC): ", when);
+    line("build: ", TTT_GIT);
+    line("error: ", msg);
+    put("exit code: ");
+    put_dec((uint64_t)(code < 0 ? 0 : code), 1);
+    put("\n");
+    put_common();
+    PlatOs_MkDir(sParent, 0755);
+    PlatOs_MkDir(sDir, 0755);
+    fd = open(path, O_WRONLY | O_CREAT | O_EXCL | PLAT_O_BINARY, 0644);
+    if (fd >= 0) {
+        write_all(fd, sReport, (size_t)sLen);
+        close(fd);
+        fprintf(stderr, "ttt: error report written to %s\n", path);
+    } else {
+        fprintf(stderr, "ttt: no error report (cannot write %s)\n", path);
+    }
+    fflush(stderr);
+}
+
+/* Ends the program on an error the player should see: msg (without "ttt: " and the newline, already printed by the
+   caller) goes into the error report, which the guardian shows in a window; then the exit with that code. */
+void Port_Fatal(int code, const char *msg) {
+    Port_ErrorReport(code, msg);
+    fflush(NULL);
+    Port_WindowExit(code);
 }
 
 /* TTT_CRASH_TEST=thread: a write to a page with no access on a thread of its own, whose stack the C library maps
@@ -596,6 +760,10 @@ void Port_CrashVBlank(uint32_t n) {
         }
         break;
     }
+    case 8: /* an error the program ends on, as plat_net.c's (exit code 7, used by no real error) */
+        printf("ttt: crash test: an error at vblank %u\n", (unsigned)n);
+        Port_Fatal(7, "crash test: an error at this vblank");
+        break;
     }
 }
 

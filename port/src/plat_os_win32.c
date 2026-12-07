@@ -312,6 +312,65 @@ int PlatOs_RunWait(char *const argv[]) {
     return code == 0;
 }
 
+/* uname + /etc/os-release + sysinfo -> RtlGetVersion (GetVersionEx answers 6.2 to a program without a manifest),
+   wine_get_version when ntdll has it (Wine), GlobalMemoryStatusEx. */
+void PlatOs_SystemInfo(char *os, size_t n, uint64_t *ram_mb) {
+    typedef LONG(WINAPI * RtlGetVersionFn)(OSVERSIONINFOW *);
+    typedef const char *(CDECL * WineVersionFn)(void);
+    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    RtlGetVersionFn get = nt != NULL ? (RtlGetVersionFn)(void (*)(void))GetProcAddress(nt, "RtlGetVersion") : NULL;
+    WineVersionFn wine = nt != NULL ? (WineVersionFn)(void (*)(void))GetProcAddress(nt, "wine_get_version") : NULL;
+    OSVERSIONINFOW v;
+    MEMORYSTATUSEX m;
+    memset(&v, 0, sizeof v);
+    v.dwOSVersionInfoSize = sizeof v;
+    if (get != NULL && get(&v) == 0) {
+        snprintf(os, n, "Windows %lu.%lu.%lu x86-64%s%s%s", (unsigned long)v.dwMajorVersion,
+                 (unsigned long)v.dwMinorVersion, (unsigned long)v.dwBuildNumber, wine != NULL ? " (Wine " : "",
+                 wine != NULL ? wine() : "", wine != NULL ? ")" : "");
+    } else {
+        snprintf(os, n, "Windows x86-64");
+    }
+    m.dwLength = sizeof m;
+    *ram_mb = GlobalMemoryStatusEx(&m) ? (uint64_t)m.ullTotalPhys / (1024u * 1024u) : 0;
+}
+
+/* posix_spawn("/proc/self/exe") -> CreateProcessW of the module's own path (as PlatOs_Restart), the handle kept for
+   PlatOs_WaitChild; waitpid -> WaitForSingleObject + GetExitCodeProcess (an exception that ended it is its code,
+   0xC0000000 and above, as a signal on Linux). */
+static HANDLE sChild;
+long PlatOs_SpawnSelf(char *const argv[]) {
+    static wchar_t self[MAX_PATH * 2], cmd[32768];
+    PROCESS_INFORMATION pi;
+    DWORD k = GetModuleFileNameW(NULL, self, MAX_PATH * 2);
+    if (k == 0 || k >= MAX_PATH * 2 || argv == NULL || argv[0] == NULL ||
+        !command_line(argv, cmd, sizeof cmd / sizeof cmd[0]) || spawn(self, cmd, 0, NULL, &pi) != 0) {
+        return -1;
+    }
+    CloseHandle(pi.hThread);
+    sChild = pi.hProcess;
+    return (long)pi.dwProcessId;
+}
+
+int PlatOs_WaitChild(long pid, unsigned *code) {
+    DWORD c = 1;
+    (void)pid;
+    if (sChild == NULL || WaitForSingleObject(sChild, INFINITE) != WAIT_OBJECT_0 || !GetExitCodeProcess(sChild, &c)) {
+        return -1;
+    }
+    CloseHandle(sChild);
+    sChild = NULL;
+    *code = (unsigned)c;
+    return c >= 0xC0000000u ? 1 : 0;
+}
+
+/* SIGINT ignored -> SetConsoleCtrlHandler(NULL, TRUE): Ctrl+C reaches every process of the console, the game decides.
+   (No SIGTERM: a program ended from outside on Windows is ended at once, the guardian included.) */
+void PlatOs_GuardSignals(long pid) {
+    (void)pid;
+    SetConsoleCtrlHandler(NULL, TRUE);
+}
+
 /* /dev/urandom -> BCryptGenRandom with the system's generator (links bcrypt) */
 int PlatOs_Random(void *buf, size_t n) {
     return BCryptGenRandom(NULL, (PUCHAR)buf, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 ? 0 : -1;

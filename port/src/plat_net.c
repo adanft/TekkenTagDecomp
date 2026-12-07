@@ -553,10 +553,13 @@ static void sim_drain(void) {
     }
 }
 
+void Port_Fatal(int code, const char *msg); /* plat_crash.c: the error report the guardian shows, then the exit */
 static void fatal(int code, const char *msg) {
+    char why[240];
     printf("ttt: net: %s\n", msg);
     Port_NetReport();
-    Port_WindowExit(code);
+    snprintf(why, sizeof why, "netplay: %s", msg);
+    Port_Fatal(code, why);
 }
 
 /* ---------------------------------------------------------------------------------------------- the checks */
@@ -2162,6 +2165,11 @@ int Port_NetRestart(int mode, const char *code) {
     PlatOs_SetEnv(mode == 1 ? "TTT_NET_CREATE" : mode == 2 ? "TTT_NET_ROOM" : "TTT_NET_QUICK", mode == 2 ? code : "1", 1);
     printf("ttt: net: starting again in a matchmaking session\n");
     fflush(stdout);
+#ifdef _WIN32
+    /* (Windows has no exec in place: the new process is another one, which this one's guardian, plat_guard.c, does
+       not wait for; without the variable it starts a guardian of its own) */
+    PlatOs_UnsetEnv("TTT_GUARDED");
+#endif
     PlatOs_Restart(sArgv); /* (from boot: a session plays the same simulation from the start on both sides) */
     return 0;
 }

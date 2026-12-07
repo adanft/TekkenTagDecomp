@@ -390,7 +390,9 @@ Switches:
 | `--setup <disc>` | Command line (T43): checks the disc, makes the data file, remembers the disc as `game.disc`, exits (0; 2 no disc there or cannot write; 4 refused). `--setup` alone: the setup screen. |
 | `TTT_SETUP_TEST=<disc>` | Tests (with `TTT_WINDOW=1 TTT_WINDOW_HIDDEN=1`): the setup screen opens and drives itself (browser on the disc's folder, path typed, button pressed) and reports `ttt: setup: screen test: ...`; a refused disc ends the run with its exit code. |
 | `TTT_ALLOW_MODIFIED=1` | Run a disc whose files differ from the USA release (otherwise refused with exit code 4); the run is marked `[modified game data]` (stderr, window title, overlay, report: [data.md](data.md#data-verification-and-the-mark-t41)). Unmodified data is not marked. |
-| `TTT_CRASH_TEST=<kind>[@<vblank>]` | Port tests only: make a fault at that VBlank (default 30) to check the crash report: `segv`, `stack` (bad stack pointer), `ill`, `fpe`, `bus`, `abrt`, `thread` (a `segv` on a thread of its own: a host stack) ([Crash reports](#crash-reports)). |
+| `TTT_CRASH_TEST=<kind>[@<vblank>]` | Port tests only: make a fault at that VBlank (default 30) to check the crash report: `segv`, `stack` (bad stack pointer), `ill`, `fpe`, `bus`, `abrt`, `thread` (a `segv` on a thread of its own: a host stack), `fatal` (an error the program ends on: an error report, exit code 7) ([Crash reports](#crash-reports)). |
+| `TTT_GUARD=0 / 1 / print` | The guardian that shows the error window ([Crash reports](#crash-reports)): off; on in any run; on, writing the window's text on stdout. Default: on when the run shows a window. |
+| `TTT_ERROR_REPORT=1 / 0` | Write the error report of an error the program ends on in any run / never (default: under the guardian or with a window). |
 | `TTT_FRAMES=<n>` | Stop after n VBlanks with a report: VBlanks and frames, `modes:` (mode@VBlank of each change), last mode and sub-state, `state:` (seed, `gRngSpin`, the gameplay hash of [determinism.md](determinism.md), cycles), placeholders hit. Exit code 0. Implies headless. |
 | `TTT_HASH_EVERY=<n>` / `TTT_SAVESTATE=<vblank>:<file>` / `TTT_LOADSTATE=<file>` / `TTT_SYNCTEST=<n>` / `TTT_ROLLBACK=<n>` | The gameplay hash every n VBlanks, a save, a load, the synctest, the rollback test; saves work with the GL back end too, and the synctest and rollback test copy only the pages written (`TTT_STATE_TRACK`; [determinism.md](determinism.md)). `TTT_SELFTEST=state` checks the hash's rule, an in-process save / load and page tracking. |
 | `TTT_HEADLESS=0/1` | Force the real-time or the headless clock. |
@@ -1736,16 +1738,45 @@ were without it.
   | `function` | the symbol the instruction is in, with its offset, and its PS2 address when it is a game function (`func_0035D790` or a named one from `config/symbols`): the game's code is native, so this is the EE pc to the function |
   | `stack code address` | code addresses found in the first 4 KB above the stack pointer (at most 8), when the stack is one the program knows is mapped (the EE stack, the port's service stacks, the main thread's host stack; any other host stack too, the window, GS and audio threads' (above 4 GB in the x86-64 build), read through `process_vm_readv`, which reports an unmapped page instead of faulting); not for a fault in the stack's own guard page |
   | `EE stack code address` | when the fault is off the EE stack on the game's thread (`Port_OffEe`: the VBlank, the library work), the same scan above the EE stack pointer `Port_OffEe` left (`gPortOffEeEsp`): the game's callers, a heuristic `ra` chain |
-  | `last vblank`, `renderer`, `settings`, `game data` | `Port_VBlankCount`; the window's renderer or `no window`; every setting (`(env)` when the environment set it); the data verification state ([data.md](data.md#data-verification-and-the-mark-t41)) |
+  | `platform`, `system`, `cpu`, `memory`, `gpu`, `language` | the program's platform; the system (kernel, machine and the distribution's name; on Windows the version from `RtlGetVersion`, and Wine's when it runs there), the processor's name (cpuid) and its hardware threads, the installed memory, the graphics card and driver (the GL back end's strings), the interface's language: gathered at start (`device_info`), nothing personal |
+  | `last vblank`, `netplay`, `renderer`, `settings`, `game data` | `Port_VBlankCount`; netplay off, or on with the pad; the window's renderer or `no window`; every setting (`(env)` when the environment set it; those that hold a path, a name or a server, `video.texture_dir`, `mods.dir`, `game.disc`, `net.server`, `net.name`, only as `(set)`); the data verification state ([data.md](data.md#data-verification-and-the-mark-t41)) |
 
 - **Names.** `port/tools/link.py` writes `build/port/ttt.syms` after linking: the program's code symbols from `nm`,
   `<host address> <PS2 address or 0> <name>` in address order (the program's own names and addresses, no data). The
   handler reads it in one pass at the crash; a program copied without it reports addresses only.
 - **Normal runs.** The handlers change nothing until a signal: the idle and GL fight state hashes are unchanged, and
-  the new C library calls go through the GOT (`plat_crash.c` is in `NOPLT_FILES`): the PLT keeps its 48 entries.
+  the new C library calls go through the GOT (`plat_crash.c` and `plat_guard.c` are in `NOPLT_FILES`): the PLT keeps
+  its 48 entries.
+- **Privacy.** A report is meant to be sent: it holds no user or computer name, no address and no path (the settings
+  above as `(set)`); the tests check that neither the user's nor the computer's name nor the run's folder is in it.
+- **Error reports.** An error the program ends on without a crash goes through `Port_Fatal(code, message)`
+  (`plat_crash.c`): a netplay session that ends (a desync, the peer gone, a refusal, no server: `plat_net.c` `fatal`),
+  no disc, a function not implemented yet, out of memory. It writes `ttt-error-<UTC date>-<UTC time>-<pid>.txt`
+  beside the crash reports, with `error` (the message) and `exit code` in place of the signal and the registers, and
+  prints `ttt: error report written to <path>` on stderr, then exits with the code. Only when a player may see it
+  (under the guardian or with a window open; `TTT_ERROR_REPORT=1` in any run, `=0` never): headless runs and the
+  tests leave nothing behind.
+- **The window (the guardian, `plat_guard.c`).** A run that shows a window starts the game as a copy of itself
+  (`TTT_GUARDED=1`) right after the settings and the language, and waits for it. The crashing process never shows
+  anything: when the copy crashed (a fault or an abort; on Windows any exception code, also one that left no report,
+  such as a stack overflow) or exited on a reported error, the guardian reads the report whose name ends in the
+  copy's process id and shows SDL's message box (`SDL_ShowMessageBox`, without `SDL_Init`: the system's dialog on
+  Windows, the desktop's or SDL's own on Linux), in the player's language: what happened, the version and platform,
+  the system, the processor, the memory, the graphics card, the VBlank and netplay, the game data, the report's file
+  name (not its folder, which holds the user's name), and a request for a photo of the window or the file; buttons
+  "Open the folder" (`SDL_OpenURL` of the reports' folder) and "Close". Then it ends as the copy did (its exit code,
+  or the same signal). Nothing is shown after a normal end, an end from outside (SIGTERM, SIGKILL, Ctrl+C) or an exit
+  with a code but no report. The guardian passes SIGTERM and SIGHUP on to the game and ignores SIGINT / Ctrl+C,
+  which the terminal gives both. No guardian in runs without a window (headless, `TTT_FRAMES`, self-tests, tests'
+  hidden windows), with `TTT_GUARD=0`, or when the copy cannot be started (the game then runs in the first process);
+  `TTT_GUARD=1` makes one in any run, `TTT_GUARD=print` too and writes the window's text on stdout instead (tests).
+  `ttt --error-dialog <report>` shows the window of a report file. The overlay's netplay restart keeps the guardian
+  (Linux: exec in place; Windows: the new process starts its own).
 - **Tests.** `tests/test_port_crash.py`: each kind of `TTT_CRASH_TEST` in a temporary directory with core dumps off
   (`RLIMIT_CORE` 0), the exit by the same signal, the report's path and fields (`thread`: the faulting function's
-  caller found on its host stack); `ttt.syms`'s format.
+  caller found on its host stack; the machine; nothing personal); `ttt.syms`'s format; `TTT_CRASH_TEST=fatal` (an
+  error report, exit code 7, none without a window unless asked); the guardian's text after a crash, after an error
+  and none after a normal end, with the same exit status; `--error-dialog`.
 
 ## EE float model
 

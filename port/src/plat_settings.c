@@ -246,6 +246,21 @@ void Settings_Load(void) {
     pthread_mutex_unlock(&sLock);
 }
 
+/* Takes back the variables Settings_Load set from the file, leaving the environment as the program found it: the
+   guardian (plat_guard.c) before it starts the game, which loads the file itself (else every file value would reach the
+   game as a variable, "(env)", and the overlay could not change it). */
+void Settings_Unexport(void) {
+    int i;
+    pthread_mutex_lock(&sLock);
+    for (i = 0; i < NDEFS; i++) {
+        if (sSetByUs[i]) {
+            PlatOs_UnsetEnv(kDefs[i].env);
+            sSetByUs[i] = 0;
+        }
+    }
+    pthread_mutex_unlock(&sLock);
+}
+
 const char *Settings_Path(void) { return sPath; }
 const char *Settings_LoadError(void) { return sLoadErr; }
 const char *Settings_SaveError(void) { return sSaveErr; }
@@ -357,12 +372,21 @@ int Settings_SetStr(const char *key, const char *v) {
 
 /* Every setting's effective value on one line, "key=value ..." (the crash report, plat_crash.c). */
 void Settings_Summary(char *out, int n) {
+    /* (for the crash and error reports, which a player sends: a path holds the user's name, the server an address, the
+       name is the player's own; only whether they are set) */
+    static const char *const kPersonal[] = {"video.texture_dir", "mods.dir", "game.disc", "net.server", "net.name"};
     int i, k = 0;
     out[0] = 0;
     for (i = 0; i < NDEFS && k < n - 1; i++) {
         char v[128];
+        size_t p;
         if (kDefs[i].sdef != NULL) {
             Settings_GetStr(kDefs[i].key, v, sizeof v);
+            for (p = 0; p < sizeof kPersonal / sizeof kPersonal[0]; p++) {
+                if (strcmp(kDefs[i].key, kPersonal[p]) == 0 && v[0] != 0) {
+                    snprintf(v, sizeof v, "(set)");
+                }
+            }
         } else {
             snprintf(v, sizeof v, "%d", Settings_GetInt(kDefs[i].key));
         }

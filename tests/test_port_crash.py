@@ -21,14 +21,24 @@ def no_core():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
-def crash_run(where, kind, at="30"):
-    """A headless run that faults at VBlank `at`, with its settings file (and so its user directory) in `where`."""
+def crash_run(where, kind, at="30", args=(), **extra):
+    """A headless run that faults at VBlank `at` (no fault: kind None), with its settings file (and so its user
+    directory) in `where`."""
     e = {k: v for k, v in os.environ.items() if not k.startswith("TTT_")}
     e.update(TTT_DISC=str(disc()), TTT_MOVIES="0", TTT_FRAMES="100", TTT_SEED="1", TTT_SAVES=str(Path(where) / "saves"),
-             TTT_CONFIG=str(Path(where) / "settings.ini"), TTT_TEXTURES=str(Path(where) / "textures"),
-             TTT_CRASH_TEST=f"{kind}@{at}")
-    return subprocess.run([str(EXE)], env=e, cwd=where, capture_output=True, text=True, timeout=120,
+             TTT_CONFIG=str(Path(where) / "settings.ini"), TTT_TEXTURES=str(Path(where) / "textures"))
+    e.update(extra)
+    if kind is not None:
+        e["TTT_CRASH_TEST"] = f"{kind}@{at}"
+    return subprocess.run([str(EXE), *args], env=e, cwd=where, capture_output=True, text=True, timeout=120,
                           preexec_fn=no_core)
+
+
+def personal():
+    """What a report must never hold: the user's and the computer's names."""
+    import getpass
+    import socket
+    return [n for n in (getpass.getuser(), socket.gethostname()) if len(n) >= 3]
 
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")
@@ -49,7 +59,9 @@ class CrashReport(unittest.TestCase):
             self.assertEqual(path.parent, Path(d) / "crash")
             self.assertRegex(path.name, r"^ttt-crash-\d{8}-\d{6}-\d+\.txt$")
             self.assertEqual(sorted(p.name for p in Path(d).iterdir() if p.name.startswith("core")), [])
-            return path.read_text()
+            text = path.read_text()
+            self.assertNotIn(d, text)  # no path (the settings, the disc and the textures are in it)
+            return text
 
     def fields(self, text):
         return dict(l.split(": ", 1) for l in text.splitlines()[1:] if ": " in l and not l.startswith(" "))
@@ -71,7 +83,21 @@ class CrashReport(unittest.TestCase):
         self.assertIn("game.movies=0 (env)", f["settings"])
         self.assertEqual(f["game data"], "USA release (verified)")
         self.assertLess(len(text), 8192)  # a few words of the machine, nothing of the game's memory
+        self.check_machine(text, f)
         return f
+
+    def check_machine(self, text, f):
+        """The machine and the run, and nothing personal: the settings that hold a path or a name only as "(set)"."""
+        self.assertIn(f["platform"], ("Linux x86-64", "Linux x86"))
+        self.assertTrue(f["system"].startswith("Linux "), f["system"])
+        self.assertRegex(f["cpu"], r", \d+ threads$")
+        self.assertRegex(f["memory"], r"^\d+\.\d GB$")
+        self.assertIn("gpu", f)
+        self.assertEqual(f["netplay"], "off")
+        self.assertIn("game.disc=(set)", f["settings"])
+        self.assertIn("video.texture_dir=(set)", f["settings"])
+        for name in personal():
+            self.assertNotIn(name, text)
 
     def test_segv(self):
         """A write to a page with no access: the fault address, the function it happened in (from build/port/ttt.syms)
@@ -106,6 +132,118 @@ class CrashReport(unittest.TestCase):
                     self.assertTrue(f["fault address"].startswith("(none"), f["fault address"])
                 else:
                     self.assertTrue(f["function"].startswith("Port_CrashVBlank+0x"), f["function"])
+
+
+@unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")
+@unittest.skipUnless(disc() is not None, "no disc data (TTT_DISC or iso/TEKKEN.BIN)")
+class ErrorWindow(CrashReport):
+    """Error reports (Port_Fatal) and the guardian (port/src/plat_guard.c), whose window's text TTT_GUARD=print writes
+    on stdout instead of showing it."""
+
+    GUARD = re.compile(r"ttt: guard: ([^\n]*)\n(.*?)\nttt: guard: end\n", re.S)
+
+    def test_error_report(self):
+        """An error the program ends on: its exit code and a report with the message and the machine. Without a window
+        or a guardian only when asked (TTT_ERROR_REPORT=1): tests and headless runs leave nothing behind."""
+        with tempfile.TemporaryDirectory(prefix="ttt-crash-") as d:
+            r = crash_run(d, "fatal")
+            self.assertEqual(r.returncode, 7, r.stderr[-1500:])
+            self.assertFalse((Path(d) / "crash").exists())
+            r = crash_run(d, "fatal", TTT_ERROR_REPORT="1")
+            self.assertEqual(r.returncode, 7, r.stderr[-1500:])
+            m = re.search(r"ttt: error report written to (\S+)\n", r.stderr)
+            self.assertIsNotNone(m, r.stderr[-1500:])
+            path = Path(m.group(1))
+            self.assertEqual(path.parent, Path(d) / "crash")
+            self.assertRegex(path.name, r"^ttt-error-\d{8}-\d{6}-\d+\.txt$")
+            text = path.read_text()
+            self.assertNotIn(d, text)
+            self.assertTrue(text.startswith("Tekken Tag Tournament PC port: error report\n"))
+            f = self.fields(text)
+            self.assertEqual(f["error"], "crash test: an error at this vblank")
+            self.assertEqual(f["exit code"], "7")
+            self.assertEqual(f["last vblank"], "30")
+            self.check_machine(text, f)
+
+    def guarded(self, kind, **extra):
+        with tempfile.TemporaryDirectory(prefix="ttt-crash-") as d:
+            r = crash_run(d, kind, TTT_GUARD="print", TTT_LANG="en", **extra)
+            return r, self.GUARD.search(r.stdout), sorted(p.name for p in (Path(d) / "crash").glob("*.txt")) \
+                if (Path(d) / "crash").exists() else []
+
+    def test_guardian_after_a_crash(self):
+        """The game crashes in the guardian's copy: the guardian writes the window from the copy's report, then ends by
+        the same signal."""
+        r, m, reports = self.guarded("segv")
+        self.assertEqual(r.returncode, -signal.SIGSEGV, r.stdout[-1500:] + r.stderr[-1500:])
+        self.assertIsNotNone(m, r.stdout[-1500:])
+        self.assertEqual(m.group(1), "Tekken Tag Tournament: error")
+        text = m.group(2)
+        self.assertTrue(text.startswith("The game closed because of an error.\n"), text)
+        self.assertRegex(text, r"\nWhat happened: SIGSEGV \(11\), code \d in Port_CrashVBlank\+0x")
+        self.assertRegex(text, r"\nVersion: \S+ \(Linux x86")
+        self.assertRegex(text, r"\nSystem: Linux ")
+        self.assertRegex(text, r"\nMemory: \d+\.\d GB\n")
+        self.assertIn("\nWhen: VBlank 30, netplay off\n", text)
+        self.assertEqual(len(reports), 1)
+        self.assertIn(f"\nReport: {reports[0]}\n", text)  # the file's name only, not its folder
+        self.assertRegex(r.stdout, r"ttt: guard search: .*, since \d{8}-\d{6}, guardian \d+\n")
+        for name in personal():
+            self.assertNotIn(name, text)
+
+    def test_guardian_leaves_the_settings_to_the_game(self):
+        """The guardian loads the settings file too (for the language), which sets the variables of the values the
+        environment does not hold; the game must not inherit them as its environment's (the overlay could not change
+        those settings): its report shows the file's values without "(env)"."""
+        with tempfile.TemporaryDirectory(prefix="ttt-crash-") as d:
+            (Path(d) / "settings.ini").write_text("ui.language = es\nvideo.scale = 3\n")
+            r = crash_run(d, "segv", TTT_GUARD="print")
+            self.assertEqual(r.returncode, -signal.SIGSEGV, r.stdout[-1500:] + r.stderr[-1500:])
+            reports = list((Path(d) / "crash").glob("ttt-crash-*.txt"))
+            self.assertEqual(len(reports), 1)
+            f = self.fields(reports[0].read_text())
+            self.assertRegex(f["settings"], r"(^| )ui\.language=es( |$)")
+            self.assertRegex(f["settings"], r"(^| )video\.scale=3( |$)")
+            self.assertIn("game.movies=0 (env)", f["settings"])  # the test's own variable stays the environment's
+            self.assertIn("El juego se cerró por un error.", r.stdout)
+
+    def test_guardian_after_an_error(self):
+        """An error the game ends on: the window with its message, and the guardian's exit code is the game's."""
+        r, m, reports = self.guarded("fatal")
+        self.assertEqual(r.returncode, 7, r.stdout[-1500:] + r.stderr[-1500:])
+        self.assertIsNotNone(m, r.stdout[-1500:])
+        self.assertTrue(m.group(2).startswith("The game stopped because of an error.\n"), m.group(2))
+        self.assertIn("\nWhat happened: crash test: an error at this vblank\n", m.group(2))
+        self.assertEqual(len(reports), 1)
+        self.assertTrue(reports[0].startswith("ttt-error-"), reports)
+
+    def test_guardian_quiet_after_a_normal_end(self):
+        """A run that ends normally: no window, exit code 0."""
+        r, m, reports = self.guarded(None, TTT_FRAMES="40")
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-1500:])
+        self.assertIsNone(m)
+        self.assertEqual(reports, [])
+
+    def test_error_dialog_of_a_report(self):
+        """`ttt --error-dialog <report>`: the window of a report file (here written on stdout)."""
+        with tempfile.TemporaryDirectory(prefix="ttt-crash-") as d:
+            rep = Path(d) / "ttt-error-20261207-120000-42.txt"
+            rep.write_text("Tekken Tag Tournament PC port: error report\nbuild: v9.9\nerror: netplay: the peer is gone\n"
+                           "platform: Windows x86-64\nsystem: Windows 10.0.19045 x86-64\nlast vblank: 1200\n"
+                           "netplay: on, pad 2\n")
+            r = crash_run(d, None, args=("--error-dialog", str(rep)), TTT_GUARD="print", TTT_LANG="es")
+            self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+            m = self.GUARD.search(r.stdout)
+            self.assertIsNotNone(m, r.stdout[-1500:])
+            text = m.group(2)
+            self.assertTrue(text.startswith("El juego se detuvo por un error.\n"), text)
+            self.assertIn("\nQué pasó: netplay: the peer is gone\n", text)
+            self.assertIn("\nVersión: v9.9 (Windows x86-64)\n", text)
+            self.assertIn("\nCuándo: VBlank 1200, netplay on, pad 2\n", text)
+            self.assertIn(f"\nInforme: {rep.name}\n", text)
+
+    # (the crash report's own tests run once, in CrashReport)
+    test_segv = test_bad_stack_pointer = test_host_thread_stack = test_other_signals = None
 
 
 @unittest.skipUnless(SYMS.exists(), "build/port/ttt.syms not built (port/tools/build.py)")

@@ -1148,6 +1148,8 @@ static void exec_cmd(Raster *r, const Cmd *c) {
 #include "port_host.h"
 #include "plat_os.h"
 
+void Port_Fatal(int code, const char *msg); /* plat_crash.c: the error report the guardian shows, then the exit */
+
 #define RING 8192u /* commands; a power of two */
 #define GL_RING 65536u /* with the GL back end: more than a fight's VBlank, so the front end runs on while the window
                           thread presents */
@@ -1291,7 +1293,7 @@ static void threads_start(void) {
             return;
         }
         fprintf(stderr, "ttt: gs: no memory for the GL back end's ring\n");
-        exit(2);
+        Port_Fatal(2, "out of memory (the GL back end's ring)");
     }
     if (n > 16) {
         n = 16;
@@ -1919,7 +1921,7 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
         c.u.upload.data = malloc(bytes ? bytes : 1);
         if (c.u.upload.data == NULL) {
             fprintf(stderr, "ttt: gs: out of memory for an upload\n");
-            exit(2);
+            Port_Fatal(2, "out of memory (a GS upload)");
         }
         memcpy(c.u.upload.data, p, bytes);
         submit_serial(&c);

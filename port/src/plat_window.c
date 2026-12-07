@@ -1206,6 +1206,91 @@ void Port_WindowExit(int code) {
     exit(code);
 }
 
+/* Whether a run would show a window (Port_WindowOpen's rule, without opening it): the guardian's question
+   (plat_guard.c), asked before anything else starts. Tests' hidden windows (TTT_WINDOW_HIDDEN=1) count as none. */
+int Port_NetOn(void); /* plat_net.c */
+int Port_WindowWanted(void) {
+    const char *e = getenv("TTT_WINDOW"), *h = getenv("TTT_WINDOW_HIDDEN"), *f = getenv("TTT_FRAMES");
+    const char *hd = getenv("TTT_HEADLESS");
+    int headless;
+    if (h != NULL && atoi(h) != 0) {
+        return 0;
+    }
+    if (e != NULL) {
+        return atoi(e) != 0;
+    }
+    /* Port_Headless's rule from the variables alone (it would start the run's clock) */
+    headless = Port_NetOn() || (hd != NULL ? atoi(hd) != 0 : f != NULL && strtoul(f, NULL, 0) != 0);
+    return !((headless && !Port_NetWindow()) || getenv("TTT_SELFTEST") != NULL);
+}
+
+/* ---- the guardian's message window (plat_guard.c, its main thread; the game's window is gone by then) ---- */
+
+typedef struct { /* SDL_MessageBoxButtonData */
+    uint32_t flags;
+    int id;
+    const char *text;
+} MsgButton;
+typedef struct { /* SDL_MessageBoxData */
+    uint32_t flags;
+    void *window;
+    const char *title;
+    const char *message;
+    int numbuttons;
+    const MsgButton *buttons;
+    const void *colors;
+} MsgData;
+#define SDL_MESSAGEBOX_ERROR 0x10u
+#define SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT 0x80u
+#define SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT 1u
+#define SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT 2u
+
+static void *msg_sdl(const char *name) {
+    static void *h;
+    static int tried;
+    if (!tried) {
+        const char *lib = getenv("TTT_SDL_LIB");
+        tried = 1;
+        h = PlatOs_LibOpen(lib != NULL && *lib ? lib : PLAT_LIB_SDL3);
+    }
+    return h != NULL ? PlatOs_LibSym(h, name) : NULL;
+}
+
+/* An error window (SDL_ShowMessageBox, which needs no SDL_Init: the system's own on Windows, the desktop's or SDL's
+   on Linux) with n buttons, the first one Return's, the last one Escape's: the index of the one pressed, -1 when no
+   window could be shown (no SDL3, no display). */
+int Port_WindowMessage(const char *title, const char *text, const char *const *buttons, int n) {
+    _Bool (*show)(const MsgData *, int *) = (_Bool(*)(const MsgData *, int *))msg_sdl("SDL_ShowMessageBox");
+    MsgButton b[4];
+    MsgData d;
+    int i, hit = -1;
+    if (show == NULL || n < 1 || n > 4) {
+        return -1;
+    }
+    for (i = 0; i < n; i++) {
+        b[i].flags = (i == 0 ? SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT : 0) |
+                     (i == n - 1 ? SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT : 0);
+        b[i].id = i;
+        b[i].text = buttons[i];
+    }
+    memset(&d, 0, sizeof d);
+    d.flags = SDL_MESSAGEBOX_ERROR | SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT;
+    d.title = title;
+    d.message = text;
+    d.numbuttons = n;
+    d.buttons = b;
+    if (!show(&d, &hit)) {
+        return -1;
+    }
+    return hit >= 0 && hit < n ? hit : n - 1; /* (closed without a button: as Escape) */
+}
+
+/* Opens a file:// or web address with the system's handler (SDL_OpenURL): 1, or 0. */
+int Port_WindowOpenUrl(const char *url) {
+    _Bool (*open_url)(const char *) = (_Bool(*)(const char *))msg_sdl("SDL_OpenURL");
+    return open_url != NULL && open_url(url);
+}
+
 /* ---- the setup screen's helpers (T43, overlay.cpp; window thread) ---- */
 
 /* The clipboard's text (a copy, valid until the next call), NULL when there is none or SDL has no clipboard. */

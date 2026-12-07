@@ -82,6 +82,15 @@ pointer ends the process before any handler) and `bus` (the C library has no SIG
 names come from `ttt.exe.syms` (link.py) and `PlatOs_SelfImage` reads the COFF symbol table GNU ld leaves in the file
 (checked against `nm`: every value equal).
 
+The error window's guardian (README "Crash reports") is the same program: `PlatOs_SpawnSelf` starts it again with
+`CreateProcessW` of its own path and keeps the handle, `PlatOs_WaitChild` waits for it and takes its exit code, an
+exception code (0xC0000000 and above, except Ctrl+C's 0xC000013A) counting as a crash even when no report was written
+(a stack overflow ends the process before any handler). `SetConsoleCtrlHandler(NULL, TRUE)` after the start: Ctrl+C
+reaches every process of the console and the game decides. `PlatOs_SystemInfo` takes the version from `RtlGetVersion`
+(`GetVersionEx` answers 6.2 to a program without a manifest), Wine's from `wine_get_version` when ntdll has it, the
+memory from `GlobalMemoryStatusEx`. The overlay's netplay restart makes another process: it starts its own guardian
+(`TTT_GUARDED` removed first).
+
 ## The operating system layer (b6)
 
 | Part | What |
@@ -104,6 +113,7 @@ each side's file is switched off on the other system.
 | `mmap(MAP_ANONYMOUS, MAP_FIXED_NOREPLACE)` | `plat_mem.c` | `PlatOs_MapFixed` | `VirtualAlloc(addr, MEM_RESERVE \| MEM_COMMIT)` (addresses aligned to 64 KB) |
 | `/proc/self/maps` | `plat_mem.c` | `PlatOs_RangeTaken` | `VirtualQuery` over the range (the parent's reservations count as free) |
 | `mmap(PROT_NONE / rw)` anywhere | `plat_crash.c` | `PlatOs_MapPages` | `VirtualAlloc(PAGE_NOACCESS / PAGE_READWRITE)` |
+| `posix_spawn` of `/proc/self/exe` + `waitpid`; `uname` + `/etc/os-release` + `sysinfo` | `plat_guard.c`, `plat_crash.c` | `PlatOs_SpawnSelf`, `PlatOs_WaitChild`, `PlatOs_GuardSignals`, `PlatOs_SystemInfo` | `CreateProcessW` of the module's path, `WaitForSingleObject` + `GetExitCodeProcess`, `SetConsoleCtrlHandler`; `RtlGetVersion`, `wine_get_version`, `GlobalMemoryStatusEx` (Crash reports) |
 | `sigaction` + `sigaltstack` + `ucontext` registers | `plat_crash.c` | `PlatOs_CrashHooks`, `PlatOsFault` | `AddVectoredExceptionHandler` + `SetUnhandledExceptionFilter`, the `CONTEXT` registers, `SetThreadStackGuarantee`, `signal(SIGABRT)`; the exception code is turned into a signal number (Crash reports) |
 | `process_vm_readv` | `plat_crash.c` | `PlatOs_ReadMemory` | `ReadProcessMemory(GetCurrentProcess())` |
 | `syscall(SYS_gettid) == getpid()` | `plat_crash.c` | `PlatOs_OnMainThread` | `GetCurrentThreadId()`, compared with the id recorded by a constructor |

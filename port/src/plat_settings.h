@@ -31,6 +31,7 @@ enum { SB_L3 = SB_COUNT, SB_R3, SB_GAMEPAD_COUNT };
    that has an environment variable (video.renderer: TTT_RENDERER...) and is in the file becomes that variable's
    value unless the variable is set already: the variables still win. Once, at start, before any thread. */
 void Settings_Load(void);
+void Settings_Unexport(void); /* the variables Settings_Load set, unset again (the guardian, plat_guard.c) */
 const char *Settings_Path(void); /* "" when there is none (no HOME) */
 const char *Settings_LoadError(void); /* "" or why the file could not be read */
 
@@ -41,7 +42,7 @@ void Settings_GetStr(const char *key, char *out, int n);
 int Settings_FromEnv(const char *key);     /* 1: its variable was set by the environment (the file's value waits) */
 int Settings_NeedsRestart(const char *key); /* 1: read at start only */
 const char *Settings_Env(const char *key);  /* its variable's name, or NULL */
-void Settings_Summary(char *out, int n);   /* every effective value, "key=value ..." */
+void Settings_Summary(char *out, int n);   /* every effective value, "key=value ..." (paths, names: "(set)") */
 /* Changes the file's value (clamped to the setting's range) and writes the file at once (a temporary file renamed
    over it). Other lines (comments, keys this program does not know) stay as they are. 1 when written. */
 int Settings_SetInt(const char *key, int v);

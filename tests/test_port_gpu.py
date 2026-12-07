@@ -271,6 +271,7 @@ static void drop(void *p) { if (p) live--; free(p); }
 #undef free
 const uint16_t *Gs_PageTable(int k) { static uint16_t t[16384]; (void)k; return t; }
 uint32_t *Gs_Vram(void) { static uint32_t v[1048576]; return v; }
+void Port_Fatal(int code, const char *msg) { (void)msg; exit(code); } /* plat_crash.c: the report, then the exit */
 ''' + "\n".join(stubs) + '\nstatic void *getproc(const char *name) {\n' + "\n".join(mapping) + r'''
 return NULL;
 }

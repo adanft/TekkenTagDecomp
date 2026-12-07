@@ -63,6 +63,7 @@ const char *Port_DiscArchiveFile(long long *offset);
 /* plat_paths.c, plat_settings.c */
 const char *Port_DataDir(void);
 void Port_MakeDirs(const char *path);
+void Port_Fatal(int code, const char *msg); /* plat_crash.c */
 void Settings_Load(void);
 
 int gPortModifiedData; /* 1: the run uses game data that differs from the USA release (TTT_ALLOW_MODIFIED=1) */
@@ -596,7 +597,7 @@ static int extract(uint8_t *payload, uint8_t elfSha1[20]) {
     int code = 0;
     if (elf == NULL) {
         fprintf(stderr, "ttt: out of memory reading the disc\n");
-        exit(2);
+        Port_Fatal(2, "out of memory reading the disc");
     }
     progress(10, Tr("data.stage.elf", "Reading SLUS_200.01"));
     if (!Port_DiscOpen()) {
@@ -760,7 +761,7 @@ void Port_LoadGameData(void) {
     payload = malloc(gPortDataSize);
     if (payload == NULL) {
         fprintf(stderr, "ttt: out of memory for the game's data\n");
-        exit(2);
+        Port_Fatal(2, "out of memory for the game's data");
     }
     code = load(path, payload, st != NULL);
     if (code == 0) {
@@ -793,7 +794,7 @@ int Port_DataInstall(const char *disc) {
     int code;
     if (payload == NULL) {
         fprintf(stderr, "ttt: out of memory for the game's data\n");
-        exit(2);
+        Port_Fatal(2, "out of memory for the game's data");
     }
     sErr[0] = 0;
     gPortModifiedData = 0;

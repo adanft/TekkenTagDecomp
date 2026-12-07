@@ -29,6 +29,7 @@ void Port_SetupArgs(int argc, char **argv); /* plat_setup.c: `--setup <disc>` (e
 void Port_SetupRun(void); /* plat_setup.c: the setup screen when the game's data is not loaded yet (T43) */
 void Port_NetMain(int argc, char **argv); /* plat_net.c: TTT_SELFTEST=net, TTT_UPDATE_CHECK=1 (T46) */
 void Port_VersionArgs(int argc, char **argv); /* plat_crash.c: `--version` (prints and exits, T44) */
+void Port_GuardMain(int argc, char **argv); /* plat_guard.c: a run with a window starts the game as its own copy */
 #ifdef _WIN32
 void PlatOs_StackWide(void); /* plat_os_win32.c */
 #endif
@@ -39,6 +40,9 @@ int __wrap_main(int argc, char **argv) {
     Settings_Load();
     Lang_Init();
     Port_VersionArgs(argc, argv);
+    /* the guardian (a run with a window): the game is a copy of this program, this one waits for it and shows why it
+       ended if it crashed or stopped on an error; returns in the copy (and when there is no guardian) */
+    Port_GuardMain(argc, argv);
     Speech_Init();
     A11y_Init();
     Settings_SelfTest();

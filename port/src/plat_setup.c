@@ -33,6 +33,8 @@
 #include "overlay.h"
 #include "plat_settings.h"
 
+void Port_Fatal(int code, const char *msg); /* plat_crash.c: the error report the guardian shows, then the exit */
+
 /* C library calls the setup added, through the GOT (port_host.h: the PLT stays as it was) */
 PORT_NOPLT(qsort);
 PORT_NOPLT(strncmp);
@@ -247,7 +249,7 @@ static void screen(int pending) {
     pthread_mutex_unlock(&sLock);
     if (black == NULL && (black = calloc(640 * 448 * 3, 1)) == NULL) {
         fprintf(stderr, "ttt: out of memory (setup screen)\n");
-        exit(1);
+        Port_Fatal(1, "out of memory (setup screen)");
     }
     Port_WindowPresent(black, 640, 448); /* the software renderer's picture under the screen */
     __atomic_store_n(&sActive, 1, __ATOMIC_RELEASE);

@@ -19,6 +19,8 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/sysinfo.h>
+#include <sys/utsname.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -43,6 +45,10 @@ PORT_NOPLT(ioctl);
 PORT_NOPLT(madvise);
 PORT_NOPLT(posix_spawnp);
 PORT_NOPLT(waitpid);
+PORT_NOPLT(posix_spawn);
+PORT_NOPLT(kill);
+PORT_NOPLT(uname);
+PORT_NOPLT(sysinfo);
 /* functions of the PLT that plat_crash.c (-fno-plt) called through the GOT */
 PORT_GOT_ALIAS(mmap);
 PORT_GOT_ALIAS(getpid);
@@ -95,6 +101,80 @@ int PlatOs_RunWait(char *const argv[]) {
         return 0;
     }
     return waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+
+/* plat_crash.c: the kernel (uname, without the host name), the distribution's name (/etc/os-release PRETTY_NAME) and
+   the memory (sysinfo). */
+void PlatOs_SystemInfo(char *os, size_t n, uint64_t *ram_mb) {
+    struct utsname u;
+    struct sysinfo si;
+    char line[256], pretty[128] = "";
+    FILE *f = fopen("/etc/os-release", "r");
+    if (f != NULL) {
+        while (fgets(line, sizeof line, f) != NULL) {
+            if (strncmp(line, "PRETTY_NAME=", 12) == 0) {
+                char *v = line + 12, *e;
+                v += *v == '"';
+                e = v + strcspn(v, "\"\n");
+                *e = 0;
+                snprintf(pretty, sizeof pretty, "%s", v);
+            }
+        }
+        fclose(f);
+    }
+    if (uname(&u) == 0) {
+        snprintf(os, n, "%s %s %s%s%s%s", u.sysname, u.release, u.machine, pretty[0] ? " (" : "", pretty,
+                 pretty[0] ? ")" : "");
+    } else {
+        snprintf(os, n, "Linux%s%s%s", pretty[0] ? " (" : "", pretty, pretty[0] ? ")" : "");
+    }
+    *ram_mb = sysinfo(&si) == 0 ? (uint64_t)si.totalram * si.mem_unit / (1024u * 1024u) : 0;
+}
+
+/* plat_guard.c: this program again (/proc/self/exe) with argv and the environment, not waited for here. */
+long PlatOs_SpawnSelf(char *const argv[]) {
+    pid_t pid;
+    return posix_spawn(&pid, "/proc/self/exe", NULL, NULL, argv, environ) == 0 ? (long)pid : -1;
+}
+
+/* plat_guard.c: waits for the program PlatOs_SpawnSelf started. 0: it exited, with *code; 1: a signal ended it, *code;
+   -1: no such process. */
+int PlatOs_WaitChild(long pid, unsigned *code) {
+    int st;
+    pid_t r;
+    do {
+        r = waitpid((pid_t)pid, &st, 0);
+    } while (r < 0 && errno == EINTR);
+    if (r != (pid_t)pid) {
+        return -1;
+    }
+    if (WIFSIGNALED(st)) {
+        *code = (unsigned)WTERMSIG(st);
+        return 1;
+    }
+    *code = (unsigned)WEXITSTATUS(st);
+    return 0;
+}
+
+/* plat_guard.c: the waiting program passes SIGTERM and SIGHUP on to the game and ignores SIGINT and SIGQUIT (a
+   terminal sends those to both: the game decides). */
+static volatile pid_t sGuarded;
+static void pass_on(int sig) {
+    if (sGuarded > 0) {
+        kill(sGuarded, sig);
+    }
+}
+void PlatOs_GuardSignals(long pid) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sGuarded = (pid_t)pid;
+    sa.sa_handler = pass_on;
+    sa.sa_flags = SA_RESTART;
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGHUP, &sa, NULL);
+    sa.sa_handler = SIG_IGN;
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGQUIT, &sa, NULL);
 }
 
 /* plat_crash.c */

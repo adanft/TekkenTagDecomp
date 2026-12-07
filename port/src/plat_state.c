@@ -53,6 +53,8 @@
 #include "plat_os.h"
 #include "gs.h"
 
+void Port_Fatal(int code, const char *msg); /* plat_crash.c: the error report the guardian shows, then the exit */
+
 uint32_t Port_VBlankCount(void); /* plat_hw.c */
 int Port_Headless(void);
 extern int gPortNet;                 /* plat_net.c: a netplay session (T45) */
@@ -851,7 +853,7 @@ int Port_StateFingerprint(uint64_t *each, int max, uint64_t *total) {
         sFpPage = malloc(pages * sizeof *sFpPage);
         if (sFpPage == NULL) {
             fprintf(stderr, "ttt: state: no memory for the fingerprint\n");
-            exit(2);
+            Port_Fatal(2, "out of memory (netplay's fingerprint)");
         }
     }
     syms_init();
@@ -1029,7 +1031,7 @@ static uint8_t *must_alloc(size_t n) {
     uint8_t *p = malloc(n);
     if (p == NULL) {
         fprintf(stderr, "ttt: state: no memory for %u bytes\n", (unsigned)n);
-        exit(2);
+        Port_Fatal(2, "out of memory (a saved state)");
     }
     return p;
 }

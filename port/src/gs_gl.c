@@ -72,6 +72,8 @@
 #include "plat_settings.h"
 #include "plat_mods.h"
 
+void Port_Fatal(int code, const char *msg); /* plat_crash.c: the error report the guardian shows, then the exit */
+
 /* The port builds with -fno-builtin (the game's own string functions), so every memset / memcpy / memcmp was a call
    through plat_libc.c's wrappers into the C library, a dozen per primitive (key, state record, depth writers): the
    compiler's own copies and compares of the fixed sizes instead (the same bytes; other sizes still call). */
@@ -170,6 +172,9 @@ typedef char GLchar;
 #define GL_COLOR_LOGIC_OP 0x0BF2
 #define GL_AND 0x1501
 #define GL_OR 0x1507
+
+/* The graphics card and its driver for the crash and error reports (plat_crash.c), set once the back end is ready. */
+char gPortGpuInfo[192];
 
 static struct {
     GLenum (*GetError)(void);
@@ -908,7 +913,7 @@ __attribute__((constructor)) static void cpu_bits_alloc(void) {
     sCpuBits = (calloc)(1u << 20, sizeof *sCpuBits);
     if (sCpuBits == NULL) {
         fprintf(stderr, "ttt: out of memory (GS memory bits)\n");
-        exit(1);
+        Port_Fatal(1, "out of memory (GS memory bits)");
     }
 }
 static uint8_t sBitsPush[512]; /* per page: bits to push */
@@ -5442,6 +5447,8 @@ int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen) {
     }
     printf("ttt: gl: %s, %s\n", ver != NULL ? (const char *)ver : "?", ren != NULL ? (const char *)ren : "?");
     fflush(stdout);
+    snprintf(gPortGpuInfo, sizeof gPortGpuInfo, "%s (OpenGL %s)", ren != NULL ? (const char *)ren : "?",
+             ver != NULL ? (const char *)ver : "?");
     sReady = 1;
     return 1;
 

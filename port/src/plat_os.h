@@ -63,6 +63,16 @@ int PlatOs_HasArg(const char *arg);        /* the command line holds `arg` after
 int PlatOs_OnMainThread(void);             /* the calling thread is the process's first (signal-safe) */
 int PlatOs_FileKey(const char *path, PlatOsFileKey *k);       /* 0, -1 */
 int PlatOs_RunWait(char *const argv[]);    /* runs argv[0] (found on PATH), waits: 1 when it exited with 0 */
+/* The system for the crash and error reports, with nothing personal (no user or host name): "Linux 6.7.1 x86_64
+   (Arch Linux)", "Windows 10.0.19045 x86-64" into os[n]; the installed memory in MB (0: unknown). */
+void PlatOs_SystemInfo(char *os, size_t n, uint64_t *ram_mb);
+/* The guardian (plat_guard.c): this program run again with argv (argv[0] as given) and the environment, not waited
+   for: its process id, or -1. WaitChild waits for it: 0 it exited with *code, 1 it was ended by *code (a signal; on
+   Windows an exception code, 0xC0000000 and above), -1 no such process. GuardSignals: the guardian passes a request
+   to end on to the game and ignores the keyboard's interrupt, which reaches both. */
+long PlatOs_SpawnSelf(char *const argv[]);
+int PlatOs_WaitChild(long pid, unsigned *code);
+void PlatOs_GuardSignals(long pid);
 
 /* Fixed-address memory (plat_mem.c). A memory object of `size` bytes (a handle, -1 when none); its views at fixed
    addresses (0: mapped; `replace`: over whatever the program has there, else refused when anything is); anonymous

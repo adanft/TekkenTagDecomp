@@ -13,11 +13,14 @@
 #include "plat_state.h"
 
 void Port_HwSummary(void); /* plat_hw.c */
+void Port_Fatal(int code, const char *msg); /* plat_crash.c */
 
 void Port_Missing(const char *name) {
+    char why[160];
     printf("ttt: not implemented yet: %s\n", name);
     Port_HwSummary();
-    exit(3);
+    snprintf(why, sizeof why, "not implemented yet: %s", name);
+    Port_Fatal(3, why);
 }
 
 #define MAX_HITS 256

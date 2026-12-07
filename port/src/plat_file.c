@@ -297,12 +297,14 @@ int Port_DiscUse(const char *name) {
 /* The game cannot run without its data: on the PS2 a read error is retried for ever, here a missing disc would let
    the boot go on over memory the reads never filled (it crashed in func_00345410 when the program was copied away
    from the repository's iso/, with the message lost in stdout's buffer). Stop at the first read instead. */
+void Port_ErrorReport(int code, const char *msg); /* plat_crash.c */
 static void no_disc(void) {
     fflush(stdout);
     fprintf(stderr,
             "ttt: no disc: run `ttt --setup <disc>` with your disc's folder or image (.iso, .bin, .cue), or set "
             "TTT_DISC to it (or put iso/ beside the program; last tried %s)\n",
             sDiscName);
+    Port_ErrorReport(2, "no disc: the game's disc (or its image) cannot be read; run ttt --setup with it");
     _exit(2);
 }
 
