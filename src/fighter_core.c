@@ -162,7 +162,12 @@ extern u16 D_005F5CBC; /* a game mode flag tested by the CPU and the round flow 
 void func_0034CB38(s32 arg0);
 void func_0035B9A8(Fighter *a, Fighter *b);
 struct FighterMove *func_00368218(Fighter *f, s16 move);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00368818(Fighter *a, Fighter *b, s16 arg2);
+#else
 void func_00368818(Fighter *a, Fighter *b, s32 arg2);
+#endif
 void func_003730E8(Fighter *a, Fighter *b, s32 arg2);
 void func_00373390(Fighter *f, s32 arg1);
 void func_0037DA08(Fighter *f, s32 state);
@@ -650,7 +655,12 @@ void func_0037BC98(Unk37BC60 *p, Fighter *f, Fighter *o) {
 void *memset(void *p, s32 c, s32 n);
 void func_0035C400(s32 x, s32 y, s32 z);
 
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003D0548(s32 x, s32 y, s32 kind, s32 alpha);
+#else
 void func_003D0548(s16 x, s16 y, s16 kind, s32 alpha);
+#endif
 
 /* Draws the four hit markers of the practice display, oldest first: each projected to the screen and faded out over
  * its last 32 frames (alpha 0x80 down to 4) [V code; I meaning]. */
@@ -2477,13 +2487,23 @@ extern const char D_00507228[];
 extern const char D_00507238[];
 extern const char D_00507250[];
 extern const char D_00507260[];
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+const char **func_0035C710(s32 id);
+#else
 const char **func_0035C710(s16 id);
+#endif
 s32 func_003B1468(void);
 void func_003BB890(s32 a, s32 x, s32 y, s32 b);
 void func_003DBCF0(s32 a, s32 y, s32 w, s32 h, s32 b, s32 color);
 void Ui_DrawWindow(s32 x, s32 y, s32 w, s32 h, s32 a, s32 b, s32 c);
 void func_003DEB80(s32 a);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003E08D0(s16 n);
+#else
 void func_003E08D0(s32 n);
+#endif
 void Text_DrawId(s32 x, s32 y, s32 id, s32 color);
 void Menu_DrawCursorBar(s32 x, s32 y, s32 w, s32 color);
 

@@ -153,7 +153,12 @@ extern s32 gRoundTimer;
 extern s32 D_01FB6ED0[4];                   /* tag counter per side */
 extern s32 D_01FB6EE0[4];                   /* second tag counter per side */
 
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00367310(s32 slot);
+#else
 s32 func_00367310(s16 slot);
+#endif
 void func_003AF540(Fighter *f, s32 a, s32 b);
 void func_003AFDA8(s32 side, s32 slot, s32 b);
 void func_00363068(Fighter *f, s32 n);

@@ -67,7 +67,12 @@ extern u8 D_00617500[];
 u32 func_00364550(void *data);
 s32 func_00364558(u32 i, void *data);
 void *func_00364528(u32 i, void *data);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_003623B8(void *data, s32 vram, u8 **pk, s32 skip, u8 **end);
+#else
 s32 func_003623B8(void *data, s32 vram, u8 **pk, u16 skip, u8 **end);
+#endif
 void Dma_AddRefTag(u8 **pkt, s32 i);
 void FlushCache(s32 op);
 u32 Spr_Setup(u32 count, s32 reserved);

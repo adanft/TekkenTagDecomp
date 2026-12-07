@@ -1307,7 +1307,12 @@ typedef struct {
     s16 unk3C;
     s16 unk3E;
 } OptEntry;
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003E08D0(s16 n);
+#else
 void func_003E08D0(s32 n);
+#endif
 
 /* NON_MATCHING: 62 lines, the pad deltas are if-converted to movn (original sltiu/negu + s16/s8 extend), u16 compares of the cursor, delay-slot fills in the item loop */
 #if 0

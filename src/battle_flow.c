@@ -110,7 +110,12 @@ Unk500678 *func_00374010(s32 i);
 void func_0036BD98(Fighter *f);
 s16 func_0036BE08(Fighter *f, s16 kind);
 s32 func_003B6220(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_003D29E8(Fighter *f, s32 move);
+#else
 s32 func_003D29E8(Fighter *f, s16 move);
+#endif
 u16 Math_Atan2(s16 x, s16 y);
 u32 Math_Isqrt(u32 x);
 void func_0034E8B0(Fighter *f);
@@ -620,7 +625,12 @@ s32 func_00368F78(Fighter *f, MoveCmd *c) {
 #if 0
 /* NON_MATCHING: 16 lines differ: the 0xED test's sltiu is cross-jumped into the shared == tail (the original keeps
  * it), the last test loads unk28 into the other register, and the branch-likely choices follow */
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_003AD8E0(s16 x);
+#else
 s16 func_003AD8E0(s16 x);
+#endif
 
 /* A command entry's condition (MoveCmd.unk2): 0 always; 1-0x21 the fighter's variant unk28 is id - 1; 0x22-0x42 it is
  * not id - 0x22; 0x43-0x63 the other fighter's unk28 is id - 0x43; 0x64-0x84 the partner's character class
@@ -2452,7 +2462,12 @@ void func_0036C228(Fighter *f, Fighter *o, struct FighterMove *m) {
 }
 
 s32 func_003800D8(s32 n);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_003AD8E0(s16 x);
+#else
 s16 func_003AD8E0(s16 x);
+#endif
 s32 func_003ADA08(u8 *set, s32 i);
 extern u8 D_0043B968[];
 
@@ -3060,7 +3075,12 @@ extern u16 D_005F5CB6;
 s32 Sort_PairsByValue(u32 *a, s32 n, s32 desc);
 s32 func_0035C758(s32 character, s32 costume);
 void func_0035C8D0(Fighter *f, s32 character, s32 costume);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00340070(u32 n);
+#else
 void func_00340070(u16 n);
+#endif
 void func_003420C8(s32 n);
 void func_00344EA8(Fighter *f);
 void func_00345070(void);
@@ -3068,14 +3088,29 @@ void func_00353658(void);
 void func_00353D58(void);
 void func_00353DB0(void);
 void func_00353E08(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00367310(s32 slot);
+#else
 s32 func_00367310(s16 slot);
+#endif
 void func_00367450(Fighter *f);
 s32 func_00367850(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00367938(s32 n);
+#else
 void func_00367938(u16 n);
+#endif
 s16 func_00368288(s16 n);
 void func_0037BA98(void);
 void CamScript_Load(s32 n);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 Stage_GetCamScriptBank(u32 n);
+#else
 s32 Stage_GetCamScriptBank(u16 n);
+#endif
 void func_003A6BD0(void);
 void Fx_LoadStageLayers(s32 n);
 s32 func_003ADB58(s32 side, s32 member);
@@ -3096,7 +3131,12 @@ void func_003F0C00(void);
 void func_0036C420(Fighter *f, s32 arg1);
 void func_003645D8(s32 n);
 void Battle_InitTeamLife(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00366DB0(s32 n);
+#else
 void func_00366DB0(u16 n);
+#endif
 void func_00346600(void);
 void func_00344BE0(void);
 void Fx_ClearQuads(void);
@@ -3272,18 +3312,33 @@ s32 func_003AE3C0(Fighter *f);
 void func_00364678(Fighter *f);
 void func_0038D508(void);
 s32 func_003ABCC0(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00393718(s32 a, s32 b);
+#else
 void func_00393718(s32 a, u16 b);
+#endif
 void func_003645D8(s32 n);
 void func_0035C230(void);
 void func_0035C2B0(void);
 void func_003B4DC0(Fighter *a, Fighter *b);
 void func_00390E08(Fighter *a, Fighter *b);
 void func_00395400(s32 n, Fighter *a, Fighter *b);
+#ifdef PORT
+/* defined with a Fighter * it passes on unused (fighter_core.c): the caller sets no argument (port/tools/ir_abi.py) */
+void func_00380560(void *f);
+#else
 void func_00380560(void);
+#endif
 void Hud_InitRound(void);
 void func_003533E8(s32 n);
 void func_00378018(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00366DB0(s32 n);
+#else
 void func_00366DB0(u16 n);
+#endif
 void func_003465E0(void);
 void Fx_ClearQuads(void);
 void func_00344318(void);
@@ -3297,8 +3352,18 @@ s32 func_003A5FA0(void);
 void Fx_StartStageLayers(void);
 void func_0037D630(void);
 void func_003753A8(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003751A0(s32 n);
+#else
 void func_003751A0(u16 n);
+#endif
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00375868(s32 n);
+#else
 void func_00375868(u16 n);
+#endif
 void func_003768C0(Fighter *a, Fighter *b, s32 n);
 void func_003772D8(void);
 void func_00373038(Fighter *a, Fighter *b);
@@ -3364,7 +3429,11 @@ void func_0036D5D0(void) {
     func_003B4DC0(a, b);
     func_00390E08(a, b);
     func_00395400(0, a, b);
+#ifdef PORT
+    func_00380560(NULL);
+#else
     func_00380560();
+#endif
     Hud_InitRound();
     D_005F6670[0] = 0;
     D_005F6670[1] = 0;
@@ -5883,7 +5952,12 @@ void func_00372BA8(Fighter *a, Fighter *b) {
 }
 
 void func_0035BF70(s32 side, HitContact *c, s32 n);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003BB228(u8 side, u8 n);
+#else
 void func_003BB228(u8 side, s32 n);
+#endif
 s32 func_00366540(Fighter *f, s32 a, s32 b);
 #ifdef PORT
 /* The definition (fighter_setup.c) takes an s32 count. Declared u8 here, the call leaves the register's upper bits to

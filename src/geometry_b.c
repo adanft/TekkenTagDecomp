@@ -60,7 +60,12 @@ void sceVu0AddVector(f32 *v0, f32 *v1, f32 *v2);
 void sceVu0SubVector(f32 *v0, f32 *v1, f32 *v2);
 void func_0034A868(f32 *out, f32 *in);
 McModelHdr *func_003B87B0(s32 id);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+f32 *func_003B87F8(s32 id);
+#else
 f32 *func_003B87F8(s16 id);
+#endif
 void *func_0034FC88(s32 chara, s32 k);
 void func_003DD918(void *f);
 void func_003DE0D8(u8 *f);

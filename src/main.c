@@ -131,8 +131,18 @@ void func_00357B50(void);
 void Frame_PreUpdate(void);
 void Mode_Dispatch(void);
 void func_00346608(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00356A20(s32 stage);
+#else
 s32 func_00356A20(u16 stage);
+#endif
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00356A48(s32 stage);
+#else
 s32 func_00356A48(u16 stage);
+#endif
 void Frame_End(void);
 void Sys_Init(void);
 void func_0035DA70(void);
@@ -188,7 +198,12 @@ void func_0035DF38(void);
 void Movie_Update(s32 a);
 void func_0039C2C0(void);
 void func_0035DB90(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003DE6C0(s32 stage);
+#else
 void func_003DE6C0(u16 stage);
+#endif
 void Model_FlushDrawLists(s32 a);
 void func_00340E28(s32 a);
 void func_003DB758(void);

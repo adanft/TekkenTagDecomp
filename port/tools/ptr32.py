@@ -15,6 +15,11 @@ is rewritten; text from the port's files and from system headers is left alone, 
         (clang's code generator cannot call through a 4-byte function pointer; the cast makes an ordinary one)
   3. a pointer passed to a variadic function     ->  ((void * __ptr64)(arg))
         (a 4-byte pointer in a variable argument list would be read as 8 bytes by the C library)
+     and to a function with no prototype (`f()`, an implicit declaration): its definition takes 8-byte pointers
+        (clang widens a 4-byte pointer argument at a prototyped call), and an unprototyped call passed 4 bytes,
+        which a register zero-extends but a stack slot does not: from the 5th argument on Windows (the 7th on
+        Linux) the definition read the slot's stale upper half (func_00350C40 -> func_00350080's 6th pointer,
+        0x3F800000_01FFF870: a fault in a Linux / Windows netplay session)
   4. a call of a variadic function with fewer than 6 arguments  ->  zeros (0LL) up to 6
         (TTT, T42 b4: a variadic function's entry stores all six argument registers on its stack, the EE stack here;
         the unused ones held whatever the code before left in them, host values among them, which a rollback's
@@ -188,6 +193,12 @@ def transform(path, args, stats=None):
             edits.append((e, 0, "))", -1))
             return
         ft = ref.referenced.type
+        if ft.kind == TypeKind.FUNCTIONNOPROTO:  # rule 3 for `f()` and implicit declarations
+            for a in cargs:
+                if a.type.get_canonical().kind in (TypeKind.POINTER, TypeKind.CONSTANTARRAY, TypeKind.INCOMPLETEARRAY):
+                    edits.append((a.extent.start.offset, 0, "((void * __ptr64)(", 1))
+                    edits.append((a.extent.end.offset, 0, "))", -1))
+            return
         if ft.kind == TypeKind.FUNCTIONPROTO and ft.is_function_variadic():
             fixed = len(list(ft.argument_types()))
             for a in cargs[fixed:]:

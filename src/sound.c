@@ -44,7 +44,12 @@ void Snd_StopAllSe(void);
 s32 func_003755C8(s32 id);
 s32 func_003757B8(s32 id);
 s32 Snd_QueueDelayed(s32 id, s32 player);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00365BB0(u16 id, u16 player);
+#else
 void func_00365BB0(s32 id, s32 player);
+#endif
 s32 func_003ABCC0(void);
 s32 func_0035A530(void);
 const SndDelayStep *Snd_GetDelaySteps(void);

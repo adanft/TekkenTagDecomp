@@ -276,11 +276,21 @@ void func_003C4AE0(void);
 s32 Results_DrawSurvival(s32 a);
 void func_003C9358(s32 a);
 void func_003CA418(s32 a);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003CD030(s32 n, s32 c0, s32 k0, s32 c1, s32 k1, s16 side, s32 time);
+#else
 void func_003CD030(s32 n, s32 c0, s32 k0, s32 c1, s32 k1, s32 side, s32 time);
+#endif
 s32 func_003CD1E8(s32 time, s32 c0, s32 c1);
 s32 func_003CD298(void);
 s32 func_003CD440(s32 side, s32 time, s32 c);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003CD6C0(s32 n, u8 c0, u8 k0, u8 c1, u8 k1);
+#else
 void func_003CD6C0(s32 n, s32 c0, s32 k0, s32 c1, s32 k1);
+#endif
 s32 func_003CF230(s32 chr, s32 costume);
 s32 func_003D7DA8(void *pos);
 s32 func_003F0008(void);

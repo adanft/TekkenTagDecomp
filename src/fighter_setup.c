@@ -138,7 +138,12 @@ s32 func_003A9698(void);
 u8 func_003A9520(void);
 s32 func_003E94D0(void);
 s32 func_003E9500(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00365520(Fighter *f, s32 code);
+#else
 s32 func_00365520(Fighter *f, u8 code);
+#endif
 void func_00365610(Fighter *f, s32 a, s32 b);
 extern s16 gMode;
 extern u8 D_004161A0[];

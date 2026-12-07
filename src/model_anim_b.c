@@ -615,11 +615,36 @@ void *Spr_Setup(s32 count, s32 reserved);
 void func_00343128(void *dst, void *src, s32 qwc);
 void Dma_Wait(u32 channel);
 void func_00353C88(s32 i, f32 *out);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00367CD0(s32 anim);
+#else
 s32 func_00367CD0(u16 anim);
+#endif
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00364168(s32 anim);
+#else
 s32 func_00364168(u16 anim);
+#endif
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s16 *func_00364190(s32 anim, s32 frame);
+#else
 s16 *func_00364190(u16 anim, u16 frame);
+#endif
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00367D00(s32 anim);
+#else
 s32 func_00367D00(u16 anim);
+#endif
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00367FE0(s32 data, s16 *out, s32 frame);
+#else
 void func_00367FE0(s32 data, s16 *out, u16 frame);
+#endif
 void func_003D56D8(s32 i, Vu0Matrix m);
 void func_003D7D90(s32 i, Vu0Matrix m);
 void func_003D8748(Vu0Matrix m);
@@ -630,7 +655,12 @@ s32 sceVu0ClipAll(f32 *minv, f32 *maxv, Vu0Matrix ms, FVec4 *vm, s32 n);
 f32 sinf(f32 x);
 f32 cosf(f32 x);
 void func_00353E18(Vu0Matrix m);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00367FE8(s32 data, s16 *out, s32 frame);
+#else
 void func_00367FE8(s32 data, s16 *out, u16 frame);
+#endif
 void sceVu0RotMatrixZ(Vu0Matrix m0, Vu0Matrix m1, f32 r);
 void sceVif1PkInit(Vif1Packet *pk, void *base);
 void sceVif1PkCnt(Vif1Packet *pk, u32 flag);

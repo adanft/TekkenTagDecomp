@@ -1123,7 +1123,12 @@ void sceVif1PkCloseGifTag(Vif1Packet *pk);
 void sceVif1PkCloseDirectCode(Vif1Packet *pk);
 void sceVif1PkTerminate(Vif1Packet *pk);
 u32 sceVif1PkSize(Vif1Packet *pk);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void Gfx_PkAddImage(Vif1Packet *pk, u16 a, u8 b, u16 c, void *data, s32 qwc, s32 w, s32 h, s32 tw, s32 th);
+#else
 void Gfx_PkAddImage(Vif1Packet *pk, s32 a, s32 b, s32 c, void *data, s32 qwc, s32 w, s32 h, s32 tw, s32 th);
+#endif
 
 /* Uploads the texture and CLUT of D_008BF330 to the GS through the scratchpad, or only waits for the fromSPR
  * channel when D_008BF430 is not ready. */

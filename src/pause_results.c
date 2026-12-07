@@ -409,7 +409,12 @@ s32 func_003B4E10(Fighter *a, Fighter *b);
 void func_003465E0(void);
 void func_00344318(void);
 void Fx_LoadFighterTex(Fighter *f);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003E9530(s16 a);
+#else
 void func_003E9530(s32 a);
+#endif
 void func_003533E8(s32 a);
 void func_0036DDD0(Fighter *a, Fighter *b);
 void Battle_StepMoves(Fighter *a, Fighter *b);
@@ -1507,7 +1512,12 @@ void func_0035A518(void);
 void func_003B4938(s32 pad, s32 trig);
 s32 Options_ControllerSetup(void);
 s32 Pause_BowlTop5(s16 trig);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 Pause_BowlOptions(u16 held, s16 trig);
+#else
 s32 Pause_BowlOptions(s16 held, s16 trig);
+#endif
 void func_003BB890(s32 a, s32 x, s32 y, s32 b);
 void *memset(void *p, s32 c, u32 n);
 

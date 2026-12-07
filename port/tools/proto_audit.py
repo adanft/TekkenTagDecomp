@@ -75,10 +75,15 @@ class Types:
     def __init__(self):
         self.td = {"f32": "F", "f64": "D", "s64": "L", "u64": "L", "s128": "Q", "u128": "Q"}
         self.td.update({n: "I" for n in ("s8", "u8", "s16", "u16", "s32", "u32")})
+        self.wd = {"s8": "s8", "u8": "u8", "s16": "s16", "u16": "u16"}  # narrow integer typedefs -> width
 
     def scan(self, text):
         for m in re.finditer(r"\btypedef\s+([^;{}]*?)\s*\b(\w+)\s*;", text):
             base, name = m.group(1), m.group(2)
+            if name not in self.wd:
+                w = self.width(base)
+                if w:
+                    self.wd[name] = w
             if name not in self.td:
                 c = self.classify(base)
                 if c:
@@ -123,6 +128,26 @@ class Types:
             if w in self.td:
                 return self.td[w]
             return None
+        return None
+
+
+    def width(self, t):
+        """"s8" / "u8" / "s16" / "u16" / "u1" for a narrow integer type (name included or not), else None."""
+        t = re.sub(r"__attribute__\s*\(\(.*?\)\)", "", t).strip()
+        if "(" in t or "*" in t or "[" in t:
+            return None
+        words = re.findall(r"\w+", t)
+        sign = "u" if "unsigned" in words else "s"
+        if "char" in words:
+            return sign + "8"
+        if "short" in words:
+            return sign + "16"
+        if "_Bool" in words:
+            return "u1"
+        for w in words:
+            if w in QUALIFIERS:
+                continue
+            return self.wd.get(w)
         return None
 
 
@@ -209,6 +234,7 @@ def collect(path, flags, types, decls, calls):
         if re.search(r"\bstatic\b", ret):
             key = f"{name}@{norm_origin(str(path))}"  # one per file
         decls[key].append(Decl(name, rc, params, o, n, end == "{", m.group(0).strip()))
+        decls[key][-1].rwidth = types.width(ret + star)
     # Text_Printf calls (any TU): (origin, line, args)
     for m in re.finditer(r"\bText_Printf\s*\(", body):
         i, depth = m.end(), 1
@@ -335,7 +361,28 @@ def fmt_lay(lay):
     return "(" + ",".join(c[:1] if not c.startswith("S:") else c for c in lay) + ")" if lay else "(void)"
 
 
-SEVERITY = ["fewer", "swap", "halves", "layout", "unprototyped", "variadic", "return", "extra", "class"]
+SEVERITY = ["fewer", "swap", "halves", "width", "layout", "unprototyped", "variadic", "return", "extra", "class"]
+
+
+def widths(d):
+    ps = d.params.strip()
+    if ps in ("", "void"):
+        return ()
+    return tuple(TYPES.width(p) if p != "..." else None for p in split_params(ps))
+
+
+def compare_widths(ref, d):
+    """None when every integer argument and the result have the same width and sign, else the text. x86-64 passes an
+    8- or 16-bit argument in a whole register: System V callers extend it to 32 bits (and clang's callees rely on it),
+    Windows callers leave the upper bits as they were. A narrow type on one side only reads another value on Linux
+    and on Windows (func_00362E90's count: u8 in the callers' prototype, s32 in its definition, a netplay desync)."""
+    a, b = widths(ref), widths(d)
+    if len(a) != len(b):
+        return None  # a layout difference, reported as such
+    diff = [f"arg {i + 1} {y or 'int'} against {x or 'int'}" for i, (x, y) in enumerate(zip(a, b)) if x != y]
+    if getattr(ref, "rwidth", None) != getattr(d, "rwidth", None) and "void" not in (ref.ret, d.ret):
+        diff.append(f"result {getattr(d, 'rwidth', None) or 'int'} against {getattr(ref, 'rwidth', None) or 'int'}")
+    return ", ".join(diff) or None
 
 
 def main():
@@ -377,6 +424,10 @@ def main():
             r = compare(ref, d)
             if r:
                 findings[r[0]].append((name, d, ref, base, r[1]))
+            elif ref.ret in ("I", "void") or d.ret in ("I", "void"):
+                w = compare_widths(ref, d)
+                if w:
+                    findings["width"].append((name, d, ref, base, w))
 
     strings = rodata_strings()
     fmt_bad = []

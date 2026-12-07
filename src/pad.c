@@ -29,7 +29,12 @@ s32 scePadSetActAlign(s32 port, s32 slot, const u8 *data);
 s32 scePadInfoPressMode(s32 port, s32 slot);
 s32 scePadEnterPressMode(s32 port, s32 slot);
 u16 Pad_GetExtraButtons(s32 port, u8 *rdata);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003BA830(s16 port, s32 ready);
+#else
 void func_003BA830(s32 port, s32 ready);
+#endif
 void func_003BA938(s32 oldMultitap, s32 multitap);
 
 typedef struct {

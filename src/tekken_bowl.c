@@ -234,7 +234,12 @@ void func_0035C8D0(Fighter *f, s32 character, s32 costume);
 void func_003ADB98(Fighter *f);
 void func_00368168(Fighter *f);
 void Tag_SetCounter(s32 side, s32 state);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00367310(s32 slot);
+#else
 s32 func_00367310(s16 slot);
+#endif
 void func_003AF540(Fighter *f, s32 a, s32 b);
 void func_003AFDA8(s32 side, s32 slot, s32 b);
 void Fx_LoadFighterTex(Fighter *f);
@@ -270,7 +275,12 @@ typedef struct {
     u8 unk11;
 } BowlName;
 extern BowlName D_01FC6368[2];
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void NameEntry_Init(BowlName *p, u16 a, u16 b, u16 c);
+#else
 void NameEntry_Init(BowlName *p, s32 a, s32 b, s32 c);
+#endif
 s32 func_003AFFB8(s32 i, s32 a);
 void Bowl_ResetPins(void);
 void func_003E92E0(s16 *p, s32 n);
@@ -427,7 +437,12 @@ extern const char D_005239A8[];
 void Bgm_SetVolumeFade(s32 vol, s32 frames);
 extern const u8 D_00523C00[][2];
 extern const BowlPlayer D_00523C10[];
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003D01C0(u8 *dst, u32 i);
+#else
 void func_003D01C0(u8 *dst, u8 i);
+#endif
 extern const char *D_005F69D8[];
 extern s32 D_005F69E0[];
 extern s32 D_005F69E8[];
@@ -535,7 +550,12 @@ extern const u8 D_005236A0[][8];
 /* drafts (NON_MATCHING) */
 void func_003E9C58(Fighter *arg0, void *arg1);
 void func_003EA978(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003EAF78(Fighter *arg0, s16 *arg1, int arg2, int arg3);
+#else
 void func_003EAF78(Fighter *arg0, s16 *arg1, s16 arg2, s16 arg3);
+#endif
 void func_003EBC98(void *arg0);
 void func_003EEF00(void);
 void func_003EF8B0(BowlPlayer *p);
@@ -4764,7 +4784,12 @@ INCLUDE_RODATA("asm/nonmatchings/tekken_bowl", D_00523BF0);
  * two word pairs to its stack. */
 void Ui_DrawWindow(s32 x, s32 y, s32 w, s32 h, s32 z, u32 c0, u32 c1);
 void func_003BB890(s32 which, s32 x, s32 y, s32 c);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003E08D0(s16 a);
+#else
 void func_003E08D0(s32 a);
+#endif
 /* The bowling options window: HELP MESSAGES, SPECIAL EFFECTS, JUKEBOX (the track's title, or OFF) and EXIT, the
  * cursor row highlighted with its arrows, and the help line of rows 0-2. */
 void func_003F1968(s32 a) {

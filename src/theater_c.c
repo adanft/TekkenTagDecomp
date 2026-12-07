@@ -25,7 +25,12 @@ typedef struct {
 extern ThJoints D_0046B010[];
 extern f32 D_004334C0[4][4];
 
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_003B87F8(s32 id);
+#else
 s32 func_003B87F8(s16 id);
+#endif
 void sceVu0CopyMatrix(void *dst, void *src);
 void sceVu0MulMatrix(void *m0, void *m1, void *m2);
 void func_00349D70(void *dst, void *src);

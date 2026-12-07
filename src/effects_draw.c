@@ -346,8 +346,18 @@ typedef struct {
 extern s16 gMode;
 extern u8 D_0043B800[];
 extern u32 D_00437CC0[];
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+FxTexTbl *func_003AF528(s32 ch);
+#else
 FxTexTbl *func_003AF528(s16 ch);
+#endif
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+u32 *func_00367270(s32 ch);
+#else
 u32 *func_00367270(s16 ch);
+#endif
 
 void func_003A88A0(Fighter *f);
 

@@ -86,7 +86,12 @@ s32 func_00374C60(s32 id, s32 player);
 s32 abs(s32 x);
 void *func_003462F0(s32 side);
 s32 func_00346310(s32 side);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_0035BF10(s16 a, s16 b, Unk8A7AB0 *p, s32 d);
+#else
 void func_0035BF10(s32 a, s32 b, Unk8A7AB0 *p, s32 d);
+#endif
 void func_00378078(Unk8A7AD0 *p);
 
 void func_00376C30(void) {

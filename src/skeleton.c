@@ -89,10 +89,20 @@ void Skel_Update(Fighter *f);
 void func_00365108(Fighter *f, GteSVector *r);
 u8 func_003A9520(void);
 void func_00349EE0(FMatrix m, f32 *r);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s16 func_003A0340(Fighter *f, s16 y);
+#else
 u16 func_003A0340(Fighter *f, s32 y);
+#endif
 void func_00364F38(Fighter *f);
 void func_003986D8(GteSVector *r, GteMatrix *m);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_003AE6C0(s16 character);
+#else
 s32 func_003AE6C0(s32 character);
+#endif
 void func_0039BFB0(GteMatrix *m, GteVector *v);
 void Skel_GetPoseAngles(s32 j, GteSVector *r);
 void Skel_RotMatrixFromAngles(GteSVector *r, GteMatrix *m);
@@ -103,7 +113,12 @@ void func_0034C508(Fighter *f, s32 j);
 void Tag_SetCounter2(s32 a, s32 b);
 void Skel_ProjectJoints(Fighter *f);
 void func_0034FD10(GteMatrix *cam, GteMatrix *m);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00398600(s32 x, s16 y, s16 z, s16 *out);
+#else
 s32 func_00398600(s32 x, s32 y, s32 z, s16 *out);
+#endif
 GteVector *Gte_ApplyMatrix(GteMatrix *m, GteSVector *v, GteVector *out);
 GteMatrix *Gte_CompMatrix(GteMatrix *m0, GteMatrix *m1, GteMatrix *m2);
 GteMatrix *Gte_RotMatrixXYZ(GteSVector *r, GteMatrix *m);

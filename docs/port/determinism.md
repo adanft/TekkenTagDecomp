@@ -271,7 +271,7 @@ same VBlanks from the same state.
    recorded sessions, its state parts from the default build's at VBlank 490 of one and 630 of the other, so the game
    reads more locals it never set; the only difference between the two builds is that fill, so zeroing covers them.
    The reference hashes did not move (idle, fight, cheat). What it does not cover: reads past a local, the host's
-   registers, a narrow argument's upper bits. Zeroing moved the frames, and that brought out undefined
+   registers, a narrow argument's upper bits (below). Zeroing moved the frames, and that brought out undefined
    behaviour the original got away with: `Mode_EnterTheater` (`theater.c`) reads `t.id[40]` of a 40-byte copy (clang
    then made its loop endless: a crash entering the theater), `func_00350C40` (`scene3d_c.c`) reads its `s32 tri[6][4]`
    as `u128` with only 4-byte alignment (an aligned vector load faulted on Windows in a fight). Both fixed under
@@ -280,7 +280,20 @@ same VBlanks from the same state.
    fight, the theater, the two recorded sessions and four generated `net_cross` sessions found two more indexes past
    a declared bound, now declared with their real bound under `PORT`: `D_005F5CB0` in `modes.c` (read with the side of a
    port no player holds, -1) and `D_008791A0` in `skeleton.c` (indexed with `f->unk20`).
-5. **Stack protector.** The port's code is built with `-fno-stack-protector` (`toolchain.py`): its frames are on the EE
+5. **Integer widths across a call.** x86-64 passes an 8- or 16-bit argument in a whole register: System V callers
+   extend it (and clang's callees rely on that), Windows callers leave the upper bits. A declaration whose argument
+   or result is narrower or of another sign than the definition's reads other values on the two systems
+   (`func_00362E90`'s u8 count). `port/tools/proto_audit.py` reports them ("width"); the 60 it found are declared
+   like their definitions under `PORT` (the matching build keeps the original declarations). A call with no
+   prototype passed the game's 4-byte pointers as they are while the definition takes 8-byte ones: a register
+   zero-extends them, a stack slot (from the 5th argument on Windows, the 7th on Linux) keeps a stale upper half
+   (`func_00350C40` -> `func_00350080`'s 6th pointer, `0x3F800000_01FFF870`: a fault on Windows in a generated
+   session); `ptr32.py` now widens a pointer passed to an unprototyped function, as it did for variadic ones.
+   `port/tools/ir_abi.py` checks every call between the game's functions in the built IR (the types the compiler
+   actually passes against the definition's: narrow values, 4-byte values in 8-byte stack slots, missing
+   arguments); it found five more narrow declarations and `func_00380560`'s missing argument, and reports none now
+   for the Linux and the Windows build.
+6. **Stack protector.** The port's code is built with `-fno-stack-protector` (`toolchain.py`): its frames are on the EE
    stack at the boundary, and a fresh process has another canary.
 
 Results (sw): `TTT_SYNCTEST=4` over the whole idle run and `TTT_SYNCTEST=1` over 600 VBlanks of the scripted fight

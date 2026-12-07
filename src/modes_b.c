@@ -272,7 +272,12 @@ s32 func_003BFEA0(s32 bit);
 void func_003B0358(void);
 s16 func_003B0348(void);
 void func_003B0380(s32 side);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_003B0378(s16 a);
+#else
 void func_003B0378(s32 a);
+#endif
 void func_003BFE78(s32 a);
 void Unlock_ApplyAll(void);
 void func_003B4B18(void);

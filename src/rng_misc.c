@@ -67,7 +67,12 @@ void func_003ADA28(u8 *a, u8 *b, u32 *out);
 s32 CharSet_Count(u32 *set);
 s32 func_003ADA08(u32 *set, s32 i);
 s32 func_003AE3C0(Fighter *f);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_003AD8E0(s16 x);
+#else
 s16 func_003AD8E0(s16 x);
+#endif
 void func_00366380(Fighter *o);
 void CharSet_Clear(void *set);
 void func_003AD910(void *set, s32 i);

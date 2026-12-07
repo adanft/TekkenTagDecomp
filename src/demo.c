@@ -205,7 +205,12 @@ void func_003DBCF0(s32 x, s32 y, s32 w, s32 h, s32 z, u32 color);
 void func_003BF180(void *g);
 s32 func_003CF230(s32 chr, s32 costume);
 void func_003CBFB8(s32 kind, s32 x, s32 y, s32 sz);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_003AFFB8(s32 side, s32 chara);
+#else
 s32 func_003AFFB8(s32 side, s16 chara);
+#endif
 void func_003DC9C8(s32 side, s32 v);
 void func_003DE850(s32 side, struct DemoImg *img);
 void func_003DEC20(void);
@@ -616,8 +621,18 @@ void func_003DD8E8(void *m, void *r, f32 k) {
  * and the upper body got garbage translations). Stack layout and register allocation not compared. */
 void Mtx_Unit(void *);
 void *func_00364298(void *);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_003B87B0(s32);
+#else
 s32 func_003B87B0(s16);
+#endif
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_003B87F8(s32);
+#else
 s32 func_003B87F8(s16);
+#endif
 void sceVu0InterVector(void *d, void *a, void *b, f32 t);
 s32 sceVu0MulVector(void *, void *, f32 *);
 extern u8 D_0046AFD0[];

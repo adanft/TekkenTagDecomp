@@ -473,15 +473,35 @@ void func_0035C8D0(Fighter *f, s32 character, s32 costume);
 void func_00367450(Fighter *f);
 void func_003420C8(s32 n);
 void func_00368168(Fighter *f);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00367310(s32 slot);
+#else
 s32 func_00367310(s16 slot);
+#endif
 void func_003AF540(Fighter *f, s32 a, s32 b);
 void func_003AFDA8(s32 side, s32 slot, s32 b);
 s16 func_00368288(s16 n);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00367938(s32 n);
+#else
 void func_00367938(u16 n);
+#endif
 void func_003645D8(s32 n);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00340070(u32 n);
+#else
 void func_00340070(u16 n);
+#endif
 void Wind_Init(s32 stage);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00366DB0(s32 n);
+#else
 void func_00366DB0(u16 n);
+#endif
 void func_00363618(void);
 void func_0038D508(void);
 void func_00373380(Fighter *f);
@@ -1091,7 +1111,12 @@ void func_00343F88(void);
 void func_003533F8(s32 n);
 void func_003B8ED8(void);
 void func_003753D0(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_00378368(s32 a, s16 b, s16 c);
+#else
 void func_00378368(s32 a, s32 b, s32 c);
+#endif
 void *Gte_ApplyMatrix(void *m, LtSVec *v, s32 *out);
 void func_003D2270(LtCam *cam);
 void func_003A2758(s16 kind, LtHit *p, s32 flag, f32 f);

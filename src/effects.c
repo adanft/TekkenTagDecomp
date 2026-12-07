@@ -199,7 +199,12 @@ void sceVu0ApplyMatrix(f32 *out, Vu0Matrix m, f32 *v);
 void sceVu0RotTransPers(s32 *out, Vu0Matrix m, f32 *v, s32 mode);
 
 f32 Fx_RandFloat(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void *Fx_GetBankEntry(void *bank, u32 i);
+#else
 void *Fx_GetBankEntry(void *bank, u16 i);
+#endif
 void Wind_Sample(f32 x, f32 y, f32 z, f32 *out);
 void func_00346600(void);
 
@@ -353,10 +358,20 @@ f32 Fx_RandFloat(void);
 void func_003A05F8(Effect *e);
 void func_003A06F0(Effect *e);
 void func_003A2470(f32 *pos);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+void func_0035BF10(s16 a, s16 b, HitRec *p, s32 d);
+#else
 void func_0035BF10(s32 a, s32 b, HitRec *p, s32 d);
+#endif
 struct FighterMove *func_00368248(s32 id);
 s32 func_003ABCC0(void);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+FxKind *func_00347730(s16 id);
+#else
 FxKind *func_00347730(s32 id);
+#endif
 s32 func_0035C970(u32 i);
 void Light_StartFlash(f32 *pos, u8 *rgb);
 /* Update callback: the glow on a fighter's body part (e->unk1A: bit of D_005F6CF0 / D_005F6CF4 set by
@@ -369,7 +384,12 @@ void func_003A3FC0(Effect *e);
 void func_003A4128(Effect *e);
 Fx3B87B0 *func_003B87B0(s32 id);
 void sceVu0ApplyMatrix(f32 *out, Vu0Matrix m, f32 *v);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00365AC0(Fighter *f, s32 a);
+#else
 s32 func_00365AC0(Fighter *f, s16 a);
+#endif
 
 /* The special hit flash of func_003A2BC0: effect kind 0x22, bank 9. */
 void func_003A2E20(HitRec *p);
@@ -432,7 +452,12 @@ extern const u8 D_005198C8[];
 
 void sceVu0ApplyMatrix(f32 *out, Vu0Matrix m, f32 *v);
 void Light_StartFlash(f32 *pos, u8 *rgb);
+#ifdef PORT
+/* the definition's integer widths: Windows x64 leaves a narrow argument's upper bits (proto_audit.py width) */
+s32 func_00346378(s32 side);
+#else
 u16 func_00346378(s32 side);
+#endif
 void func_00346330(s32 side);
 s32 func_003ABCD0(void);
 f32 *func_0034CB88(s32 i, s32 j);
