@@ -4799,6 +4799,17 @@ void func_003959C8(Fighter *a, Fighter *b, s32 a2) {
     s32 n;
     s32 k;
     s32 v[12];
+#ifdef PORT
+    /* func_0035B690 fills words 0-2 and 5-7 only and func_0035B858 copies 9 into D_00415808: the stale
+       stack words 3, 4 and 8 of the original follow the host's frames (as in func_003D2818; the Windows program
+       parted from the Linux one there in a netplay session, docs/port/determinism.md) */
+    {
+        s32 z_;
+        for (z_ = 0; z_ < 12; z_++) {
+            v[z_] = 0;
+        }
+    }
+#endif
 
     k = d;
     if (k == 0) {
@@ -4837,6 +4848,17 @@ extern s32 D_004333D4[]; /* D_004333D4[0] read by its own symbol */
 
 void func_00395BF0(Fighter *f) {
     s32 v[12];
+#ifdef PORT
+    /* the words 0-2 and 5-7 are set below and func_0035B858 copies 9 into D_00415808: the stale
+       stack words 3, 4 and 8 of the original follow the host's frames (as in func_003D2818; the Windows program
+       parted from the Linux one there in a netplay session, docs/port/determinism.md) */
+    {
+        s32 z_;
+        for (z_ = 0; z_ < 12; z_++) {
+            v[z_] = 0;
+        }
+    }
+#endif
     s32 off = D_005F6C58 - 0x400;
 
     v[0] = 0x400;

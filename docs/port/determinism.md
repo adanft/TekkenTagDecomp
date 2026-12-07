@@ -204,9 +204,27 @@ Checked: a build with 4 KB of padding in the game's code (every game function mo
 final hashes as the build without, over the idle run and the scripted fight; `TTT_SELFTEST=state` checks the rule on
 the two callbacks. The hash does not depend on the GS thread modes (`TTT_GS_THREADS`, `TTT_GS_ASYNC`).
 
-Values (sw, `TTT_SEED=1 TTT_MOVIES=0`, empty card): the 2551-VBlank idle run ends with `hash 0xa433b313229c1407`
+Values (sw, `TTT_SEED=1 TTT_MOVIES=0`, empty card): the 2551-VBlank idle run ends with `hash 0x7e36a871c780d07e`
 (17 frames unchanged), the scripted fight of `tests/test_port_input.py` (1451 VBlanks, software and GL) with
-`0xce7b9a0bae89bdfa`. Before 2d1fd91 (v0.1.7) they were `0x90d60983435aa33b` and `0xfa64e7b274d7c846`: a VU MAC queue
+`0xf0fcfd6a21500805`, on Linux and on Windows alike (the fight at each of its VBlanks). Before v0.1.8 they were
+`0xa433b313229c1407` and `0xce7b9a0bae89bdfa`, the regions in their registration order (above). The Windows program
+then parted from the Linux one in the fight at two places, both fixed under `PORT`: `theater_c.c` `func_003564C8`
+passes an uninitialised `Vu0Matrix m[2]` as the screen matrix of `func_00349C50` (the joints' screen rows were stale
+host stack bytes times the world matrix until `func_003478F0` recomputed them, VBlank 343: zeroed), and
+`battle_flow.c` / `tekken_bowl.c` declared `func_00362E90`'s s32 count as `u8`, so the register's upper bits were the
+host ABI's (System V callers extend a `u8`, Windows x64 kept the rest of the move event's word: 0x1808 for 8 at
+VBlank 1056: declared s32 and masked by the caller). A drawn Linux / Windows netplay session then reported a desync
+(VBlank 8340 of a recorded session; the recording replayed alike offline on both, and in a lockstep session the
+Windows side parted at VBlank 8334): the camera position `D_00415808` words 3, 4 and 8, which `func_0035B858` copies
+from a local `key` / `v[12]` that `func_0035B690` (or the caller) fills only at 0-2 and 5-7. `func_003D2818` already
+zeroed its array under `PORT`; `model_anim.c` `func_003D0748`, `func_003D0A38`, `func_003D2330` and `stage.c`
+`func_003959C8`, `func_00395BF0` now do too (the session then ends alike on both sides, lockstep and with rollbacks).
+The next live session parted at VBlank 10920 (offline at 10861): `model_anim.c` `func_003D1468` copies its local
+`DrawCtx` whole into the draw pool `D_01FADC10` through `Model_QueueDraw`, but never sets `m3` and sets `m4` only for
+kind-3 parts, and stores `v[3]` as the depth key in `D_01FB6110` for the lists (0, 2) that leave `v` unset: both
+zeroed. Found with `TTT_HASH_EVERY=1` on both, `TTT_HASH_DUMP` at the
+first VBlank that differs and `perf record -e mem:<addr>/<len>:w:u` (hardware write breakpoints, through every EE
+RAM view) for the writer; neither changed a Linux hash. Before 2d1fd91 (v0.1.7) they were `0x90d60983435aa33b` and `0xfa64e7b274d7c846`: a VU MAC queue
 entry now keeps only its dest lanes, the others 0 (never read: `port/src/vu_micro.h`), and the VU0 pipeline region
 (`vu0.pipe`) is the only region hash that changed (`TTT_HASH_REGIONS=1`; same spin, cycles and pictures). Before v0.1.3 they were `0x61dc0b370ff7019b` and `0xa1623a6d44cb57a6`: the music stream
 voices' repeat address is hashed state, and v0.1.3 restores it after each buffer fill ([sound.md](sound.md) "Stream

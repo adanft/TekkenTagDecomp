@@ -396,6 +396,17 @@ void func_003D0748(Fighter *a, Fighter *b) {
     s32 *pos;
     s32 n;
     s32 key[12];
+#ifdef PORT
+    /* func_0035B690 fills words 0-2 and 5-7 only and func_0035B858 copies 9 into D_00415808: the stale
+       stack words 3, 4 and 8 of the original follow the host's frames (as in func_003D2818; the Windows program
+       parted from the Linux one there in a netplay session, docs/port/determinism.md) */
+    {
+        s32 z_;
+        for (z_ = 0; z_ < 12; z_++) {
+            key[z_] = 0;
+        }
+    }
+#endif
     GteVector v;
     GteSVector rot;
     GteMatrix m;
@@ -470,6 +481,17 @@ void func_003D0A38(Fighter *a, Fighter *b) {
     Fighter *fb;
     s32 *pos;
     s32 key[12];
+#ifdef PORT
+    /* func_0035B690 fills words 0-2 and 5-7 only and func_0035B858 copies 9 into D_00415808: the stale
+       stack words 3, 4 and 8 of the original follow the host's frames (as in func_003D2818; the Windows program
+       parted from the Linux one there in a netplay session, docs/port/determinism.md) */
+    {
+        s32 z_;
+        for (z_ = 0; z_ < 12; z_++) {
+            key[z_] = 0;
+        }
+    }
+#endif
 
     r = &D_00520C40[D_00520F88[D_005F6ED0][D_005F6ED4]];
     fb = a->unkB4 < 0 ? b : a;
@@ -746,6 +768,14 @@ void func_003D1468(ModelNode *n) {
     DrawCtx ctx;
     s32 i;
 
+#ifdef PORT
+    /* ctx.m3 is never set and ctx.m4 only for kind-3 parts, but Model_QueueDraw copies the whole context into the
+       draw pool D_01FADC10: the stale stack words of the original follow the host's frames (the Windows program
+       parted from the Linux one there in a netplay session, docs/port/determinism.md); v is only set for lists 1
+       and 3, and v[3] is the depth stored in the draw list D_01FB6110 for every list */
+    { s32 z_; for (z_ = 0; z_ < (s32)(sizeof ctx / sizeof(s32)); z_++) { ((s32 *)&ctx)[z_] = 0; } }
+    v[0] = v[1] = v[2] = v[3] = 0.0f;
+#endif
     memset(org, 0, 16);
     org[3] = 1.0f;
     Model_PushMatrix();
@@ -1168,6 +1198,17 @@ INCLUDE_RODATA("asm/nonmatchings/model_anim", D_00521140);
 void func_003D2330(Fighter *a, Fighter *b, s32 idx, s32 centre) {
     const Unk521140 *r = &D_00521140[idx];
     s32 key[12];
+#ifdef PORT
+    /* func_0035B690 fills words 0-2 and 5-7 only and func_0035B858 copies 9 into D_00415808: the stale
+       stack words 3, 4 and 8 of the original follow the host's frames (as in func_003D2818; the Windows program
+       parted from the Linux one there in a netplay session, docs/port/determinism.md) */
+    {
+        s32 z_;
+        for (z_ = 0; z_ < 12; z_++) {
+            key[z_] = 0;
+        }
+    }
+#endif
     GteVector v = { r->unkC[0], r->unkC[1], r->unkC[2], 0 };
     GteSVector rot;
     GteMatrix m;

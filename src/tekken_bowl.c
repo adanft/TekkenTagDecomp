@@ -302,7 +302,11 @@ typedef struct {
 extern BowlQuad D_0043FD10[];
 void func_003BB680(BowlQuad *q, s32 z, s32 unused);
 extern const f32 D_00523580[];
+#ifdef PORT /* s32 like its definition (battle_flow.c Fighter_RunMoveEvents says why) */
+void func_00362E90(Fighter *f, s32 a, s32 b, s32 c);
+#else
 void func_00362E90(Fighter *f, s32 a, s32 b, u8 c);
+#endif
 
 /* Bare sqrt.s as in model_anim_b.c (keeps the loads after it in place). */
 static inline f32 SqrtS(f32 x) {

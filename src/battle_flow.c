@@ -4531,7 +4531,11 @@ void func_00371258(Fighter *f);
 s32 func_0036E160(void);
 void func_003630D0(Fighter *f, s32 n);
 void func_00363110(Fighter *f, s32 n);
+#ifdef PORT /* s32 like its definition: see Fighter_RunMoveEvents */
+void func_00362E90(Fighter *f, s32 a, s32 b, s32 c);
+#else
 void func_00362E90(Fighter *f, s32 a, s32 b, u8 c);
+#endif
 
 /* The per-frame movement of both fighters after the move step (Battle_UpdateFrame step 5.5): the vertical drift of a
  * held fighter (unk8 rises by unk108 += 6 a frame), the throw slide (unkF0 1 / 2: from unkB8's frame unk19 to unk1A the
@@ -5881,7 +5885,14 @@ void func_00372BA8(Fighter *a, Fighter *b) {
 void func_0035BF70(s32 side, HitContact *c, s32 n);
 void func_003BB228(u8 side, s32 n);
 s32 func_00366540(Fighter *f, s32 a, s32 b);
+#ifdef PORT
+/* The definition (fighter_setup.c) takes an s32 count. Declared u8 here, the call leaves the register's upper bits to
+   the host ABI: the System V one clears them (n = 8, as on the EE, whose caller masks to 8 bits), the Windows x64 one
+   kept the rest of ev->unk2 (n = 0x1808 at VBlank 1056 of the scripted fight). The callers below mask it themselves. */
+void func_00362E90(Fighter *f, s32 a, s32 b, s32 c);
+#else
 void func_00362E90(Fighter *f, s32 a, s32 b, u8 c);
+#endif
 
 void Fighter_RunMoveEvents(Fighter *f) {
     struct MoveMod *ev = f->unkC0->unk20;
@@ -5941,7 +5952,7 @@ void Fighter_RunMoveEvents(Fighter *f) {
                 if (kind == 0x18) {
                     func_00362E90(f, q, func_00366540(f, 3, r), arg);
                 } else {
-                    func_00362E90(f, q, r, ev->unk2);
+                    func_00362E90(f, q, r, (u8)ev->unk2);
                 }
             } else {
                 switch (kind) {

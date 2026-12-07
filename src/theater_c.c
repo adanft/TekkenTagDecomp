@@ -40,6 +40,15 @@ void func_003564C8(u8 *f, ThPose *p) {
     u8 *a;
     u8 *b;
 
+#ifdef PORT
+    /* the original passes `m` to func_00349C50 as the screen matrix uninitialised: the joints' screen rows (FJoint m2)
+     * are stale stack bytes times the world matrix until func_003478F0 recomputes them, and those bytes follow each
+     * compiler's and system's frames (the Linux and the Windows program parted at VBlank 343 of the scripted fight).
+     * Zeroed here (docs/port/README.md gotcha 32) */
+    for (r = 0; r < (s32)(sizeof m / sizeof(u32)); r++) {
+        ((u32 *)m)[r] = 0;
+    }
+#endif
     r = func_003B87F8(*(s16 *)(f + 0x20));
     n = p->count;
     if (n >= 0x40) {
