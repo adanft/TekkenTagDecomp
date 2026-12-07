@@ -140,10 +140,11 @@ missed, or a determinism bug), and copying a 40 MB state across would hide it.
 
 ## Linux against Windows, unattended
 
-`port/tools/net_cross.py --windows <user@host> --windows-dir <folder> [--push] [--mode ...] [--runs n] [--frames n]
-[--sim ...]` plays sessions between this machine's `build/port/ttt` and the game in a Windows folder reached by SSH (a
-portable game with its disc set; `--push` copies `build/port-win64/ttt.exe` and its symbols there first), through a
-matchmaking server here, without anyone at either machine. Both play one generated recording, each its own pad: the
+`port/tools/net_cross.py --windows <user@host> --windows-dir <folder> [--a <user@host> --a-dir <folder>] [--push]
+[--mode ...] [--runs n] [--frames n] [--sim ...]` plays sessions between side A, this machine's `build/port/ttt` (or
+with `--a` the game on a second Windows machine), and side B, the game in a Windows folder reached by SSH (a portable
+game with its disc set; `--push` copies `build/port-win64/ttt.exe` and its symbols to the Windows sides first),
+through a matchmaking server here, without anyone at either machine. Both play one generated recording, each its own pad: the
 menus to a VS fight, then random fighting on both pads from `--seed` (never Start or Select) through rounds, results
 and the next character select, headless and as fast as both can (`TTT_NET_DRAW=0`, `TTT_NET_PACE_FROM=0`; `--window`
 shows both, paced). A session passes when both exit 0, both made fingerprint checks with no desync and both end with
@@ -156,16 +157,18 @@ Windows side runs as a scheduled task that may start on battery, so an SSH drop 
 |---|---|---|
 | `quick` | quick match, hole punching | a session, a direct path |
 | `relay` | quick match, `TTT_NET_PUNCH=0` on both | a session, relayed by the server on both sides |
-| `room-linux`, `room-windows` | one side creates a room, the other joins with its code; chat both ways | a session, a direct path, both chat lines arrived (UTF-8 kept) |
-| `direct-linux`, `direct-windows` | no server: one side `TTT_NET_HOST`, the other `TTT_NET_JOIN` its address | a session |
-| `refused` | Windows asks for Linux's room as another build (`TTT_NET_TEST_BUILD`) | refused (exit 4), the room waits out `TTT_NET_WAIT` (exit 3) |
-| `desync` | Windows flips a bit of its state (`TTT_NET_PERTURB`) | both stop on the desync (exit 5) and name the VBlank and region |
-| `peer-gone` | the Windows game is ended during the session | Linux stops on the lost peer (exit 3) |
-| `update` | Windows asks the server for its signed update manifest (`TTT_UPDATE_CHECK`, a fresh key) | exit 0, the manifest read |
+| `room-a`, `room-b` | A (B) creates a room, the other joins with its code; chat both ways | a session, a direct path, both chat lines arrived (UTF-8 kept) |
+| `direct-a`, `direct-b` | no server: A (B) `TTT_NET_HOST`, the other `TTT_NET_JOIN` its address | a session |
+| `refused` | B asks for A's room as another build (`TTT_NET_TEST_BUILD`) | refused (exit 4), the room waits out `TTT_NET_WAIT` (exit 3) |
+| `desync` | B flips a bit of its state (`TTT_NET_PERTURB`) | both stop on the desync (exit 5) and name the VBlank and region |
+| `peer-gone` | B's game is ended during the session | A stops on the lost peer (exit 3) |
+| `update` | B asks the server for its signed update manifest (`TTT_UPDATE_CHECK`, a fresh key) | exit 0, the manifest read |
 
 The server here hands out the manifest too, and listens on `--port` (7100), which a host firewall must let in (UDP);
-for `direct-linux` it stops and the Linux game hosts on that port instead. The games' own ports need no rule: their
-packets answer packets they sent (hole punching). The runs set `TTT_GUARD=0`: an error window would wait for a click.
+for `direct-a` with A here it stops and this game hosts on that port instead. The games' own ports need no rule: their
+packets answer packets they sent (hole punching). A Windows game hosting directly for the first time from a folder
+asks for the firewall's permission on its desktop: until someone allows it, nothing reaches it.
+(`room-linux`, `room-windows`, `direct-linux`, `direct-windows` are the older names of the A / B modes.) The runs set `TTT_GUARD=0`: an error window would wait for a click.
 
 ## Report
 
