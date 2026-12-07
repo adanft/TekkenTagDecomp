@@ -138,6 +138,18 @@ of a VBlank differ, each prints
 Nothing resyncs: a desync means the two copies are not the same simulation (a build, data or setting the handshake
 missed, or a determinism bug), and copying a 40 MB state across would hide it.
 
+## Linux against Windows, unattended
+
+`port/tools/net_cross.py --windows <user@host> --windows-dir <folder> [--push] [--runs n] [--frames n] [--sim ...]`
+plays whole sessions between this machine's `build/port/ttt` and the game in a Windows folder reached by SSH (a
+portable game with its disc set; `--push` copies `build/port-win64/ttt.exe` there first), through a matchmaking server
+here, without anyone at either machine. Both play one generated recording, each its own pad: the menus to a VS fight,
+then random fighting on both pads from `--seed` (never Start or Select) through rounds, results and the next character
+select, headless and as fast as both can (`TTT_NET_DRAW=0`, `TTT_NET_PACE_FROM=0`; `--window` shows both, paced).
+A run passes when both exit 0, both made fingerprint checks with no desync and both end with the same state hash; the
+logs, the input and both sides' recordings (replayable offline) go to `build/net-cross/`. The Windows side runs as a
+scheduled task that may start on battery, so an SSH drop does not end it.
+
 ## Report
 
 At the end of a `TTT_FRAMES` run (and before any exit on an error) each side prints:
