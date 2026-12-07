@@ -191,8 +191,10 @@ There are no official builds or keys yet: whoever distributes builds would publi
 
 - **Lobby and spectators**: no list of open rooms (codes only), no third game watching a session.
 - **NAT types**: two symmetric NATs always fall back to the relay; no port prediction, no IPv4/IPv6 mixing, no UPnP.
-- **Windows**: the overlay's restart into a session (`PlatOs_Restart`) has not been clicked through on Windows yet.
-- **Restart from the overlay** is not covered by a test (it replaces the process; the tests start sessions with the
-  variables).
+- **Windows**: the overlay's restart into a session (`PlatOs_Restart`) makes a new process, which starts its own
+  guardian; checked through `TTT_NET_TEST_RESTART`, not by a click.
+- **Restart from the overlay**: the click itself is not covered; `TTT_NET_TEST_RESTART=quick|create|join:<code>`
+  makes the buttons' call (`Port_NetRestart`) at a VBlank, which `tests/test_port_match.py` (a room, on Linux) and
+  `port/tools/net_cross.py` (`restart-*`, between Linux and Windows machines, with the guardian) use.
 - **Encryption** of the session and the chat; a reconnect after a lost path (a lost peer still ends the session).
 - **Relay-only privacy**: a mode where the server withholds the addresses from MATCH (both sides relayed).

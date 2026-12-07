@@ -163,6 +163,8 @@ Windows side runs as a scheduled task that may start on battery, so an SSH drop 
 | `desync` | B flips a bit of its state (`TTT_NET_PERTURB`) | both stop on the desync (exit 5) and name the VBlank and region |
 | `peer-gone` | B's game is ended during the session | A stops on the lost peer (exit 3) |
 | `update` | B asks the server for its signed update manifest (`TTT_UPDATE_CHECK`, a fresh key) | exit 0, the manifest read |
+| `restart-quick` | both start without a session and press the overlay's Quick match (`TTT_NET_TEST_RESTART=quick`, the button's own call), under the guardian (`TTT_GUARD=print`) | a session after both restarts, no error window |
+| `restart-room-a`, `restart-room-b` | A (B) presses Create a room, the other types the code and presses Join this room | the same |
 
 The server here hands out the manifest too, and listens on `--port` (7100), which a host firewall must let in (UDP);
 for `direct-a` with A here it stops and this game hosts on that port instead. The games' own ports need no rule: their

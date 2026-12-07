@@ -22,6 +22,10 @@ no desync, and both end with the same state hash (and what the mode checks besid
   desync          B flips a bit of its state (TTT_NET_PERTURB): both report the desync and stop (exit 5)
   peer-gone       B's game is ended in the middle of the session: A stops on the lost peer (exit 3)
   update          B's game asks this machine's server for its signed update manifest (TTT_UPDATE_CHECK)
+  restart-quick   both games start without a session and press the overlay's Quick match (TTT_NET_TEST_RESTART: the
+                  same call as the button), which starts each again in a session; the guardian on (TTT_GUARD=print)
+  restart-room-a  A presses Create a room, B types A's code and presses Join this room
+  restart-room-b  the same with the sides swapped
 (room-linux, room-windows, direct-linux, direct-windows: the older names of room-a, room-b, direct-a, direct-b.)
 
     python3 port/tools/net_cross.py --windows player@192.0.2.20 --windows-dir 'C:\\Users\\me\\TTT' [--push]
@@ -50,7 +54,8 @@ IDLE = "80808080"
 SQUARE, TRIANGLE, CROSS, CIRCLE = 0x0080, 0x0010, 0x0040, 0x0020
 L1, R1 = 0x0004, 0x0008
 UP, RIGHT, DOWN, LEFT = 0x1000, 0x2000, 0x4000, 0x8000
-MODES = ("quick", "relay", "room-a", "room-b", "direct-a", "direct-b", "refused", "desync", "peer-gone", "update")
+MODES = ("quick", "relay", "room-a", "room-b", "direct-a", "direct-b", "refused", "desync", "peer-gone", "update",
+         "restart-quick", "restart-room-a", "restart-room-b")
 OLD_NAMES = {"room-linux": "room-a", "room-windows": "room-b", "direct-linux": "direct-a", "direct-windows": "direct-b"}
 # (Windows: the game's environment comes through the system's code page, so its test line stays ASCII; the Linux line's
 # accents check that UTF-8 arrives whole on Windows)
@@ -243,6 +248,16 @@ class Windows:
     def kill(self):
         ssh(self.target, "taskkill /f /im ttt.exe", check=False)
 
+    def wait_gone(self, timeout):
+        """Until no ttt.exe runs (a restart into a session goes on in a new process after the first one ended)."""
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            out = ssh(self.target, 'tasklist /fi "imagename eq ttt.exe" /nh', check=False)
+            if "ttt.exe" not in out:
+                return True
+            time.sleep(3)
+        return False
+
     def fetch(self, run):
         for name, local in (("net-cross.log", f"{self.tag}.log"), ("net-cross-rec.txt", f"rec-{self.tag}.txt")):
             try:
@@ -304,6 +319,9 @@ class Linux:
 
     def fetch(self, run):
         return self.log()
+
+    def wait_gone(self, timeout):
+        return True
 
     def push(self):
         pass
@@ -392,6 +410,27 @@ def one_run(args, ctx, mode, n):
             jenv["TTT_NET_ROOM"] = m.group(1)
             J.start(run, jenv, inp if session else None)
             started_a = started_b = True
+    elif mode.startswith("restart-"):
+        for e in (aenv, benv):
+            e.update(TTT_NET_SERVER=server, TTT_GUARD="print")
+        if mode == "restart-quick":
+            benv["TTT_NET_TEST_RESTART"] = aenv["TTT_NET_TEST_RESTART"] = "quick"
+            B.start(run, benv, inp)
+            wait_for(B.log, r"waiting in the quick-match queue", 90)
+            A.start(run, aenv, inp)
+            started_a = started_b = True
+        else:
+            C, J = (A, B) if mode == "restart-room-a" else (B, A)
+            cenv, jenv = (aenv, benv) if C is A else (benv, aenv)
+            cenv["TTT_NET_TEST_RESTART"] = "create"
+            C.start(run, cenv, inp)
+            m = wait_for(C.log, r"ttt: net: room (\w+): waiting", 90)
+            started_a, started_b = (C is A), (C is B)
+            checks.append(("the room's code was given", m is not None))
+            if m is not None:
+                jenv["TTT_NET_TEST_RESTART"] = f"join:{m.group(1)}"
+                J.start(run, jenv, inp)
+                started_a = started_b = True
     elif mode in ("direct-a", "direct-b"):
         H, J = (A, B) if mode == "direct-a" else (B, A)
         henv, jenv = (aenv, benv) if H is A else (benv, aenv)
@@ -412,6 +451,10 @@ def one_run(args, ctx, mode, n):
     wrc = B.wait(30 if mode == "peer-gone" else args.timeout) if started_b else None
     if not isinstance(A, Linux) and started_a and rc is None:
         rc = A.wait(60)
+    if mode.startswith("restart-"):  # (Windows: the first process ends at the restart; the session goes on)
+        for side, started in ((A, started_a), (B, started_b)):
+            if started:
+                side.wait_gone(args.timeout)
     secs = time.time() - t0
     alog, blog = A.fetch(run), B.fetch(run)
     la, lb = parse(alog), parse(blog)
@@ -422,6 +465,10 @@ def one_run(args, ctx, mode, n):
                    ("both made fingerprint checks", la["checks"] > 0 and lb["checks"] > 0),
                    ("no desync", la["desyncs"] == 0 and lb["desyncs"] == 0),
                    ("the same end state", la["hash"] is not None and la["hash"] == lb["hash"])]
+    if mode.startswith("restart-"):
+        checks.append(("both pressed the button and started again in a session",
+                       all("ttt: net: starting again in a matchmaking session" in l for l in (alog, blog))))
+        checks.append(("no error window (the guardian saw normal ends)", "ttt: guard:" not in alog + blog))
     if mode == "quick" or mode.startswith("room"):
         checks.append(("a direct path", "direct" in (la["path"] or "") + (lb["path"] or "")))
     if mode == "relay":

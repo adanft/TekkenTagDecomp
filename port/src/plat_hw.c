@@ -531,6 +531,7 @@ void Port_CheatReport(void);
 void Port_A11yVBlank(void); /* plat_a11y.c: T48, the game's menus and fights read for the screen reader (opt-in) */
 void Port_A11yReport(void);
 void Port_CrashVBlank(uint32_t n); /* plat_crash.c: TTT_CRASH_TEST */
+void Port_NetTestVBlank(uint32_t vb); /* plat_net.c: TTT_NET_TEST_RESTART */
 void Port_DataReport(void);        /* plat_data.c */
 
 static void vblank(void) {
@@ -543,6 +544,7 @@ static void vblank(void) {
     Port_CheatVBlank(); /* T40: the opt-in unlocks, raised again at each VBlank (off by default: nothing written) */
     Port_A11yVBlank(); /* T48: reads only; nothing when off */
     Port_CrashVBlank((uint32_t)sVBlanks); /* T41: the crash test's fault, when TTT_CRASH_TEST asks for one */
+    Port_NetTestVBlank((uint32_t)sVBlanks); /* the overlay's netplay buttons, when TTT_NET_TEST_RESTART asks */
     if (sTimeFrom != 0 && sVBlanks == sTimeFrom) {
         Gs_Finish();
         sTimeT0 = host_ns();

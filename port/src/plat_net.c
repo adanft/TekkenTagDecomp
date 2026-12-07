@@ -56,6 +56,8 @@
  *   TTT_NET_PUNCH=0               no direct attempt: relayed at once (net.punch)
  *   TTT_NET_PORT=<n>              the local UDP port (default any)
  *   TTT_NET_CHAT=<text>[|<text>]  lines sent as soon as the session is on (tests)
+ *   TTT_NET_TEST_RESTART=quick|create|join:<code>[@<vblank>]  at that VBlank (default 60) of a run without a session,
+ *                                 what the overlay's netplay buttons do: the restart into one (tests)
  *   TTT_UPDATE_CHECK=1            ask the server for its update manifest, report, exit (net.update_key)
  *
  * Everything here runs at the VBlank boundary (plat_state.c, on its service stack) or in plat_pad.c's VBlank (off the
@@ -2172,6 +2174,43 @@ int Port_NetRestart(int mode, const char *code) {
 #endif
     PlatOs_Restart(sArgv); /* (from boot: a session plays the same simulation from the start on both sides) */
     return 0;
+}
+
+/* TTT_NET_TEST_RESTART (tests): the overlay's buttons at a VBlank, the same call (Port_NetRestart: Quick match 3,
+   Create a room 1, Join this room 2 with the code), from plat_hw.c's VBlank. The restarted program has a session, so
+   it does not restart again. */
+void Port_NetTestVBlank(uint32_t vb) {
+    static int mode = -1;
+    static uint32_t at = 60;
+    static char code[16];
+    if (mode < 0) {
+        const char *e = getenv("TTT_NET_TEST_RESTART"), *a;
+        mode = 0;
+        if (e == NULL || *e == 0) {
+            return;
+        }
+        a = strchr(e, '@');
+        if (strncmp(e, "quick", 5) == 0) {
+            mode = 3;
+        } else if (strncmp(e, "create", 6) == 0) {
+            mode = 1;
+        } else if (strncmp(e, "join:", 5) == 0) {
+            mode = 2;
+            snprintf(code, sizeof code, "%.*s", (int)(a != NULL ? a - (e + 5) : (long)strlen(e + 5)), e + 5);
+        }
+        if (a != NULL) {
+            at = (uint32_t)strtoul(a + 1, NULL, 10);
+        }
+    }
+    if (mode > 0 && vb == at && Port_NetCanRestart()) {
+        printf("ttt: net: test: the overlay's %s button at vblank %u\n",
+               mode == 3 ? "Quick match" : mode == 1 ? "Create a room" : "Join this room", (unsigned)vb);
+        if (!Port_NetRestart(mode, code)) {
+            printf("ttt: net: test: no restart (no server set, or already in a session)\n");
+        }
+        fflush(stdout);
+        mode = 0;
+    }
 }
 
 /* ---------------------------------------------------------------------------------------------- TTT_SELFTEST=net */

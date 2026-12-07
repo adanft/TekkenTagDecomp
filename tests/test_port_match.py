@@ -394,6 +394,21 @@ class Sessions(unittest.TestCase):
         self.assertIn("chat 1 sent (1 acknowledged), 2 received", h[1])
         self.assertRegex(srv.out, r"relayed 0 / 0 bytes")
 
+    def test_overlay_buttons_restart_into_a_room(self):
+        """The overlay's netplay buttons (TTT_NET_TEST_RESTART makes the same call at VBlank 60 of a run without a
+        session): Create a room starts the first game again in a room of its own, Join this room starts the second
+        again with that code; both under the guardian (TTT_GUARD=print), which sees two normal ends."""
+        with Server("--verbose") as srv:
+            h, j = run_match(srv, {"TTT_NET_TEST_RESTART": "create", "TTT_GUARD": "print"},
+                             {"TTT_NET_TEST_RESTART": "join:{code}", "TTT_GUARD": "print"})
+        self.assert_session(h, j)
+        self.assertIn("ttt: net: test: the overlay's Create a room button at vblank 60", h[1])
+        self.assertIn("ttt: net: test: the overlay's Join this room button at vblank 60", j[1])
+        for out in (h[1], j[1]):
+            self.assertEqual(out.count("ttt: net: starting again in a matchmaking session"), 1)
+            self.assertIn("ttt: guard search: ", out)
+            self.assertNotIn("ttt: guard: ", out)
+
     def test_quick_match_forced_relay(self):
         """The quick match with hole punching off on both sides (TTT_NET_PUNCH=0): every packet goes through the
         server's relay, and the session ends in the same state on both sides."""
