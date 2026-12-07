@@ -137,7 +137,8 @@ Linux and Windows archives, with no game data): [release.md](release.md).
   `build/port/ttt`; the 32-bit gcc build, the default until then, is `TTT_CC=gcc` (`build/port-gcc/ttt`). The three
   builds give the same state hashes, pictures and sound.
 - `TTT_CC=win64` (T42 b7, [windows.md](windows.md)): the x86-64 program for Windows, cross-built on Linux with clang
-  and mingw-w64 into `build/port-win64/ttt.exe`. It compiles and links; it has not been run yet (no Windows, no Wine).
+  and mingw-w64 into `build/port-win64/ttt.exe`. It runs on Windows 10 and 11 with the Linux program's states, and
+  plays netplay against it ([netplay.md](netplay.md) "Linux against Windows, unattended").
 - Releases (T44, [release.md](release.md)): `port/tools/release.py` packages the Linux and Windows programs, the
   translations, the licences and a player README into `dist/`, checks that no archive holds game data, and writes
   `SHA256SUMS`; `ttt --version` prints the build and the languages found.

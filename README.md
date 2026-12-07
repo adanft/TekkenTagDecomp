@@ -20,30 +20,32 @@ repository contains **no game data**: you need your own copy of the game.
   - keyboard and up to four gamepads, remappable, with vibration ([input](docs/port/input.md));
   - a settings overlay on F1, a fast-forward key and a setup screen that checks your disc on the first run
     ([settings](docs/port/settings.md), [install](docs/port/install.md));
-  - rollback netplay over UDP and an optional self-hosted matchmaking server ([netplay](docs/port/netplay.md),
+  - **online play**: rollback netplay over UDP between any two PCs with the same version, through an optional
+    self-hosted matchmaking server: quick match, rooms with a code, chat, a direct connection without a server, and a
+    relay when two players cannot reach each other ([netplay](docs/port/netplay.md),
     [matchmaking](docs/port/matchmaking.md));
   - texture packs in PCSX2's layout, mods (music and textures) and a cheat page ([textures](docs/port/textures.md),
     [mods](docs/port/mods.md), [cheats](docs/port/cheats.md));
   - accessibility options (interface scale, high contrast, screen reader) and translations of the port's own text
     ([accessibility](docs/port/accessibility.md), [translations](docs/port/translations.md));
-  - crash reports and a portable mode.
-- **PC port on Windows.** The Windows build cross-compiles with mingw-w64 but **has never been run**
-  ([windows](docs/port/windows.md)).
+  - crash reports, a window that tells the player what went wrong when the game stops on an error, and a portable
+    mode.
+- **PC port on Windows.** Runs the same game as the Linux build ([windows](docs/port/windows.md)).
 
 Open items are listed in the port's notes ([docs/port/README.md](docs/port/README.md)).
 
 ## Tested only on Arch Linux
 
 The Linux build has been tested on **Arch Linux only**. Other distributions with glibc 2.34 or newer are expected to
-work but have not been tried. The **Windows build is untested**: it may not start at all. Reports from other systems
-are welcome.
+work but have not been tried. The **Windows build** has been tested on Windows 10 and 11 (two laptops); other
+Windows set-ups have not been tried. Reports from other systems are welcome.
 
 ## Requirements
 
 - A 64-bit x86 CPU (x86-64).
 - A GPU and driver with OpenGL 3.3.
 - Linux with glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35 or later) and SDL 3; or Windows 10 / 11,
-  64-bit (untested).
+  64-bit.
 - About 10 MB of disk space for the program, its data file and your settings. The disc or disc image is read where
   it is and never copied.
 - Your own disc of the game (next section).
@@ -75,7 +77,7 @@ part of the game.
 3. The first run opens the setup screen: give it your disc, folder or image and press **Check and install**. Later
    runs start the game directly.
 
-**Windows** (`ttt-<version>-windows-x86_64.zip`, untested):
+**Windows** (`ttt-<version>-windows-x86_64.zip`):
 
 1. Extract the archive to a folder. Official releases include `SDL3.dll` next to `ttt.exe`.
 2. Run `ttt.exe`; the first run opens the same setup screen.

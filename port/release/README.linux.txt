@@ -57,6 +57,7 @@ Controls
 
 Playing online
 --------------
+- Players can play each other on any system: both need the same version.
 - Direct (rollback netplay over UDP, one side reachable):
       TTT_NET_HOST=0.0.0.0:7000 ./ttt            (host, player 1)
       TTT_NET_JOIN=<host address>:7000 ./ttt     (join, player 2)

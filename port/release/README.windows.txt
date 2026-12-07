@@ -61,6 +61,7 @@ Controls
 
 Playing online
 --------------
+- Players can play each other on any system: both need the same version.
 - Direct (rollback netplay over UDP, one side reachable; Windows Firewall may
   ask to allow ttt.exe):
       set TTT_NET_HOST=0.0.0.0:7000 & ttt.exe          (host, player 1)
