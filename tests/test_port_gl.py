@@ -147,21 +147,24 @@ class Video(unittest.TestCase):
                 self.assertLess(mean_diff(downscaled(w, h, a, n) if n > 1 else a, downscaled(wk, hk, b, k * n)), limit, f"{k}x {name}")
 
     def test_widescreen(self):
-        """16:9 and 21:9: pictures 796 and 1046 wide (the 640 x 448 picture's pixels, square, widened); the middle 640
-        columns are the 4:3 picture (the menus' 2D stays 4:3, the margins of a 2D screen are black); same state."""
+        """16:9 and 21:9 by a wider camera: the pictures stay 640 x 448 (the window shows them stretched to the aspect)
+        and the menus' 2D comes back to its shape, squeezed toward the middle by 640 * 9 / (448 * 16 or 21): the
+        middle of a 2D screen is the 4:3 picture squeezed, its sides are black."""
         four, d4 = self.run_gl("a43")
-        for aspect, width in (("16:9", 796), ("21:9", 1046)):
+        for aspect, num in (("16:9", 16), ("21:9", 21)):
             r, dw = self.run_gl(aspect.replace(":", "_"), TTT_ASPECT=aspect)
-            self.assertEqual(state(r), state(four))
-            m = (width - 640) // 2
+            s = 640 * 9 / (448 * num)
+            half = int(320 * s)
             for name in ("frame_00150.png", "frame_00300.png"):
                 w, h, a = png_rgb(d4 / name)
                 ww, hh, b = png_rgb(dw / name)
-                self.assertEqual((ww, hh), (width, 448), name)
-                mid = b"".join(b[(y * ww + m) * 3:(y * ww + m + 640) * 3] for y in range(hh))
-                self.assertLess(mean_diff(a, mid), 2.0, f"{aspect} {name}")
-                left = b"".join(b[y * ww * 3:(y * ww + m) * 3] for y in range(hh))
-                self.assertLess(sum(left) / len(left), 8.0, f"{aspect} {name}: the title and menu have black margins")
+                self.assertEqual((ww, hh), (640, 448), name)
+                cols = range(320 - half + 2, 320 + half - 2)
+                mid = b"".join(b[(y * ww + x) * 3:(y * ww + x + 1) * 3] for y in range(hh) for x in cols)
+                want = b"".join(a[(y * w + int(320 + (x + 0.5 - 320) / s)) * 3:][:3] for y in range(h) for x in cols)
+                self.assertLess(mean_diff(want, mid), 12.0, f"{aspect} {name}")
+                left = b"".join(b[y * ww * 3:(y * ww + 320 - half - 2) * 3] for y in range(hh))
+                self.assertLess(sum(left) / len(left), 8.0, f"{aspect} {name}: the title and menu have black sides")
 
     def test_flicker_filter_and_low_latency(self):
         """Without the game's flicker filter the picture is its frame before the half-height copy (sharper: not the
@@ -365,18 +368,22 @@ class Video(unittest.TestCase):
         self.assertEqual(state(r), state(plain))
 
     @unittest.skipUnless(os.environ.get("TTT_SLOW_TESTS") == "1", "slow (about a minute): TTT_SLOW_TESTS=1")
-    def test_aspect_and_scale_change_no_state_over_the_fight(self):
-        """The scripted fight (test_port_input.py) with 4:3 at 1x, 16:9 at 2x and 21:9 without the flicker filter:
-        the same state hash (the options are presentation only)."""
+    def test_scale_and_filter_change_no_state_over_the_fight(self):
+        """The scripted fight (test_port_input.py): the internal resolution, the flicker filter and low latency are
+        presentation only (the same state hash at 4:3 1x, 4:3 2x without the filter, with low latency); the aspect sets
+        the game's camera (16:9 and 21:9: other states, the same at 1x and 2x)."""
         from test_port_input import IN_THE_FIGHT, TO_THE_FIGHT, stream
         p = Path(self.d) / "in.txt"
         p.write_text(stream(*TO_THE_FIGHT, *IN_THE_FIGHT))
-        runs = [self.run_gl(n, frames="1450", every="725", TTT_INPUT_PLAY=str(p), **env)[0] for n, env in (
-            ("f43", {}), ("f169", {"TTT_ASPECT": "16:9", "TTT_RESOLUTION": "2"}),
-            ("f219", {"TTT_ASPECT": "21:9", "TTT_DEFLICKER": "0", "TTT_LOW_LATENCY": "1"}))]
-        self.assertIsNotNone(state(runs[0]))
-        for r in runs[1:]:
-            self.assertEqual(state(r), state(runs[0]))
+        runs = {n: self.run_gl(n, frames="1450", every="725", TTT_INPUT_PLAY=str(p), **env)[0] for n, env in (
+            ("f43", {}), ("f43b", {"TTT_RESOLUTION": "2", "TTT_DEFLICKER": "0", "TTT_LOW_LATENCY": "1"}),
+            ("f169", {"TTT_ASPECT": "16:9"}), ("f169b", {"TTT_ASPECT": "16:9", "TTT_RESOLUTION": "2"}),
+            ("f219", {"TTT_ASPECT": "21:9"}))}
+        self.assertIsNotNone(state(runs["f43"]))
+        self.assertEqual(state(runs["f43b"]), state(runs["f43"]))
+        self.assertEqual(state(runs["f169b"]), state(runs["f169"]))
+        self.assertNotEqual(state(runs["f169"]), state(runs["f43"]))
+        self.assertNotEqual(state(runs["f219"]), state(runs["f169"]))
 
 
 def solid_png(path, w, h, rgba):

@@ -58,6 +58,7 @@ typedef struct Cmd {
     /* GL back end, primitives: no register a Draw reads was written with a new value since the last primitive, so
        its Draw is that one's and was not written into the ring (d holds stale bytes: the back end keeps its own copy) */
     uint8_t same;
+    uint8_t path; /* primitives: the GIF path they came on (1: VU1's XGKICK, the 3D; 2 / 3: the processor's 2D) */
     union {
         struct { Vtx v[3]; Draw d; } prim; /* (vertices first: a primitive with `same` reads only the first lines) */
         struct { uint64_t bitbltbuf; uint32_t tx, ty, tw, th, tpos, bytes; uint8_t *data; } upload;
@@ -129,6 +130,7 @@ int Gs_ThreadsWanted(void);
 int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen); /* on the thread with the GL context */
 int Gl_Redisplay(void); /* the last window picture again, presented (window thread; 0: none yet) */
 int Gl_AspectMargin(const char *aspect); /* video.aspect ("4:3", "16:9", "21:9"): GS pixels added each side of 640 x 448 */
+int32_t Gl_AspectSqueezeQ16(const char *aspect); /* the camera's and the 2D's horizontal scale for it, in 1/65536 */
 /* Where a w x h picture goes in a ww x wh window: r = {x, y, width, height}, letterboxed (its shape kept, centred) or,
    with `stretch` (video.stretch, issue 8), over the whole window. */
 void Gl_WindowFit(int ww, int wh, int w, int h, int stretch, int r[4]);

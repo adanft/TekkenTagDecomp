@@ -1375,6 +1375,9 @@ void sceVu0ViewScreenMatrix(Vu0Matrix m, f32 scrz, f32 ax, f32 ay, f32 cx, f32 c
                             f32 farz);
 extern Vu0Matrix D_00433440;
 extern Vu0Matrix D_00433480;
+#ifdef PORT
+s32 Port_CamScaleQ16(void);
+#endif
 
 /* Sets the projection distance, clamped to the stage's minimum and maximum (D_00433330.unkA8 / unkAC), into the two
  * view-screen matrices (the second with a nearer far clip), and widens both by 1.25 [V code; I meaning]. */
@@ -1388,6 +1391,16 @@ s32 Cam_SetDistance(s32 dist) {
     D_00433440[1][1] *= 1.25f;
     D_00433480[0][0] *= 1.25f;
     D_00433480[1][1] *= 1.25f;
+#ifdef PORT
+    {
+        s32 q = Port_CamScaleQ16();
+        if (q != 0x10000) {
+            f32 s = q * (1.0f / 65536.0f);
+            D_00433440[0][0] *= s;
+            D_00433480[0][0] *= s;
+        }
+    }
+#endif
     return 0;
 }
 

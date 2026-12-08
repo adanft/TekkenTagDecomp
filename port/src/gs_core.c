@@ -227,6 +227,7 @@ static struct { uint32_t tags, prims, pixels, imageQw, localCopies, readbacks, r
 
 /* GIF tag state of each path (1 = VU1, 2 = VIF1, 3 = GIF channel) */
 static struct { uint64_t lo, hi; uint32_t loops, reg; } sPath[4];
+static uint8_t sCurPath = 3; /* the path of the GIF data being read (Cmd.path; register writes of the port's own: 3) */
 static uint32_t sTracePrimVb, sCurVb;
 static int sTraceX = -1, sTraceY = -1;
 static uint32_t sPathTags[4], sTraceBad, sBlockQwc;
@@ -1714,6 +1715,7 @@ static void submit_prim(int type, int ctx, const Vtx *a, const Vtx *b, const Vtx
         o->serial = 0;
         o->barrier = 0;
         o->same = (uint8_t)same;
+        o->path = sCurPath;
         o->u.prim.v[0] = *a;
         if (b != NULL) {
             o->u.prim.v[1] = *b;
@@ -1734,6 +1736,7 @@ static void submit_prim(int type, int ctx, const Vtx *a, const Vtx *b, const Vtx
     c.type = (uint8_t)type;
     c.serial = 0;
     c.barrier = 0;
+    c.path = sCurPath;
     draw_setup(&c.u.prim.d, ctx);
     c.u.prim.v[0] = *a;
     if (b != NULL) {
@@ -2202,6 +2205,7 @@ void Gs_Gif(int path, const uint8_t *p, uint32_t qwc) {
     uint64_t q[2];
     tables_init();
     path &= 3;
+    sCurPath = (uint8_t)path;
     sBlock = p;
     sBlockQwc = qwc;
     while (qwc != 0) {
@@ -2291,6 +2295,7 @@ void Gs_Gif(int path, const uint8_t *p, uint32_t qwc) {
             sPath[path].loops -= n;
         }
     }
+    sCurPath = 3;
 }
 
 /* ------------------------------------------------------------------------------------------------ frame dump */

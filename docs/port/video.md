@@ -11,7 +11,7 @@ Code: `port/src/gs_gl.c` (everything, and the frame-pacing report of T38: [Frame
 | Key | Values | Default | Variable | What |
 |---|---|---|---|---|
 | `video.resolution` | 1-8 | 1 | `TTT_RESOLUTION` | Each GS pixel of a target drawn as N x N pixels. |
-| `video.aspect` | `4:3` / `16:9` / `21:9` | `4:3` | `TTT_ASPECT` | The 3D scene widened to that shape; the HUD and menus stay 4:3 in the middle. |
+| `video.aspect` | `4:3` / `16:9` / `21:9` | `4:3` | `TTT_ASPECT` | A wider camera for that shape (the game's state changes); the HUD and menus keep their shape. |
 | `video.deflicker` | 0 / 1 | 1 | `TTT_DEFLICKER` | 0: the game's frame is shown at its full 448 lines, without the game's vertical blur. |
 | `video.smooth` | 0 / 1 | 1 | `TTT_SMOOTH` | The picture scaled into the window bilinear (1) or nearest (0, sharp pixels). |
 | `video.stretch` | 0 / 1 | 0 | `TTT_STRETCH` | 1: the picture stretched over the whole window, its shape not kept; 0: letterboxed, black bars where the window's shape differs (issue 8). The software renderer honours it too. |
@@ -141,25 +141,28 @@ now as many rows as the target has: a target that grows is written back and made
 
 ## Widescreen
 
-`16:9` and `21:9` add 78 or 203 GS pixels left and right of the 640 x 448 picture (796 x 448 and 1046 x 448, the
-pixels as square as at 4:3: the window has always shown 640 x 448 with square pixels), and the window becomes as much
-wider.
+`16:9` and `21:9` widen the game's camera instead of drawing beyond its picture (issue 20; the way of PCSX2's widescreen
+patch for this game, done in the source). The game's two view-screen matrices get their horizontal scale multiplied
+by 640 x 9 / (448 x 16) or by 640 x 9 / (448 x 21) (`src/stage.c` `Cam_SetDistance`, `Port_CamScaleQ16` in
+`plat_window.c`, `Gl_AspectSqueezeQ16`): the same 640 x 448 picture shows more at the sides, and the window shows it
+stretched to the aspect (a square-pixel picture would be 796 or 1046 wide). The game's own culling, its full-screen
+effects and its clears follow the picture, so its sides are drawn as the middle (no missing floor at the corners, no
+effect stopping at the 4:3 edge).
 
-- **No change to the projection.** Since the VU1 programs clip at the guard band, the scene's triangles beyond the
-  screen are in the GS's commands already: 640-wide targets (the frame, its depth buffer, the display buffer) get
-  margins, and the scissor of the full-width draws opens into them. The 3D scene shows more at the sides with the same
-  projection; the game's camera, culling and EE RAM are untouched (the state hash is the same: `tests/test_port_gl.py`
-  checks 4:3 1x, 16:9 2x and 21:9 without the filter over the scripted fight with `TTT_SLOW_TESTS=1`).
-- **Sprites** (the HUD, menu pictures, text) keep their 4:3 places in the middle. A sprite that covers the first or
-  last pixel of a row goes on into the margin when it is untextured (the clears of colour and depth, fades) or when it
-  is a copy of a widescreen target's snapshot (the flicker filter's copy: U goes on at the same rate, into the source's
-  margin).
-- **Pillarbox.** Margins drawn in this picture or the last one are shown; otherwise (menus, the character select, the
-  stage intro) they are black.
-- **Edge artifacts.** The EE culls stage floor cells and objects against the 4:3 view: at 21:9 the floor's far corners
-  are missing in some camera angles (black wedges at the bottom corners of the stage intro); at 16:9 they are rarely
-  visible. 2D triangles drawn up to the screen's sides (the screen transitions' iris) stop at the 4:3 edges. Extending
-  the culling would change EE RAM (the packets are built there) and the hash, so it is not done.
+- **The 2D.** What the processor draws (PATH2 / PATH3: the HUD, menus, text, effects placed on screen) comes back to
+  its shape, squeezed toward the middle by the same scale (`gs_gl.c` `prim`; `Cmd.path` tells the GIF path). VU1's 3D
+  (PATH1) is not touched. What is of the picture itself is not squeezed either: a copy of a target (the game's copies
+  of its frame in strips, the flicker filter, the frame effects; the mode reads targets through their snapshots to
+  tell them apart), an untextured strip over the picture's height (clears and fades, drawn in 64-pixel strips) and
+  any primitive reaching a side (full-screen shapes). A picture over the whole width shows in the middle when the
+  frame was cleared in the same window picture (the title screen), otherwise stretched over it.
+- **State.** The camera is the game's state: the scripted fight's hash differs between 4:3, 16:9 and 21:9 (and does not
+  change with the internal resolution or the flicker filter, `tests/test_port_gl.py`). The software renderer and runs
+  without the GL back end keep 4:3.
+- **Pictures.** `TTT_DUMP` writes the 640 x 448 picture as drawn (anamorphic at 16:9 / 21:9).
+- **Not perfect.** The wider view shows what the game never showed at 4:3: characters and effects just outside the
+  4:3 view (Unknown's spirit's translucent quad has an edge there at 21:9). The loading picture before a fight leaves
+  stale sides (as the older margins did).
 
 ## The flicker filter (`video.deflicker 0`)
 

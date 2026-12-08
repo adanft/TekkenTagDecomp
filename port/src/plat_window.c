@@ -1365,6 +1365,18 @@ int Port_WindowGl(void) {
     return sState == 2 && sGlMode;
 }
 
+/* The game's camera for the window's aspect (src/stage.c Cam_SetDistance, the game's thread): its horizontal scale in
+   1/65536, which shows more at the sides of the same 640-wide picture (gs_gl.c Gl_AspectSqueezeQ16); 1 without the
+   GL back end (the software renderer and headless runs show 4:3). It changes the game's state. */
+int32_t Port_CamScaleQ16(void) {
+    char a[16];
+    if (!Port_WindowGl()) {
+        return 65536;
+    }
+    Settings_GetStr("video.aspect", a, sizeof a);
+    return Gl_AspectSqueezeQ16(a);
+}
+
 void Port_WindowGlSize(int *w, int *h) {
     if (sWindow == NULL || !sdl.GetWindowSizeInPixels(sWindow, w, h)) {
         *w = *h = 0;

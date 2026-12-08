@@ -847,7 +847,14 @@ static int key_diff(const Key *a, const Key *b) {
 static int sReady;
 /* The video options (T37, docs/port/video.md), applied at the window's pictures. */
 static int sScale = 1;     /* internal resolution: a GS pixel of a target is sScale x sScale GL pixels */
-static int sMarg;          /* widescreen: GS pixels added left and right of 640-wide targets and of the picture */
+static int sMarg;          /* GS pixels added left and right of 640-wide targets (0 since the wider camera) */
+/* Widescreen by a wider camera (video.aspect 16:9 / 21:9): the game draws its 640-wide picture with a camera that sees
+   more at the sides (Port_CamScaleQ16, src/stage.c Cam_SetDistance), the window shows it stretched to the aspect
+   (sPicMarg: the margin a square-pixel picture of that shape would have each side) and the processor's 2D comes back
+   to its shape, squeezed toward the middle by sSqueeze (1/65536). */
+static int sPicMarg;
+static int32_t sSqueeze = 65536;
+static uint32_t sClearPic[MAX_RT]; /* the window picture in which a target was last cleared (untextured strips) */
 static int sDeflicker = 1; /* 0: the frame the game blurs into its half-height display buffer is shown instead */
 static int sSmooth = 1;    /* the picture scaled into the window bilinear (1) or nearest (0) */
 static int sStretch;       /* the picture over the whole window, its shape not kept (video.stretch, issue 8) */
@@ -2999,8 +3006,9 @@ static void mark(int i, int x0, int x1, int y0, int y1) {
 
 /* Whether texture reads of targets go to their snapshots (full resolution, margins) instead of GS memory: at 1x 4:3
    with the game's flicker filter both are the same, and GS memory stays the path (the pictures of T30). Low latency
-   needs them to see the game's copy of its frame. */
-static int snapping(void) { return sScale > 1 || sMarg > 0 || !sDeflicker || sLowLat; }
+   needs them to see the game's copy of its frame; the wider camera, to tell a copy of a target from the 2D it squeezes
+   (prim). */
+static int snapping(void) { return sScale > 1 || sMarg > 0 || !sDeflicker || sLowLat || sSqueeze != 65536; }
 
 /* Margins drawn in the window picture `gen` are shown up to the next one: later the target's margins are stale (a menu
    drawn over a fight's frame) and show black. */
@@ -3595,6 +3603,20 @@ int Gl_AspectMargin(const char *aspect) {
     return num == 0 ? 0 : (448 * num / den - 640 + 1) / 2;
 }
 
+/* The horizontal scale of the wider camera and of the 2D for a display aspect, in 1/65536: the 640 x 448 picture
+   (shown with square pixels, 10:7) over a num:den window, 640 * den / (448 * num); 4:3 and anything else 1. */
+int32_t Gl_AspectSqueezeQ16(const char *aspect) {
+    int num = 0, den = 1;
+    if (strcmp(aspect, "16:9") == 0) {
+        num = 16;
+        den = 9;
+    } else if (strcmp(aspect, "21:9") == 0) {
+        num = 21;
+        den = 9;
+    }
+    return num == 0 ? 65536 : (int32_t)((65536LL * 640 * den + 448 * num / 2) / (448 * num));
+}
+
 static inline void vtx_set(GlVtx *o, int32_t x, int32_t y, uint32_t z, uint32_t rgba, uint32_t s, uint32_t t, uint32_t q, uint32_t fog,
                            uint32_t state) {
     o->x = x;
@@ -3802,7 +3824,7 @@ static void prim(const Cmd *c) {
     GLuint repl = 0;
     uint32_t replS[2] = {0, 0}, tc = 0, alo = 0, ahi = 255;
     Key k;
-    Vtx ext[2];
+    Vtx ext[2], sq[3];
 
     sCause = 4;
     if (c->type == CMD_SPRITE) {
@@ -3949,6 +3971,36 @@ static void prim(const Cmd *c) {
             wide = 1;
         } else if (!d->tex || (src >= 0 && d->fst && fresh(sRt[src].snapMgen))) {
             wide = extend_sprite(v, ext, sRt[rt].w, sRt[rt].m, d->tex);
+        }
+    }
+    /* The wider camera: the 2D the processor draws (PATH2 / PATH3: the HUD, menus, text, effects placed on screen) comes
+       back to its shape, squeezed toward the middle of a 640-wide target. What is of the picture itself stays as it
+       is: a copy of a target (the game's copies of its frame in strips, the flicker filter, the frame effects: they
+       move the camera's picture), an untextured sprite over the picture's height (clears and fades, which the game
+       draws in 64-pixel strips) and any primitive reaching a side (full-screen shapes, and pictures over the whole
+       width such as loading screens: stretched over the wider picture rather than leaving its sides stale; on a frame
+       cleared in the same picture, the title screen, such a picture shows in the middle as at 4:3). VU1's 3D (PATH1)
+       has the camera's shape already. */
+    if (sSqueeze != 65536 && c->path != 1 && src < 0 && sRt[rt].w == 640 && d->scx0 == 0 && d->scx1 >= 639) {
+        int side = 0, tall, i;
+        for (i = 0; i < nv; i++) {
+            side |= v[i].x <= 0 || v[i].x >= 639 * 16;
+        }
+        tall = v[nv - 1].y - v[0].y >= 224 * 16 || v[0].y - v[nv - 1].y >= 224 * 16;
+        if (c->type == CMD_SPRITE && !d->tex && tall) {
+            side = 1;
+            if (!d->blend) {
+                sClearPic[rt] = sFrame; /* (cleared in this picture, not faded: a picture over the width can show in the middle) */
+            }
+        } else if (side && c->type == CMD_SPRITE && d->tex && tall && sClearPic[rt] == sFrame) {
+            side = 0; /* a picture over the whole width on a cleared frame (the title screen): in the middle, as at 4:3 */
+        }
+        if (!side) {
+            for (i = 0; i < nv; i++) {
+                sq[i] = v[i];
+                sq[i].x = 320 * 16 + (int32_t)(((int64_t)v[i].x - 320 * 16) * sSqueeze / 65536);
+            }
+            v = sq;
         }
     }
     if (c->type == CMD_SPRITE && (wide || sScale > 1)) {
@@ -4642,7 +4694,7 @@ static void window_blit(int w, int h, uint64_t since) {
     if (ww <= 0 || wh <= 0) {
         return;
     }
-    Gl_WindowFit(ww, wh, w, h, sStretch, r);
+    Gl_WindowFit(ww, wh, (int)((int64_t)w * (640 + 2 * sPicMarg) / 640), h, sStretch, r); /* (the aspect's shape) */
     x0 = r[0];
     y0 = r[1];
     dw = r[2];
@@ -4806,7 +4858,9 @@ static void apply_settings(void) {
     char a[16];
     int scale = Settings_GetInt("video.resolution"), marg, i;
     Settings_GetStr("video.aspect", a, sizeof a);
-    marg = Gl_AspectMargin(a);
+    sPicMarg = Gl_AspectMargin(a);
+    sSqueeze = Gl_AspectSqueezeQ16(a);
+    marg = 0; /* (the targets stay 640 wide: the wider camera fills them) */
     sDeflicker = Settings_GetInt("video.deflicker");
     sSmooth = Settings_GetInt("video.smooth");
     sStretch = Settings_GetInt("video.stretch");
