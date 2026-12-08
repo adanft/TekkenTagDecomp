@@ -1367,14 +1367,24 @@ int Port_WindowGl(void) {
 
 /* The game's camera for the window's aspect (src/stage.c Cam_SetDistance, the game's thread): its horizontal scale in
    1/65536, which shows more at the sides of the same 640-wide picture (gs_gl.c Gl_AspectSqueezeQ16); 1 without the
-   GL back end (the software renderer and headless runs show 4:3). It changes the game's state. */
+   GL back end (the software renderer and headless runs show 4:3). It changes the game's state: both sides of a
+   netplay session must use one aspect. */
 int32_t Port_CamScaleQ16(void) {
+    static int32_t session; /* a netplay session's, taken at its handshake (plat_net.c my_terms) and kept */
     char a[16];
-    if (!Port_WindowGl()) {
-        return 65536;
+    int32_t q;
+    if (session != 0) {
+        return session;
     }
-    Settings_GetStr("video.aspect", a, sizeof a);
-    return Gl_AspectSqueezeQ16(a);
+    q = 65536;
+    if (Port_WindowGl()) {
+        Settings_GetStr("video.aspect", a, sizeof a);
+        q = Gl_AspectSqueezeQ16(a);
+    }
+    if (Port_NetOn()) {
+        session = q;
+    }
+    return q;
 }
 
 void Port_WindowGlSize(int *w, int *h) {

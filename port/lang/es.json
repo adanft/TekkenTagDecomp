@@ -220,6 +220,7 @@
   "overlay.ui.screen_reader_note": "La voz se emite a través de speech-dispatcher cuando está instalado. Las flechas o la cruceta recorren los elementos; Intro o el botón sur los activa. Los anuncios del juego solo leen su memoria: la opción del menú principal, los personajes elegidos, cada asalto y las barras de vida por cuartos.",
   "overlay.ui.screen_reader_title": "Lector de pantalla",
   "overlay.video.aspect": "Relación de aspecto",
+  "overlay.video.aspect_net": "Fijo durante una sesión en línea (los dos jugadores usan el mismo)",
   "overlay.video.deflicker": "Filtro antiparpadeo del juego (media altura, difuminado)",
   "overlay.video.fps_meter": "Medidor de tiempo de fotograma",
   "overlay.video.fullscreen": "Pantalla completa",

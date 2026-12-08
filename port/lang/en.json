@@ -220,6 +220,7 @@
   "overlay.ui.screen_reader_note": "Speech goes through speech-dispatcher when it is installed. Arrow keys or the d-pad move between the items, Enter or the south button activates. The game's announcements read its memory only: the main menu's item, the characters picked, each round, the life bars by quarters.",
   "overlay.ui.screen_reader_title": "Screen reader",
   "overlay.video.aspect": "Aspect",
+  "overlay.video.aspect_net": "Fixed during an online session (both players use the same)",
   "overlay.video.deflicker": "Game's flicker filter (half height, blurred)",
   "overlay.video.fps_meter": "Frame-time meter",
   "overlay.video.fullscreen": "Fullscreen",

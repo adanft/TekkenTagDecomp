@@ -742,8 +742,11 @@ static void page_video(void) {
     {
         static const char *const kAspect[3] = {"4:3", "16:9", "21:9"};
         char a[16];
+        PortNetInfo ni;
         Settings_GetStr("video.aspect", a, sizeof a);
-        ImGui::BeginDisabled(Settings_FromEnv("video.aspect") != 0);
+        Port_NetInfo(&ni);
+        /* (the aspect sets the game's camera: fixed during a netplay session, whose two sides agreed on it) */
+        ImGui::BeginDisabled(Settings_FromEnv("video.aspect") != 0 || ni.phase != NET_PHASE_OFF);
         ImGui::TextUnformatted(Tr("overlay.video.aspect", "Aspect"));
         for (int i = 0; i < 3; i++) {
             ImGui::SameLine();
@@ -753,6 +756,9 @@ static void page_video(void) {
             }
         }
         ImGui::EndDisabled();
+        if (ni.phase != NET_PHASE_OFF) {
+            ImGui::TextDisabled("%s", Tr("overlay.video.aspect_net", "Fixed during an online session (both players use the same)"));
+        }
         setting_note("video.aspect");
     }
     check(Tr("overlay.video.deflicker", "Game's flicker filter (half height, blurred)"), "video.deflicker");

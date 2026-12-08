@@ -56,6 +56,8 @@ compared, [mods.md](mods.md)); each compares:
   and sizes, the same for the Linux and the Windows program of one version): another version is refused;
 - the **state hash at the first VBlank boundary** (`Port_StateHash` before the game reads a pad): the game's data
   loaded into EE RAM (`ttt.dat`, so another disc or data file differs) and whatever the boot set up;
+- the **screen shape** (`video.aspect`: 16:9 and 21:9 widen the game's camera, [video.md](video.md#widescreen)):
+  both sides use the same one, kept for the session;
 - **game data marked modified** (`[modified game data]`, [data.md](data.md)) on either side: refused;
 - the **settings that change the state**: `cheats.unlock_all` ([cheats.md](cheats.md)), `TTT_SEED`, `TTT_MC_POLLS`.
   Changing the cheat in the overlay during a session does nothing.

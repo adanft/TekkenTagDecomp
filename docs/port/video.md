@@ -11,7 +11,7 @@ Code: `port/src/gs_gl.c` (everything, and the frame-pacing report of T38: [Frame
 | Key | Values | Default | Variable | What |
 |---|---|---|---|---|
 | `video.resolution` | 1-8 | 1 | `TTT_RESOLUTION` | Each GS pixel of a target drawn as N x N pixels. |
-| `video.aspect` | `4:3` / `16:9` / `21:9` | `4:3` | `TTT_ASPECT` | A wider camera for that shape (the game's state changes); the HUD and menus keep their shape. |
+| `video.aspect` | `4:3` / `16:9` / `21:9` | `4:3` | `TTT_ASPECT` | A wider camera for that shape (the game's state changes: netplay sides use the same); the HUD and menus keep their shape. |
 | `video.deflicker` | 0 / 1 | 1 | `TTT_DEFLICKER` | 0: the game's frame is shown at its full 448 lines, without the game's vertical blur. |
 | `video.smooth` | 0 / 1 | 1 | `TTT_SMOOTH` | The picture scaled into the window bilinear (1) or nearest (0, sharp pixels). |
 | `video.stretch` | 0 / 1 | 0 | `TTT_STRETCH` | 1: the picture stretched over the whole window, its shape not kept; 0: letterboxed, black bars where the window's shape differs (issue 8). The software renderer honours it too. |
@@ -158,7 +158,8 @@ effect stopping at the 4:3 edge).
   frame was cleared in the same window picture (the title screen), otherwise stretched over it.
 - **State.** The camera is the game's state: the scripted fight's hash differs between 4:3, 16:9 and 21:9 (and does not
   change with the internal resolution or the flicker filter, `tests/test_port_gl.py`). The software renderer and runs
-  without the GL back end keep 4:3.
+  without the GL back end keep 4:3. Netplay compares the aspect at the handshake (the two sides must use the same) and
+  keeps it for the session (the overlay's choice is disabled meanwhile, [netplay.md](netplay.md)).
 - **Pictures.** `TTT_DUMP` writes the 640 x 448 picture as drawn (anamorphic at 16:9 / 21:9).
 - **Not perfect.** The wider view shows what the game never showed at 4:3: characters and effects just outside the
   4:3 view (Unknown's spirit's translucent quad has an edge there at 21:9). The loading picture before a fight leaves

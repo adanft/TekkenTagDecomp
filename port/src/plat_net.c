@@ -99,6 +99,7 @@ uint32_t Port_VBlankCount(void); /* plat_hw.c */
 void Port_WindowExit(int code);  /* plat_window.c */
 void Port_PadLocal(uint32_t frame, int pad, uint16_t *buttons, uint8_t analog[4]); /* plat_pad.c */
 void Port_PadRecordNet(uint32_t frame, const uint16_t buttons[2], uint8_t analog[2][4]);
+int32_t Port_CamScaleQ16(void); /* plat_window.c: the game camera's scale for the window's aspect */
 uint64_t Port_StateNetId(void); /* plat_state.c: the version and the state's layout, the same on Linux and Windows */
 int Port_StateFingerprint(uint64_t *each, int max, uint64_t *total);
 const char *Port_StateRegionName(int hashed);
@@ -866,6 +867,10 @@ static void my_terms(Terms *t) {
     uint64_t h = 0xCBF29CE484222325ull;
     snprintf(cheat, sizeof cheat, "%d", Settings_GetInt("cheats.unlock_all"));
     h = fnv(h, cheat);
+    if (Port_CamScaleQ16() != 65536) { /* the window's aspect sets the game's camera (plat_window.c); 4:3 hashes as before */
+        snprintf(cheat, sizeof cheat, "cam %d", (int)Port_CamScaleQ16());
+        h = fnv(h, cheat);
+    }
     h = fnv(h, getenv("TTT_SEED"));
     h = fnv(h, getenv("TTT_MC_POLLS"));
     t->proto = PROTO;
@@ -909,7 +914,7 @@ static const char *mismatch(const Terms *a, const Terms *b) {
         return "modified game data on one side";
     }
     if (a->settings != b->settings) {
-        return "other settings that change the game (cheats.unlock_all, TTT_SEED, TTT_MC_POLLS)";
+        return "other settings that change the game (cheats.unlock_all, video.aspect, TTT_SEED, TTT_MC_POLLS)";
     }
     if (a->boot != b->boot) {
         return "another state at the first VBlank (other game data or settings)";

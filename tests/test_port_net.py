@@ -114,6 +114,19 @@ class Netplay(Session):
         self.assertIn("ttt: net: refused a peer", h[1])
         self.assertEqual(h[0], 3, h[1][-2000:])
 
+    def test_refused_when_the_aspect_differs(self):
+        """16:9 widens the game's camera (docs/port/video.md "Widescreen"): with the GL back end (hidden windows), a
+        joining side at 16:9 is refused by a host at 4:3, the reason naming video.aspect."""
+        win = {"TTT_FRAMES": "100", "TTT_NET_WAIT": "5", "TTT_WINDOW": "1", "TTT_WINDOW_HIDDEN": "1",
+               "TTT_RENDERER": "gl", "TTT_AUDIO": "0", "TTT_VSYNC": "0", "SDL_VIDEO_DRIVER": "offscreen"}
+        h, j = run_pair(common=win, join={"TTT_ASPECT": "16:9"}, timeout=120)
+        if "OpenGL renderer" not in h[1]:
+            self.skipTest("no OpenGL 3.3 context here: " + h[1][-500:])
+        self.assertEqual(j[0], 4, j[1][-2000:])
+        self.assertIn("ttt: net: the host refused: other settings that change the game (cheats.unlock_all, video.aspect",
+                      j[1])
+        self.assertEqual(h[0], 3, h[1][-2000:])
+
     def test_mods_are_shown_never_compared(self):
         """T49: each side's mods (Mods_Summary) travel in HELLO / WELCOME as information: a joining side with a texture
         mod plays with a host without one, and each prints the other's."""
