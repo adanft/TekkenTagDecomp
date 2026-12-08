@@ -151,19 +151,36 @@ effect stopping at the 4:3 edge).
 
 - **The 2D.** What the processor draws (PATH2 / PATH3: the HUD, menus, text, effects placed on screen) comes back to
   its shape, squeezed toward the middle by the same scale (`gs_gl.c` `prim`; `Cmd.path` tells the GIF path). VU1's 3D
-  (PATH1) is not touched. What is of the picture itself is not squeezed either: a copy of a target (the game's copies
-  of its frame in strips, the flicker filter, the frame effects; the mode reads targets through their snapshots to
-  tell them apart), an untextured strip over the picture's height (clears and fades, drawn in 64-pixel strips) and
-  any primitive reaching a side (full-screen shapes). A picture over the whole width shows in the middle when the
-  frame was cleared in the same window picture (the title screen), otherwise stretched over it.
-- **State.** The camera is the game's state: the scripted fight's hash differs between 4:3, 16:9 and 21:9 (and does not
-  change with the internal resolution or the flicker filter, `tests/test_port_gl.py`). The software renderer and runs
+  (PATH1) is not touched, nor what the processor draws perspective-textured (STQ: its own 3D, the arcade select's
+  fighters and the loading collage's faces, and the sprites it places in the world). Two kinds of screens:
+  - a 3D scene (VU1 drew in this or the last window picture: the fights, the stage intros) fills the whole width: what
+    is of the picture itself is not squeezed, a copy of a target (the game's copies of its frame in strips, the
+    flicker filter, the frame effects; the mode reads targets through their snapshots to tell them apart), an
+    untextured strip over the picture's height (clears and fades, drawn in 64-pixel strips) and any primitive
+    reaching a side (full-screen shapes, a stage's sky);
+  - a 2D screen (no VU1: the title, the menus, the selects, the loading, theater and option screens) shows as at
+    4:3: what reaches a side (pictures over the whole width, the menus' bars) goes to the middle too, and the display
+    blacks out the picture's sides (also cutting what the processor's 3D draws beyond them, as the 4:3 edge did).
+- **The game's screen sizes and distances.** Where the game itself works in screen pixels, the port (`#ifdef PORT`)
+  keeps 4:3's measure: a world sprite's size (a lamp's glow, smoke, a hit's flash, the lens flare: square in screen
+  pixels, `src/dma_gif.c` `func_003459D0`) narrows by the camera's scale; the temple stage's lightning is near the
+  middle (it lights the fighters and thunders, `src/effects_draw.c`) and the lens flare fades and lays out its
+  elements (`src/effects.c` `func_003A1C78`) by the distance from the middle as at 4:3. Whether a world sprite is off
+  the screen is the game's state (one off long enough is freed; the temple's smoke calls `rand()` every frame while
+  alive, the CPU opponent's stream): it is decided where the 4:3 camera puts it, and what the wider picture shows is
+  drawn. The `rand()` calls of every tour are the same at 4:3, 16:9 and 21:9.
+- **Checked over the whole game.** `port/tools/aspect_audit.py` plays scripted tours (the intro, then one from each
+  main menu entry, wandering on through the selects, fights with tags and a pause, results, the theater, gallery and
+  options) at 4:3, 16:9 and 21:9 and compares every picture's middle, stretched back, with the 4:3 one (blocks of
+  8 x 8 pixels differing by more than 40 of 255; `--video` writes each tour at the shape a full screen shows).
+- **State.** The camera is in the game's state (its matrices): the scripted fight's hash differs between 4:3, 16:9 and
+  21:9 (and does not change with the internal resolution or the flicker filter, `tests/test_port_gl.py`), while the
+  game's course (modes, `rand()`) stays the same. The software renderer and runs
   without the GL back end keep 4:3. Netplay compares the aspect at the handshake (the two sides must use the same) and
   keeps it for the session (the overlay's choice is disabled meanwhile, [netplay.md](netplay.md)).
 - **Pictures.** `TTT_DUMP` writes the 640 x 448 picture as drawn (anamorphic at 16:9 / 21:9).
 - **Not perfect.** The wider view shows what the game never showed at 4:3: characters and effects just outside the
-  4:3 view (Unknown's spirit's translucent quad has an edge there at 21:9). The loading picture before a fight leaves
-  stale sides (as the older margins did).
+  4:3 view (Unknown's spirit's translucent quad has an edge there at 21:9).
 
 ## The flicker filter (`video.deflicker 0`)
 
