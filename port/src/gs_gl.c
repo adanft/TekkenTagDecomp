@@ -3979,9 +3979,11 @@ static void prim(const Cmd *c) {
        move the camera's picture), an untextured sprite over the picture's height (clears and fades, which the game
        draws in 64-pixel strips) and any primitive reaching a side (full-screen shapes, and pictures over the whole
        width such as loading screens: stretched over the wider picture rather than leaving its sides stale; on a frame
-       cleared in the same picture, the title screen, such a picture shows in the middle as at 4:3). VU1's 3D (PATH1)
-       has the camera's shape already. */
-    if (sSqueeze != 65536 && c->path != 1 && src < 0 && sRt[rt].w == 640 && d->scx0 == 0 && d->scx1 >= 639) {
+       cleared in the same picture, the title screen, such a picture shows in the middle as at 4:3). 3D has the camera's
+       shape already: VU1's (PATH1), and the processor's own 3D, perspective-textured (STQ) triangles (the arcade
+       select's fighters). */
+    if (sSqueeze != 65536 && c->path != 1 && src < 0 && !(c->type != CMD_SPRITE && d->tex && !d->fst) &&
+        sRt[rt].w == 640 && d->scx0 == 0 && d->scx1 >= 639) {
         int side = 0, tall, i;
         for (i = 0; i < nv; i++) {
             side |= v[i].x <= 0 || v[i].x >= 639 * 16;
