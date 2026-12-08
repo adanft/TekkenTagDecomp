@@ -182,6 +182,7 @@ static struct {
     void (*Enable)(GLenum);
     void (*Disable)(GLenum);
     void (*Viewport)(GLint, GLint, GLsizei, GLsizei);
+    void (*Scissor)(GLint, GLint, GLsizei, GLsizei);
     void (*ColorMask)(GLboolean, GLboolean, GLboolean, GLboolean);
     void (*LogicOp)(GLenum);
     void (*DepthMask)(GLboolean);
@@ -252,7 +253,7 @@ static const struct {
     size_t offset;
 } kGlFuncs[] = {
 #define F(n) {"gl" #n, offsetof(__typeof__(gl), n)}
-    F(GetError), F(GetString), F(Enable), F(Disable), F(Viewport), F(ColorMask), F(LogicOp), F(DepthMask), F(DepthFunc),
+    F(GetError), F(GetString), F(Enable), F(Disable), F(Viewport), F(Scissor), F(ColorMask), F(LogicOp), F(DepthMask), F(DepthFunc),
     F(BlendFuncSeparate), F(BlendEquationSeparate), F(ClearBufferfv), F(GenTextures), F(DeleteTextures), F(BindTexture),
     F(ActiveTexture), F(TexImage2D), F(TexSubImage2D), F(TexParameteri), F(TexBuffer), F(PixelStorei), F(GenFramebuffers),
     F(DeleteFramebuffers), F(BindFramebuffer), F(FramebufferTexture2D), F(CheckFramebufferStatus), F(DrawBuffer),
@@ -855,6 +856,8 @@ static int sMarg;          /* GS pixels added left and right of 640-wide targets
 static int sPicMarg;
 static int32_t sSqueeze = 65536;
 static uint32_t sClearPic[MAX_RT]; /* the window picture in which a target was last cleared (untextured strips) */
+static uint32_t sPillarPic;        /* the window picture in which a 2D screen's picture was put in the middle */
+static uint32_t sVu1Pic;           /* the window picture in which VU1 (PATH1) last drew: a 3D scene (a fight) */
 static int sDeflicker = 1; /* 0: the frame the game blurs into its half-height display buffer is shown instead */
 static int sSmooth = 1;    /* the picture scaled into the window bilinear (1) or nearest (0) */
 static int sStretch;       /* the picture over the whole window, its shape not kept (video.stretch, issue 8) */
@@ -3978,10 +3981,13 @@ static void prim(const Cmd *c) {
        is: a copy of a target (the game's copies of its frame in strips, the flicker filter, the frame effects: they
        move the camera's picture), an untextured sprite over the picture's height (clears and fades, which the game
        draws in 64-pixel strips) and any primitive reaching a side (full-screen shapes, and pictures over the whole
-       width such as loading screens: stretched over the wider picture rather than leaving its sides stale; on a frame
-       cleared in the same picture, the title screen, such a picture shows in the middle as at 4:3). 3D has the camera's
+       width such as loading screens: stretched over the wider picture rather than leaving its sides stale; on a 2D
+       screen cleared in the same picture, the title screen, such a picture shows in the middle as at 4:3). 3D has the camera's
        shape already: VU1's (PATH1), and the processor's own 3D, perspective-textured (STQ) triangles (the arcade
        select's fighters). */
+    if (c->path == 1) {
+        sVu1Pic = sFrame;
+    }
     if (sSqueeze != 65536 && c->path != 1 && src < 0 && !(c->type != CMD_SPRITE && d->tex && !d->fst) &&
         sRt[rt].w == 640 && d->scx0 == 0 && d->scx1 >= 639) {
         int side = 0, tall, i;
@@ -3994,8 +4000,15 @@ static void prim(const Cmd *c) {
             if (!d->blend) {
                 sClearPic[rt] = sFrame; /* (cleared in this picture, not faded: a picture over the width can show in the middle) */
             }
-        } else if (side && c->type == CMD_SPRITE && d->tex && tall && sClearPic[rt] == sFrame) {
-            side = 0; /* a picture over the whole width on a cleared frame (the title screen): in the middle, as at 4:3 */
+        } else if (side && c->type == CMD_SPRITE && d->tex && tall && sClearPic[rt] == sFrame && sVu1Pic + 1 < sFrame) {
+            side = 0; /* a picture over the whole width of a 2D screen (cleared, no VU1 3D in this or the last window
+                         picture: the title screen, the arcade select; not a stage's sky) shows in the middle, as at 4:3,
+                         and the picture's sides are black (display: what the processor's 3D draws beyond it, the arcade
+                         select's fighters, is cut there as the 4:3 screen's edge cut it) */
+            sPillarPic = sFrame;
+        }
+        if (!side && c->type == CMD_SPRITE && d->tex && tall && sVu1Pic + 1 < sFrame) {
+            sPillarPic = sFrame; /* (a 2D screen's picture in tall strips, the loading screens': black sides too) */
         }
         if (!side) {
             for (i = 0; i < nv; i++) {
@@ -4848,6 +4861,18 @@ static void display(const DispRegs *regs, int *pw, int *ph) {
     gl.Uniform4uiv(uDisp.mode, 1, (const GLuint[]){(GLuint)pmode, (GLuint)regs->bgcolor & 0xFFFFFF, (GLuint)z, 0});
     gl.Uniform4iv(uDisp.main, 1, (const GLint[]){(GLint)main->x0, (GLint)main->y0, w, 0});
     rect_pass(uDisp.rect, uDisp.target, 0, 0, W, H, sDispW, sDispH);
+    if (sSqueeze != 65536 && sPillarPic > sVu1Pic) {
+        /* a 2D screen put in the middle (prim), up to the next VU1 3D (a screen the game draws once and shows on, the
+           loading screens): the sides black, as the 4:3 screen's surroundings */
+        static const uint32_t black[4] = {0, 0, 0, 0x3F800000u}; /* (float bits: 0, 0, 0, 1) */
+        int half = (int)((int64_t)320 * sSqueeze / 65536) * sScale, c0 = 320 * sScale - half, c1 = 320 * sScale + half;
+        gl.Enable(GL_SCISSOR_TEST);
+        gl.Scissor(0, 0, c0, H);
+        gl.ClearBufferfv(GL_COLOR, 0, black);
+        gl.Scissor(c1, 0, W - c1, H);
+        gl.ClearBufferfv(GL_COLOR, 0, black);
+        gl.Disable(GL_SCISSOR_TEST);
+    }
     GK_OUT();
     sGlStat.shows++;
     *pw = W;
