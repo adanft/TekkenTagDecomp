@@ -191,6 +191,9 @@ extern f32 *D_005F6CD4;
 extern f32 D_005F6218;
 extern FVec4 D_00437A50, D_00437A60, D_00437A70, D_00437A80, D_00437A90, D_00437AA0, D_00437AB0;
 void func_00366EA8(Vu0Matrix m);
+#ifdef PORT
+s32 Port_CamScaleQ16(void);
+#endif
 void func_00366EB8(Vu0Matrix m);
 void func_0034A5D0(Vu0Matrix m, f32 *v);
 s32 Tag_StepCounters(s32 side, s32 a);
@@ -1189,6 +1192,9 @@ void func_003A1C78(Effect *e) {
     if (scr[3] >= 0) {
         dx = 0x8000 - scr[0];
         dy = 0x8000 - scr[1];
+#ifdef PORT
+        dx = dx * 65536.0f / Port_CamScaleQ16(); /* the wider camera: the sun's distance from the middle as at 4:3 */
+#endif
         d = sqrtf(dx * dx + dy * dy) * 1.5f;
         ang = atan2f(dx, dy);
         if (d > 8000.0f) {
@@ -1264,6 +1270,9 @@ void func_003A1C78(Effect *e) {
         for (j = 4; j < 9; j++) {
             g = &D_008C47A0[j];
             g->unk0 = dx;
+#ifdef PORT
+            g->unk0 = 32768.0f + (dx - 32768.0f) * Port_CamScaleQ16() * (1.0f / 65536.0f); /* laid out as at 4:3 */
+#endif
             g->unk8 = 65000;
             g->unk4 = dy;
             g->unkC = 10;
@@ -1277,6 +1286,9 @@ void func_003A1C78(Effect *e) {
         for (j = 3; j >= 0; j--) {
             g = &D_008C47A0[j];
             g->unk0 = dx;
+#ifdef PORT
+            g->unk0 = 32768.0f + (dx - 32768.0f) * Port_CamScaleQ16() * (1.0f / 65536.0f); /* laid out as at 4:3 */
+#endif
             g->unk8 = 65000;
             g->unk4 = dy;
             g->unkC = 10;

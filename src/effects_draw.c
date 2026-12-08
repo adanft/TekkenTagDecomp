@@ -214,6 +214,9 @@ extern FVec4 D_00437C50[];         /* positions of layers 4-6 */
 extern FVec4 D_00437C80[];         /* positions of layers 0-3 */
 
 void func_00366EA8(Vu0Matrix m);
+#ifdef PORT
+s32 Port_CamScaleQ16(void);
+#endif
 void sceVu0RotTransPers(s32 *out, Vu0Matrix m, f32 *v, s32 mode);
 void func_00353C78(s32 i, s32 on);
 s32 func_0035A648(void);
@@ -1017,6 +1020,9 @@ void func_003A76C0(Effect *e) {
                     f32 dx = 0x8000 - v[0];
                     f32 dy = 0x8000 - v[1];
 
+#ifdef PORT
+                    dx = dx * 65536.0f / Port_CamScaleQ16(); /* the wider camera: near as at 4:3 */
+#endif
                     if (SqrtS(dx * dx + dy * dy) < 10000.0f) { /* fake: SqrtS */
                         near = 1;
                     }
@@ -1090,6 +1096,9 @@ void func_003A76C0(Effect *e) {
                     f32 dx = 0x8000 - v[0];
                     f32 dy = 0x8000 - v[1];
 
+#ifdef PORT
+                    dx = dx * 65536.0f / Port_CamScaleQ16(); /* the wider camera: near as at 4:3 */
+#endif
                     if (SqrtS(dx * dx + dy * dy) < 5000.0f) { /* fake: SqrtS */
                         near = 1;
                     }
