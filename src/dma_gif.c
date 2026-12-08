@@ -2038,6 +2038,9 @@ s32 func_00393810(void);
 s32 func_0036DE60(void);
 s32 func_003A9698(void);
 void func_003465C8(Unk3456B0 *p);
+#ifdef PORT
+s32 Port_CamScaleQ16(void);
+#endif
 
 s32 func_003459D0(Unk3456B0 *o, f32 far) {
     SprWork *w = (SprWork *)0x70000100;
@@ -2053,6 +2056,11 @@ s32 func_003459D0(Unk3456B0 *o, f32 far) {
     s32 y0;
     s32 x1;
     s32 y1;
+#ifdef PORT
+    s32 x43;      /* the sprite's x as the 4:3 camera places it */
+    s32 late = 0; /* off the 4:3 screen, on the wider one: drawn, and counted as off as at 4:3 */
+    s32 hx;
+#endif
 
     sceGifPkInit(w, w->buf);
     s = &o->sub;
@@ -2082,6 +2090,19 @@ s32 func_003459D0(Unk3456B0 *o, f32 far) {
     if (z > 0xFDE8) {
         goto off;
     }
+#ifdef PORT
+    /* PC build, the wider camera (16:9 / 21:9): whether the sprite is off the screen is the game's state (an object off
+       the screen long enough is freed, and while alive some call rand() every frame, the CPU opponent's stream): it
+       is decided where the 4:3 camera puts the sprite, so the game runs as at 4:3; what the wider picture shows is
+       drawn (off the 4:3 screen there implies off the wider one) */
+    x = w->sx;
+    y = w->sy;
+    x43 = 0x8000 + (s32)(((long long)(x - 0x8000) << 16) / Port_CamScaleQ16());
+    if (x < 0x2000 || y < 0x2000 || x > 0xDFF0 || y > 0xDFF0) {
+        goto off;
+    }
+    late = x43 < 0x2000 || x43 > 0xDFF0;
+#else
     x = w->sx;
     if (x < 0x2000) {
         goto off;
@@ -2093,6 +2114,7 @@ s32 func_003459D0(Unk3456B0 *o, f32 far) {
     if (x > 0xDFF0 || y > 0xDFF0) {
         goto off;
     }
+#endif
     if (!(o->unk14 & 0x80)) {
         size = (f32)(u32)s->unk90 * s->unk54 * (f32)((s32)z / 4) / s->unk48;
     } else {
@@ -2101,11 +2123,28 @@ s32 func_003459D0(Unk3456B0 *o, f32 far) {
     if (size > 8192.0f) {
         size = 8192.0f;
     }
+#ifdef PORT
+    if (!late && gFrameOverrun != 0 && ((o->unk14 & 2) || (u16)o->sub.unk14[3] == 2 || (u16)o->sub.unk14[3] == 0)) {
+#else
     if (gFrameOverrun != 0 && ((o->unk14 & 2) || (u16)o->sub.unk14[3] == 2 || (u16)o->sub.unk14[3] == 0)) {
+#endif
         func_003465C8(o);
         return 1;
     }
     h = size;
+#ifdef PORT
+    hx = (h * Port_CamScaleQ16()) >> 16; /* its half-width on the wider picture (h is at most 8192) */
+    if (s->unk96 != 0 && !late) {
+        x0 = 0x6C00 - h;
+        y0 = 0x7200 - h;
+        x1 = h + 0x9400;
+        y1 = h + 0x8E00;
+        if (y < y0 || y > y1 || x < 0x6C00 - hx || x > hx + 0x9400) {
+            goto off;
+        }
+        late = x43 < x0 || x43 > x1;
+    }
+#else
     if (s->unk96 != 0) {
         x0 = 0x6C00 - h;
         y0 = 0x7200 - h;
@@ -2115,6 +2154,7 @@ s32 func_003459D0(Unk3456B0 *o, f32 far) {
             goto off;
         }
     }
+#endif
     w->sz = z + s->unk4C * 4;
     if (s->unk40 == 1) {
         goto c1;
@@ -2162,14 +2202,28 @@ done:
     w->v.s1 = 1.0f;
     w->v.z0 = w->sz;
     *(u64 *)&w->v.x1 = *(u64 *)&w->v.x0;
+#ifdef PORT
+    /* the wider camera places the sprite; its size, in screen pixels, narrows the same way (hx), or a lamp's glow or
+       smoke would widen with the picture */
+    w->v.x0 = (u16)w->sx - hx;
+    w->v.y0 = (u16)w->sy - h;
+    w->v.x1 = (u16)w->sx + hx;
+    w->v.y1 = (u16)w->sy + h;
+#else
     w->v.x0 = (u16)w->sx - h;
     w->v.y0 = (u16)w->sy - h;
     w->v.x1 = (u16)w->sx + h;
     w->v.y1 = (u16)w->sy + h;
+#endif
     w->v.s0 = 0;
     w->v.t0 = 0;
     w->v.t1 = 1.0f;
     func_003457C0(w->buf, (GsLine *)&w->v, (u16)s->unk14[3]);
+#ifdef PORT
+    if (late) {
+        goto off; /* drawn on the wider picture; off the 4:3 screen, the game's count as at 4:3 */
+    }
+#endif
     return 0;
 off:
     if (D_005F5EE0 != 0) {
