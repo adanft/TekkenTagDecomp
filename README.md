@@ -34,11 +34,13 @@ repository contains **no game data**: you need your own copy of the game.
 
 Open items are listed in the port's notes ([docs/port/README.md](docs/port/README.md)).
 
-## Tested only on Arch Linux
+## Tested on Arch Linux and Windows 11
 
-The Linux build has been tested on **Arch Linux only**. Other distributions with glibc 2.34 or newer are expected to
-work but have not been tried. The **Windows build** has been tested on Windows 10 and 11 (two laptops); other
-Windows set-ups have not been tried. Reports from other systems are welcome.
+- **Linux:** tested on **Arch Linux**. Other distributions with glibc 2.34 or newer are expected to work but have not
+  been tried.
+- **Windows:** tested on **Windows 11** (two laptops). Windows 10 is expected to work but has not been tried.
+
+Reports from other systems are welcome.
 
 ## Requirements
 
@@ -84,6 +86,47 @@ part of the game.
 
 Without a window, `ttt --setup <disc or image>` does the same in one command. Each archive's `README.txt` explains
 where files are stored, the controls and how to play online.
+
+### Netplay
+
+Both players need the same version, the same disc and the same aspect (4:3, 16:9 or 21:9). Linux and Windows can
+play each other. On Windows, the first time you play online, Windows asks whether to let the game through the
+firewall: allow it.
+
+**Easy way: from the menu.** One player starts the server included in the archive:
+
+- Windows: `ttt-server.exe --listen 0.0.0.0:7100`
+- Linux: `./ttt-server --listen 0.0.0.0:7100`
+
+Then both players:
+
+1. Press **F1** in the game and open the **Netplay** page.
+2. Under **Matchmaking server**, in **Server (address:port)**, type the server computer's IP address and port, for
+   example `192.0.2.10:7100`.
+3. Under **Play online**, one player presses **Create a room** and tells the other the room code shown on the page.
+   The other types the code and presses **Join this room**. Or both press **Quick match**.
+
+**Without a server: IP:port.** One player hosts on a UDP port (`7000` here, any free port works). The other joins with
+the host's IP address and that port.
+
+Linux:
+
+    TTT_NET_HOST=0.0.0.0:7000 ./ttt          # host (player 1)
+    TTT_NET_JOIN=192.0.2.10:7000 ./ttt       # join (player 2), 192.0.2.10 being the host's IP
+
+Windows (Command Prompt, in the game's folder). The host types:
+
+    set "TTT_NET_HOST=0.0.0.0:7000"
+    ttt.exe
+
+The other player types:
+
+    set "TTT_NET_JOIN=192.0.2.10:7000"
+    ttt.exe
+
+On the same local network, both ways work as they are. Over the internet, the server's computer (or the host's)
+needs that UDP port forwarded on its router, or both players use a VPN. Details:
+[netplay](docs/port/netplay.md), [matchmaking](docs/port/matchmaking.md).
 
 ## Building from source
 
