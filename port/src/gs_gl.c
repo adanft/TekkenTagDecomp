@@ -855,7 +855,6 @@ static int sMarg;          /* GS pixels added left and right of 640-wide targets
    to its shape, squeezed toward the middle by sSqueeze (1/65536). */
 static int sPicMarg;
 static int32_t sSqueeze = 65536;
-static uint32_t sClearPic[MAX_RT]; /* the window picture in which a target was last cleared (untextured strips) */
 static uint32_t sPillarPic;        /* the window picture in which a 2D screen's picture was put in the middle */
 static uint32_t sVu1Pic;           /* the window picture in which VU1 (PATH1) last drew: a 3D scene (a fight) */
 static int sDeflicker = 1; /* 0: the frame the game blurs into its half-height display buffer is shown instead */
@@ -3977,18 +3976,22 @@ static void prim(const Cmd *c) {
         }
     }
     /* The wider camera: the 2D the processor draws (PATH2 / PATH3: the HUD, menus, text, effects placed on screen) comes
-       back to its shape, squeezed toward the middle of a 640-wide target. What is of the picture itself stays as it
-       is: a copy of a target (the game's copies of its frame in strips, the flicker filter, the frame effects: they
-       move the camera's picture), an untextured sprite over the picture's height (clears and fades, which the game
-       draws in 64-pixel strips) and any primitive reaching a side (full-screen shapes, and pictures over the whole
-       width such as loading screens: stretched over the wider picture rather than leaving its sides stale; on a 2D
-       screen cleared in the same picture, the title screen, such a picture shows in the middle as at 4:3). 3D has the camera's
-       shape already: VU1's (PATH1), and the processor's own 3D, perspective-textured (STQ) triangles (the arcade
-       select's fighters). */
+       back to its shape, squeezed toward the middle of a 640-wide target. Two kinds of screens:
+       - a 3D scene (VU1 drew in this or the last window picture: the fights, the stage intros) fills the whole width:
+         what is of the picture itself stays as it is, a copy of a target (the game's copies of its frame in strips,
+         the flicker filter, the frame effects: they move the camera's picture), an untextured strip over the picture's
+         height (clears and fades, drawn in 64-pixel strips) and any primitive reaching a side (full-screen shapes, a
+         stage's sky picture);
+       - a 2D screen (no VU1: the title, the menus, the selects, the loading, theater and option screens) shows as at
+         4:3: what reaches a side (pictures over the whole width, bars) and its pictures in tall strips go to the middle
+         too, and the display blacks out the picture's sides (also cutting what the processor's 3D draws beyond them, the arcade select's fighters).
+       3D has the camera's shape already: VU1's (PATH1), and whatever the processor draws perspective-textured (STQ):
+       its own 3D (the arcade select's fighters) and the sprites it places in the world with the camera (smoke, lamps'
+       glows, sparks; the HUD and the menus are UV-textured). */
     if (c->path == 1) {
         sVu1Pic = sFrame;
     }
-    if (sSqueeze != 65536 && c->path != 1 && src < 0 && !(c->type != CMD_SPRITE && d->tex && !d->fst) &&
+    if (sSqueeze != 65536 && c->path != 1 && src < 0 && !(d->tex && !d->fst) &&
         sRt[rt].w == 640 && d->scx0 == 0 && d->scx1 >= 639) {
         int side = 0, tall, i;
         for (i = 0; i < nv; i++) {
@@ -3997,14 +4000,12 @@ static void prim(const Cmd *c) {
         tall = v[nv - 1].y - v[0].y >= 224 * 16 || v[0].y - v[nv - 1].y >= 224 * 16;
         if (c->type == CMD_SPRITE && !d->tex && tall) {
             side = 1;
-            if (!d->blend) {
-                sClearPic[rt] = sFrame; /* (cleared in this picture, not faded: a picture over the width can show in the middle) */
-            }
-        } else if (side && c->type == CMD_SPRITE && d->tex && tall && sClearPic[rt] == sFrame && sVu1Pic + 1 < sFrame) {
-            side = 0; /* a picture over the whole width of a 2D screen (cleared, no VU1 3D in this or the last window
-                         picture: the title screen, the arcade select; not a stage's sky) shows in the middle, as at 4:3,
-                         and the picture's sides are black (display: what the processor's 3D draws beyond it, the arcade
-                         select's fighters, is cut there as the 4:3 screen's edge cut it) */
+        } else if (side && sVu1Pic + 1 < sFrame) {
+            side = 0; /* what reaches a side of a 2D screen (no VU1 3D in this or the last window picture: the title, the
+                         menus, the selects, the loading and theater screens; not a stage's sky) shows in the middle, as at
+                         4:3: pictures over the whole width, the menus' bars with their faded ends; the picture's sides are
+                         black (display: what the processor's 3D draws beyond it, the arcade select's fighters, is cut
+                         there as the 4:3 screen's edge cut it) */
             sPillarPic = sFrame;
         }
         if (!side && c->type == CMD_SPRITE && d->tex && tall && sVu1Pic + 1 < sFrame) {
