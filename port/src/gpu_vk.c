@@ -40,20 +40,22 @@
     X(vkEnumeratePhysicalDevices)                                                                                      \
     X(vkGetPhysicalDeviceProperties)                                                                                   \
     X(vkGetPhysicalDeviceFeatures)                                                                                     \
-    X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties)                                 \
-            X(vkGetPhysicalDeviceFormatProperties) X(vkGetPhysicalDeviceSurfaceSupportKHR)                             \
-                    X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceFormatsKHR)               \
-                            X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkCreateDevice) X(vkGetDeviceProcAddr)      \
-                                    X(vkDestroySurfaceKHR) X(vkEnumerateDeviceExtensionProperties)
+    X(vkGetPhysicalDeviceQueueFamilyProperties)                                                                        \
+    X(vkGetPhysicalDeviceMemoryProperties) X(vkGetPhysicalDeviceFormatProperties)                                      \
+            X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)                       \
+                    X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR)               \
+                            X(vkCreateDevice) X(vkGetDeviceProcAddr) X(vkDestroySurfaceKHR)                            \
+                                    X(vkEnumerateDeviceExtensionProperties)
 #define VK_DEVICE(X)                                                                                                       \
     X(vkDestroyDevice)                                                                                                     \
     X(vkGetDeviceQueue)                                                                                                    \
     X(vkCreateCommandPool)                                                                                                 \
     X(vkAllocateCommandBuffers)                                                                                            \
-    X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkResetCommandBuffer) X(vkQueueSubmit) X(vkQueueWaitIdle) X(           \
-            vkDeviceWaitIdle) X(vkCreateFence) X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore)                    \
-            X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkAllocateMemory) X(vkFreeMemory) X(      \
-                    vkBindImageMemory) X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateBuffer) X(vkDestroyBuffer)     \
+    X(vkBeginCommandBuffer)                                                                                                \
+    X(vkEndCommandBuffer) X(vkResetCommandBuffer) X(vkQueueSubmit) X(vkQueueWaitIdle) X(vkDeviceWaitIdle) X(               \
+            vkCreateFence) X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkCreateImage) X(vkDestroyImage)     \
+            X(vkGetImageMemoryRequirements) X(vkAllocateMemory) X(vkFreeMemory) X(vkBindImageMemory) X(                    \
+                    vkCreateImageView) X(vkDestroyImageView) X(vkCreateBuffer) X(vkDestroyBuffer)                          \
                     X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkMapMemory) X(vkCreateBufferView) X(         \
                             vkDestroyBufferView) X(vkCreateSampler) X(vkCreateShaderModule) X(vkCreateDescriptorSetLayout) \
                             X(vkCreatePipelineLayout) X(vkCreateDescriptorPool) X(vkResetDescriptorPool) X(                \
@@ -397,32 +399,62 @@ static VkImageAspectFlags aspect(int fmt) {
     return fmt == GPU_DEPTH32F ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
 }
 
-static void barrier(VTex *t, VkImageLayout to) {
+/* What an image in a layout is used by: the stages and accesses a layout change waits for (as the old layout) or
+   holds back (as the new one). Only these, so the GPU does not drain between unrelated work. */
+static void layout_use(VkImageLayout l, VkPipelineStageFlags *stage, VkAccessFlags *access) {
+    switch (l) {
+    case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+        *stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+        *access = VK_ACCESS_TRANSFER_WRITE_BIT;
+        break;
+    case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+        *stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+        *access = VK_ACCESS_TRANSFER_READ_BIT;
+        break;
+    case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+        *stage = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        *access = VK_ACCESS_SHADER_READ_BIT;
+        break;
+    case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+        *stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        *access = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        break;
+    case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
+        *stage = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        *access = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        break;
+    case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
+        *stage = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+        *access = 0;
+        break;
+    default: /* UNDEFINED: nothing to wait for */
+        *stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+        *access = 0;
+        break;
+    }
+}
+
+static void layout_barrier(VkImage img, VkImageAspectFlags asp, VkImageLayout from, VkImageLayout to) {
     VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    VkPipelineStageFlags src, dst;
+    layout_use(from, &src, &b.srcAccessMask);
+    layout_use(to, &dst, &b.dstAccessMask);
+    b.oldLayout = from;
+    b.newLayout = to;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.image = img;
+    b.subresourceRange.aspectMask = asp;
+    b.subresourceRange.levelCount = VK_REMAINING_MIP_LEVELS;
+    b.subresourceRange.layerCount = 1;
+    vkCmdPipelineBarrier(cmd(), src, dst, 0, 0, NULL, 0, NULL, 1, &b);
+}
+
+static void barrier(VTex *t, VkImageLayout to) {
     if (t->layout == to) {
         return;
     }
-    b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT;
-    b.dstAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_MEMORY_READ_BIT;
-    b.oldLayout = t->layout;
-    b.newLayout = to;
-    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.image = t->img;
-    b.subresourceRange.aspectMask = aspect(t->fmt);
-    b.subresourceRange.levelCount = VK_REMAINING_MIP_LEVELS;
-    b.subresourceRange.layerCount = 1;
-    vkCmdPipelineBarrier(cmd(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0,
-                         NULL, 1, &b);
+    layout_barrier(t->img, aspect(t->fmt), t->layout, to);
     t->layout = to;
-}
-
-/* Every earlier write visible to every later access (between render passes on the same images). */
-static void memory_barrier(void) {
-    VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER};
-    b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
-    b.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
-    vkCmdPipelineBarrier(cmd(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &b, 0,
-                         NULL, 0, NULL);
 }
 
 static void free_image(uint64_t a, uint64_t b) {
@@ -774,6 +806,20 @@ static VkRenderPass render_pass(int cf, int zf) {
     ri.pAttachments = a;
     ri.subpassCount = 1;
     ri.pSubpasses = &sp;
+    { /* the attachments' writes of earlier passes before this one's use of them (layout changes have their own) */
+        static const VkSubpassDependency kDep = {
+                VK_SUBPASS_EXTERNAL,
+                0,
+                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                        VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                        VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                0};
+        ri.dependencyCount = 1;
+        ri.pDependencies = &kDep;
+    }
     vkCreateRenderPass(sDev, &ri, NULL, &sRp[cf + 1][zf + 1]);
     return sRp[cf + 1][zf + 1];
 }
@@ -840,7 +886,6 @@ static void pass_begin(void) {
             return;
         }
         swap_layout(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-        memory_barrier();
         bi.renderPass = sRpWindow;
         bi.framebuffer = sSwapFb[sSwapIndex];
         bi.renderArea.extent.width = sPass.w = sSwapW;
@@ -859,7 +904,6 @@ static void pass_begin(void) {
     if (sWantZ) {
         barrier(&sTex[sWantZ], VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
     }
-    memory_barrier();
     sPass.rp = render_pass(cf, zf);
     bi.renderPass = sPass.rp;
     bi.framebuffer = framebuffer(sWantC, sWantZ, sPass.rp, &sPass.w, &sPass.h);
@@ -1611,18 +1655,7 @@ static int swap_create(int w, int h) {
 }
 
 static void swap_image_barrier(VkImage img, VkImageLayout from, VkImageLayout to) {
-    VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-    b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
-    b.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
-    b.oldLayout = from;
-    b.newLayout = to;
-    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.image = img;
-    b.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    b.subresourceRange.levelCount = 1;
-    b.subresourceRange.layerCount = 1;
-    vkCmdPipelineBarrier(cmd(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0,
-                         NULL, 1, &b);
+    layout_barrier(img, VK_IMAGE_ASPECT_COLOR_BIT, from, to);
 }
 
 /* This frame's swapchain image, acquired once (the swapchain made again for a new window size). 0: none now
@@ -2037,6 +2070,20 @@ static int pick_swap_format(void) {
         ri.pAttachments = &a;
         ri.subpassCount = 1;
         ri.pSubpasses = &sp;
+        { /* the attachments' writes of earlier passes before this one's use of them (layout changes have their own) */
+            static const VkSubpassDependency kDep = {
+                    VK_SUBPASS_EXTERNAL,
+                    0,
+                    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                            VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                    0};
+            ri.dependencyCount = 1;
+            ri.pDependencies = &kDep;
+        }
         if (vkCreateRenderPass(sDev, &ri, NULL, &sRpWindow) != VK_SUCCESS) {
             return 0;
         }

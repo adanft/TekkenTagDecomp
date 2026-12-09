@@ -52,7 +52,8 @@ program never links against the Vulkan loader.
 - **Commands** go into one command buffer per frame slot, with two in flight. A slot is submitted at the swap, at a
   read back (which waits for it), and when its parameter ring or descriptor pool fills.
 - **Targets** are render passes. One begins at the first draw or clear and ends when the images are needed outside
-  it. Images track their layout. Barriers are conservative (all commands to all commands): correct first.
+  it. Images track their layout; a layout change waits only for the stages and accesses of the old layout and holds
+  back only those of the new one, and each render pass depends on the attachment writes of earlier passes.
 - **Pipelines** combine a program, the fixed-function state and the render pass class. The device makes one at its
   first use and keeps it. At exit it writes `vulkan-pipelines.bin` in the data folder: the driver's pipeline cache
   and the keys of every pipeline it made. The next run makes them all before the first picture. A pipeline made
@@ -73,9 +74,9 @@ program never links against the Vulkan loader.
 
 - **Timers** (`TTT_GL_TIMER=1` / `2`) are pairs of timestamps per query, reset outside a render pass before each
   reuse. Ticks become ns through the device's timestamp period, read from its float bits. A span runs from the top
-  of the pipe to its bottom, so it also holds the barriers around it. On an RTX 4060 a fight measured 2.94 ms of GPU
-  time per picture on Vulkan against 1.93 ms on GL; most of the difference is in draw calls. The conservative
-  barriers (one before each render pass) are the first thing to make finer.
+  of the pipe to its bottom, so it also holds the barriers around it. On an RTX 4060 a fight measured 2.31 ms of GPU
+  time per picture on Vulkan against 1.93 ms on GL (2.94 ms with the first, conservative barriers); the rest is
+  mostly in draw calls.
 
 Not on Vulkan yet: `TTT_GS_TEXCHECK`'s samples query.
 
