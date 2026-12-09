@@ -30,5 +30,5 @@ void main() {
     vFog = float(aFog);
     vFogF = aFog;
     vState = aState;
-    GPU_DEPTH_RANGE();
+    GPU_VERTEX_FIXUP();
 }

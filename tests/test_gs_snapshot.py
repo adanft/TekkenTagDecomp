@@ -20,12 +20,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DRIVER = r'''
 #include <assert.h>
 static unsigned blit_log, draw_log;
-#include "gs_gl.c"
+#include "gpu_gl.c"
+#include "gs_hw.c"
 int gPortStateNoGs;
+void Port_Fatal(int code, const char *msg) { (void)msg; exit(code); } /* plat_crash.c: the report, then the exit */
 void Gs_AsyncDrain(void) {}
 int Port_WindowGl(void) { return 1; }
-void Port_WindowGlSize(int *w, int *h) { *w = 320; *h = 240; }
-void Port_WindowGlSwap(void) {}
+void Port_WindowDrawableSize(int *w, int *h) { *w = 320; *h = 240; }
+void Port_WindowSwap(void) {}
 void Port_StateAdd(const char *n, void *p, uint32_t z, int f) {}
 void Port_StateHooks(const char *(*busy)(void), void (*before)(void), void (*after)(void)) {}
 int Port_StateLoading(void) { return 0; }
@@ -47,7 +49,7 @@ static void tri(Cmd *c, int x0, int y0, int x1, int y1, int x2, int y2) {
     c->u.prim.v[0].x = x0 * 16; c->u.prim.v[0].y = y0 * 16;
     c->u.prim.v[1].x = x1 * 16; c->u.prim.v[1].y = y1 * 16;
     c->u.prim.v[2].x = x2 * 16; c->u.prim.v[2].y = y2 * 16;
-    Gl_Exec(c);
+    Hw_Exec(c);
 }
 /* FB_ONLY alpha test with depth writes: the vertices' alpha straddles AREF, so both passes draw. */
 static void alpha_tri(Cmd *c, uint32_t aref, int x0, int y0, int x1, int y1, int x2, int y2) {
@@ -98,7 +100,7 @@ static void tex_cache(void) {
     u.u.upload.tw = u.u.upload.th = 1;
     u.u.upload.bytes = 4;
     u.u.upload.data = px;
-    Gl_Exec(&u);
+    Hw_Exec(&u);
     tri(&c, 0, 0, 8, 0, 0, 8);
     cache_line();
     d->tpsm = 0x02; d->tbits = 16; d->ta0 = 0x80; /* 16 bits: TEXA is part of its texels */
@@ -170,7 +172,7 @@ static void clock_wrap(void) {
     u.u.upload.tw = u.u.upload.th = 1;
     u.u.upload.bytes = 4;
     u.u.upload.data = px;
-    Gl_Exec(&u);
+    Hw_Exec(&u);
     tri(&c, 0, 0, 8, 0, 0, 8);
     cache_line();
 }
@@ -191,7 +193,9 @@ int main(int argc, char **argv) {
     char why[128];
     Cmd c = {0};
     Draw *d = &c.u.prim.d;
-    assert(Gl_Init(getproc, why, sizeof why));
+    GpuInit in = {0};
+    in.glGetProc = getproc;
+    assert(Hw_Init(&gGpuGl, &in, why, sizeof why));
     if (argc > 1) {
         if (!strcmp(argv[1], "texcache")) tex_cache(); else if (!strcmp(argv[1], "variants")) variants();
         else if (!strcmp(argv[1], "clockwrap")) clock_wrap(); else if (!strcmp(argv[1], "flushguard")) flush_guard();
@@ -217,7 +221,7 @@ int main(int argc, char **argv) {
     c.type = CMD_COPY;
     c.u.copy.bitbltbuf = 32ull | 1ull << 16 | 64ull << 32 | 1ull << 48;
     c.u.copy.tw = c.u.copy.th = 1;
-    Gl_Exec(&c);
+    Hw_Exec(&c);
     printf("resolves %u dirty %d\n", sGlStat.resolves, sRt[0].dirty);
     return 0;
 }
@@ -230,7 +234,7 @@ class SnapshotReads(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = Path(cls.tmp.name) / "snapshot"
-        text = (ROOT / "port/src/gs_gl.c").read_text()
+        text = (ROOT / "port/src/gpu_gl.c").read_text()
         table = text.split("static struct {", 1)[1].split("} gl;", 1)[0]
         bodies = {"GetString": 'return (const unsigned char *)"synthetic";',
                   "GetShaderiv": "*a2 = 1;", "GetProgramiv": "*a2 = 1;",
@@ -257,7 +261,7 @@ class SnapshotReads(unittest.TestCase):
         src.write_text(DRIVER.replace("@STUBS@", "\n".join(stubs)))
         r = subprocess.run(["clang", "-std=gnu11", "-fms-extensions", "-ffunction-sections", "-fdata-sections",
                             "-I", str(ROOT / "port/src"), "-I", str(ROOT / "port/include"),
-                            str(src), str(ROOT / "port/src/gs_core.c"),
+                            "-I", str(ROOT / "build/gen"), str(src), str(ROOT / "port/src/gs_core.c"),
                             "-Wl,--gc-sections", "-lm", "-pthread", "-o", str(cls.exe)],
                            capture_output=True, text=True, timeout=60)
         if r.returncode:

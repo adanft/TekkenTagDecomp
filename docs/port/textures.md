@@ -2,7 +2,7 @@
 
 T39. With the OpenGL renderer the port can write the game's textures out as PNG files (dump mode) and draw PNG
 files of the same names in their place (replace mode), in PCSX2's folder layout and with PCSX2's file names. The code
-is `port/src/gs_texpack.c` (names, files, a background thread) and the texture-pack part of `port/src/gs_gl.c`
+is `port/src/gs_texpack.c` (names, files, a background thread) and the texture-pack part of `port/src/gs_hw.c`
 (which textures get a name, the replacement in the shader).
 
 Nothing here touches the game: the GS memory is only read, everything runs on the window thread (and the worker
@@ -94,7 +94,7 @@ PCSX2 pack may not match:
 
 ## How it works
 
-- `gs_gl.c` `tp_lookup`, at each textured primitive read from GS memory: a slot per texture (TEX0's texture fields,
+- `gs_hw.c` `tp_lookup`, at each textured primitive read from GS memory: a slot per texture (TEX0's texture fields,
   CLAMP, TEXA for 16 / 24 bits, the CLUT row's XXH3 for indexed ones; 4096 slots) keeps the name until a page under it
   changes (every upload, local copy, read back and resolve stamps its pages). A new or changed texture is named
   (`Tp_Name`, from GS memory's CPU copy), dumped when new (`Tp_Dump`: the RGBA is made on the window thread, the

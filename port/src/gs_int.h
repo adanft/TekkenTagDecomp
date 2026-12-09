@@ -1,10 +1,11 @@
 /* The GS's internals shared by its two back ends: the software reference rasteriser of gs_core.c (and its raster
-   threads) and the OpenGL back end of gs_gl.c (T30 batch 3). The front end (GIF, registers, the vertex queue:
+   threads) and the GPU back end of gs_hw.c (T30 batch 3) on a GPU device (gpu.h). The front end (GIF, registers, the vertex queue:
    gs_core.c, on the game's thread) turns primitives and operations on GS memory into commands; a back end carries them
    out in order. Integer only, as the rest of the GS path. */
 #ifndef PORT_GS_INT_H
 #define PORT_GS_INT_H
 #include <stdint.h>
+#include "gpu.h"
 
 typedef struct Vtx {
     int32_t x, y;        /* window coordinates (XYOFFSET taken off), 12.4 */
@@ -126,19 +127,19 @@ uint32_t Gs_GlCpuMs(void);    /* the window thread's, with the GL back end */
 uint64_t Gs_GlWaitNs(void);   /* the window thread's time waiting for commands (ns) */
 int Gs_ThreadsWanted(void);
 
-/* ---- gs_gl.c ---- */
-int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen); /* on the thread with the GL context */
-int Gl_Redisplay(void); /* the last window picture again, presented (window thread; 0: none yet) */
-int Gl_AspectMargin(const char *aspect); /* video.aspect ("4:3", "16:9", "21:9"): GS pixels added each side of 640 x 448 */
-int32_t Gl_AspectSqueezeQ16(const char *aspect); /* the camera's and the 2D's horizontal scale for it, in 1/65536 */
+/* ---- gs_hw.c: the GS on a GPU device (gpu.h) ---- */
+int Hw_Init(const GpuOps *dev, const GpuInit *in, char *why, int whylen); /* on the thread with the API's context */
+int Hw_Redisplay(void); /* the last window picture again, presented (window thread; 0: none yet) */
+int Hw_AspectMargin(const char *aspect); /* video.aspect ("4:3", "16:9", "21:9"): GS pixels added each side of 640 x 448 */
+int32_t Hw_AspectSqueezeQ16(const char *aspect); /* the camera's and the 2D's horizontal scale for it, in 1/65536 */
 /* Where a w x h picture goes in a ww x wh window: r = {x, y, width, height}, letterboxed (its shape kept, centred) or,
    with `stretch` (video.stretch, issue 8), over the whole window. */
-void Gl_WindowFit(int ww, int wh, int w, int h, int stretch, int r[4]);
-void Gl_Exec(const Cmd *c);                                     /* one command, in order */
-void Gl_Report(void);
-int Gl_SelfTest(void);                                         /* TTT_SELFTEST=gl: fails */
+void Hw_WindowFit(int ww, int wh, int w, int h, int stretch, int r[4]);
+void Hw_Exec(const Cmd *c);                                     /* one command, in order */
+void Hw_Report(void);
+int Hw_SelfTest(void);                                         /* TTT_SELFTEST=gl: fails */
 
-/* ---- gs_texpack.c: texture dumps and replacements (T39, docs/port/textures.md), for gs_gl.c (window thread) ---- */
+/* ---- gs_texpack.c: texture dumps and replacements (T39, docs/port/textures.md), for gs_hw.c (window thread) ---- */
 typedef struct TpName {
     uint64_t tex, clut; /* XXH3 of the texture's data and of its CLUT (0: not indexed) */
     uint32_t bits;      /* PSM | TW << 6 | TH << 10 | TEXA (16 / 24 bits) */
@@ -160,9 +161,9 @@ void Tp_Report(uint32_t replacedDraws, uint32_t named, uint32_t gpuUploads); /* 
 uint64_t Tp_Hash(const void *p, uint32_t n); /* XXH3-64 */
 int Tp_SelfTest(void);                    /* TTT_SELFTEST=texpack: fails */
 
-/* ---- plat_window.c, for gs_gl.c ---- */
+/* ---- plat_window.c, for gs_hw.c ---- */
 int Port_WindowGl(void);                                         /* the window draws with the GL back end */
-void Port_WindowGlSize(int *w, int *h);                          /* the window's drawable size in pixels */
-void Port_WindowGlSwap(void);                                    /* present the default framebuffer */
+void Port_WindowDrawableSize(int *w, int *h);                          /* the window's drawable size in pixels */
+void Port_WindowSwap(void);                                    /* present the default framebuffer */
 
 #endif

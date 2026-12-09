@@ -21,7 +21,7 @@
  * Only pointer and integer arguments cross into SDL (no SDL_FRect: the port has no host floating point).
  *
  * Renderers (T30 batch 3, TTT_RENDERER=gl / sw): with `gl` (the default when the window opens) the window gets an
- * OpenGL 3.3 core context and the window thread itself is the GS's back end (gs_gl.c): it carries out the GS commands
+ * OpenGL 3.3 core context and the window thread itself is the GS's back end (gs_hw.c): it carries out the GS commands
  * the game's thread queues (Gs_GlPump) and presents each VBlank's picture; when the context or the back end cannot be
  * made, the window falls back to `sw`, the software rasteriser's pictures through an SDL renderer, as before.
  * TTT_WINDOW_HIDDEN=1 keeps the window hidden (tests, measurements); SDL_VIDEO_DRIVER=offscreen also works with GL
@@ -32,7 +32,7 @@
  * "Quit?" in the overlay (Escape again or Yes quits; TTT_NO_QUIT_CONFIRM=1: at once, as before).
  *
  * The settings overlay (T36, overlay.cpp, docs/port/settings.md): F1 opens it over the picture, drawn on this thread
- * just before each present (GL: Port_WindowGlSwap; sw: the renderer loop). While it is open the pads see nothing
+ * just before each present (GL: Port_WindowSwap; sw: the renderer loop). While it is open the pads see nothing
  * pressed (a key pressed then never reaches them; releases do) and, with game.pause, the game's clock waits at its next
  * poll (Port_WindowPaused, plat_hw.c): the simulation does not advance, and goes on from the same state. The live
  * settings (vsync, window size, fullscreen, volume, the keyboard's bindings) are applied here (Port_WindowApply).
@@ -205,7 +205,7 @@ static pthread_cond_t sCond = PTHREAD_COND_INITIALIZER;
 static uint8_t *sFrame;
 static uint32_t sW, sH, sSeq, sShown;
 static int sState;  /* 0 not tried, 1 starting, 2 open, -1 not available */
-static int sGlMode;  /* the window draws with the GL back end (gs_gl.c) */
+static int sGlMode;  /* the window draws with the GL back end (gs_hw.c) */
 static int sQuitReq; /* the game's thread asks the window thread to release the window (end of a TTT_FRAMES run) */
 static void *sWindow, *sRenderer, *sGlContext;
 static char sWhy[512];
@@ -541,7 +541,7 @@ static void audio_pump(void) {
     }
 }
 
-/* The context owns all back-end GL objects, including those from an incomplete Gl_Init. */
+/* The context owns all back-end GL objects, including those from an incomplete Hw_Init. */
 static void release_gl_context(void) {
     if (sGlContext != NULL) {
         sdl.GL_MakeCurrent(sWindow, NULL);
@@ -775,7 +775,7 @@ static void apply_vsync(int want) {
 static int win_margin(int gl) {
     char a[16];
     Settings_GetStr("video.aspect", a, sizeof a);
-    return gl ? Gl_AspectMargin(a) : 0;
+    return gl ? Hw_AspectMargin(a) : 0;
 }
 
 void Port_SetSpeed(int pct);                             /* plat_hw.c */
@@ -890,7 +890,7 @@ static int quit_requested(void) {
     return 1;
 }
 
-/* An OpenGL 3.3 core window with the GS's GL back end (gs_gl.c) on this thread; 0 (and nothing left open) when any
+/* An OpenGL 3.3 core window with the GS's GL back end (gs_hw.c) on this thread; 0 (and nothing left open) when any
    step fails. */
 static int gl_open(uint64_t flags, int vsync, int scale) {
     char why[1024];
@@ -913,8 +913,13 @@ static int gl_open(uint64_t flags, int vsync, int scale) {
     if (sGlContext == NULL || !sdl.GL_MakeCurrent(sWindow, sGlContext)) {
         printf("ttt: window: no OpenGL 3.3 context (%s): software renderer\n", sdl.GetError());
     } else {
+        GpuInit in;
+        memset(&in, 0, sizeof in);
+        in.glGetProc = sdl.GL_GetProcAddress;
+        in.windowSize = Port_WindowDrawableSize;
+        in.vsync = vsync;
         sdl.GL_SetSwapInterval(vsync);
-        if (Gl_Init(sdl.GL_GetProcAddress, why, (int)sizeof why)) {
+        if (Hw_Init(&gGpuGl, &in, why, (int)sizeof why)) {
             if (!sHaveOverlayFuncs || !Overlay_InitGl(sdl.GL_GetProcAddress)) {
                 printf("ttt: window: no settings overlay (F1)\n");
             }
@@ -991,8 +996,8 @@ static void *window_main(void *arg) {
             }
             Gs_GlPump(4);
             if (Overlay_Open() && now_ns() - sLastPresent > 16000000) { /* the game shows nothing new (paused) */
-                if (!Gl_Redisplay() && Port_SetupActive()) {
-                    Port_WindowGlSwap(); /* the setup screen before the game's first picture (overlay.cpp clears) */
+                if (!Hw_Redisplay() && Port_SetupActive()) {
+                    Port_WindowSwap(); /* the setup screen before the game's first picture (overlay.cpp clears) */
                 }
             }
         }
@@ -1360,13 +1365,13 @@ int Port_WindowDialogResult(char *out, int n) {
     return done;
 }
 
-/* ---- the GL back end's window (gs_gl.c, on the window thread) ---- */
+/* ---- the GL back end's window (gs_hw.c, on the window thread) ---- */
 int Port_WindowGl(void) {
     return sState == 2 && sGlMode;
 }
 
 /* The game's camera for the window's aspect (src/stage.c Cam_SetDistance, the game's thread): its horizontal scale in
-   1/65536, which shows more at the sides of the same 640-wide picture (gs_gl.c Gl_AspectSqueezeQ16); 1 without the
+   1/65536, which shows more at the sides of the same 640-wide picture (gs_hw.c Hw_AspectSqueezeQ16); 1 without the
    GL back end (the software renderer and headless runs show 4:3). It changes the game's state: both sides of a
    netplay session must use one aspect. */
 int32_t Port_CamScaleQ16(void) {
@@ -1379,7 +1384,7 @@ int32_t Port_CamScaleQ16(void) {
     q = 65536;
     if (Port_WindowGl()) {
         Settings_GetStr("video.aspect", a, sizeof a);
-        q = Gl_AspectSqueezeQ16(a);
+        q = Hw_AspectSqueezeQ16(a);
     }
     if (Port_NetOn()) {
         session = q;
@@ -1387,13 +1392,13 @@ int32_t Port_CamScaleQ16(void) {
     return q;
 }
 
-void Port_WindowGlSize(int *w, int *h) {
+void Port_WindowDrawableSize(int *w, int *h) {
     if (sWindow == NULL || !sdl.GetWindowSizeInPixels(sWindow, w, h)) {
         *w = *h = 0;
     }
 }
 
-void Port_WindowGlSwap(void) {
+void Port_WindowSwap(void) {
     overlay_draw();
     sdl.GL_SwapWindow(sWindow);
     sLastPresent = now_ns();

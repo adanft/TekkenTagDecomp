@@ -103,6 +103,7 @@ typedef struct GpuInit {
     const GpuProgram *programs;
     int nprograms;
     const char *const *slotNames; /* sampler names by slot */
+    const uint8_t *slotKinds;     /* by slot: 0 float sampler, 1 integer sampler, 2 texel buffer */
     int nslots;
     int vsync; /* 0 off, 1 on, -1 adaptive where the device has it */
 } GpuInit;
@@ -114,8 +115,10 @@ typedef struct GpuOps {
     const char *name;                                      /* "gl", "vk" */
     int (*init)(const GpuInit *in, char *why, int whylen); /* 1: ready */
     void (*shutdown)(void);
-    const char *(*describe)(void); /* API version and device, for the console and the crash report */
+    const char *(*describe)(void); /* API version and device: the console's `ttt: <name>:` line */
+    const char *(*gpuInfo)(void);  /* the device and API for the crash report */
     int (*limit)(int what);
+    void (*stats)(uint32_t uploads[3]); /* texture uploads: straight, through a staging ring; ring on */
 
     GpuTex (*texCreate)(GpuFormat f, int w, int h, const void *data);
     void (*texDestroy)(GpuTex t);
@@ -159,9 +162,11 @@ typedef struct GpuOps {
     void (*samplesBegin)(void);
     uint32_t (*samplesEnd)(void);
 
-    /* The window's picture: src (sw x sh) into the window rectangle dst = {x, y, w, h} (top-left origin), the rest
-       black, filtered or not; then the platform swaps (plat_window.c, after the overlay). */
-    void (*present)(GpuTex src, int sw, int sh, const int dst[4], int linear);
+    /* The window's picture: src (sw x sh) into rectangle dst = {x, y, w, h} (top-left origin) of the ww x wh window,
+       the rest black, filtered or not; the platform swaps after it (plat_window.c, after the overlay). */
+    void (*present)(GpuTex src, int sw, int sh, int ww, int wh, const int dst[4], int linear);
+    /* The picture present() recorded, on the screen (Vulkan: submit and queue it; GL: nothing, SDL swaps). */
+    void (*swap)(void);
 } GpuOps;
 
 extern const GpuOps gGpuGl;

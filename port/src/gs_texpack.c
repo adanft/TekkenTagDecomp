@@ -1,5 +1,5 @@
 /*
- * Texture packs (T39, docs/port/textures.md): the GL back end (gs_gl.c) names each texture a primitive samples the
+ * Texture packs (T39, docs/port/textures.md): the GL back end (gs_hw.c) names each texture a primitive samples the
  * way PCSX2 names its dumps and replacements, writes new ones as PNG (dump mode) and draws a PNG of the same name
  * instead (replace mode).
  *
@@ -120,7 +120,7 @@ static const uint16_t *tab(int k) {
     return sTab[k];
 }
 
-/* One texel as stored (gs_gl.c's gs_read for the colour formats): 32 / 24 / 16 bits, or an index. */
+/* One texel as stored (gs_hw.c's gs_read for the colour formats): 32 / 24 / 16 bits, or an index. */
 static inline uint32_t rd(const uint32_t *vram, uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_t y) {
     const uint16_t *t;
     uint32_t a, w;

@@ -60,7 +60,7 @@ const char *Port_DataWhy(void);
 extern int gPortNet;                /* plat_net.c: netplay */
 int Port_NetSide(void);
 void Port_WindowExit(int code);     /* plat_window.c */
-extern char gPortGpuInfo[];         /* gs_gl.c: the graphics card, once the GL back end is ready */
+extern char gPortGpuInfo[];         /* gs_hw.c: the graphics card, once the GL back end is ready */
 extern uint8_t gPortOffStack[], gPortCtxStack[]; /* plat_state.c: the port's own stacks (262144 bytes each) */
 extern uint32_t gPortOffEeEsp;                   /* plat_state.c: the EE stack pointer Port_OffEe left */
 extern char __executable_start[], etext[];

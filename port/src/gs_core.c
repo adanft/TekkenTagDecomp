@@ -1155,7 +1155,7 @@ void Port_Fatal(int code, const char *msg); /* plat_crash.c: the error report th
 #define GL_RING 65536u /* with the GL back end: more than a fight's VBlank, so the front end runs on while the window
                           thread presents */
 static uint32_t sRingN = RING;
-static int sGl; /* the GL back end (gs_gl.c) on the window thread is the one consumer of the ring */
+static int sGl; /* the GL back end (gs_hw.c) on the window thread is the one consumer of the ring */
 
 static int sThreads = -1;   /* raster workers; 0 until started */
 static Raster sSync = {0, 1};
@@ -1348,7 +1348,7 @@ static uint32_t sGlCpuMs; /* the window thread's CPU time in ms as of its last c
                              atomics would call libatomic through new PLT entries (gotcha 20) */
 int gGsGlSkip;
 
-/* The GL back end's side of the ring (the window thread, plat_window.c): runs the queued commands on gs_gl.c, waiting up
+/* The GL back end's side of the ring (the window thread, plat_window.c): runs the queued commands on gs_hw.c, waiting up
    to ms milliseconds when there are none (the window thread also reads the input events). A window picture is only
    shown when no newer one is queued: the back end catches up with the front end instead of presenting every one. */
 int Gs_GlPump(int ms) {
@@ -1383,7 +1383,7 @@ int Gs_GlPump(int ms) {
         sGlWaitNs += (uint64_t)((w1.tv_sec - w0.tv_sec) * 1000000000ll + (w1.tv_nsec - w0.tv_nsec));
     }
     if (sRing != NULL) {
-        /* in locals: Gl_Exec is another file's, so statics would be read again after each command */
+        /* in locals: Hw_Exec is another file's, so statics would be read again after each command */
         const Cmd *ring = sRing;
         uint32_t at = next, mask = sRingN - 1;
         while (at != head) {
@@ -1400,7 +1400,7 @@ int Gs_GlPump(int ms) {
             if (c->type == CMD_SHOW && c->u.show.window) {
                 gGsGlSkip = __atomic_sub_fetch(&sGlShows, 1, __ATOMIC_RELAXED) != 0;
             }
-            Gl_Exec(c);
+            Hw_Exec(c);
             at++;
             if ((at & 63) == 0) { /* the tail every 64 commands: its cache line is the front end's to read */
                 __atomic_store_n(&sTail(0), at, __ATOMIC_RELEASE);
@@ -2593,7 +2593,7 @@ static void window_frames(const DispRegs *regs, uint32_t vblank) {
         c.serial = 0;
         c.barrier = 1; /* wakes the window thread */
         c.u.show.regs = *regs;
-        c.u.show.vblank = vblank; /* the frame-pacing report's start (gs_gl.c) */
+        c.u.show.vblank = vblank; /* the frame-pacing report's start (gs_hw.c) */
         c.u.show.rgb = NULL;
         c.u.show.window = 1;
         {
@@ -2809,11 +2809,11 @@ void Gs_Report(void) {
            sStat.tags, sStat.regs, sStat.prims, sStat.pixels, sStat.imageQw, sStat.localCopies, sStat.readbacks);
     Gs_Vu1Report();
     Port_Vu0Report();
-    Gl_Report();
+    Hw_Report();
     Port_WindowReport();
 }
 
-/* ------------------------------------------------------------------------------------------------ for gs_gl.c */
+/* ------------------------------------------------------------------------------------------------ for gs_hw.c */
 
 uint32_t *Gs_Vram(void) { return sVram; }
 

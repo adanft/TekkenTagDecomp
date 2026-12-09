@@ -1,8 +1,9 @@
 /*
- * The GS's OpenGL 3.3 back end (T30 batch 3): the window's drawing on the GPU. The software rasteriser of gs_core.c
- * stays the reference (headless runs, dumps, self-tests); this back end runs on the window thread (plat_window.c,
- * which owns the GL context) when the window is open with TTT_RENDERER=gl (the default when windowed), and carries out
- * the same commands the front end queues for the raster workers, in order:
+ * The GS on the GPU (T30 batch 3): the window's drawing. The software rasteriser of gs_core.c stays the reference
+ * (headless runs, dumps, self-tests); this back end runs on the window thread (plat_window.c, which owns the graphics
+ * API's context) when the window is open with TTT_RENDERER=gl (the default when windowed), and carries out the same
+ * commands the front end queues for the raster workers, in order. It never calls a graphics API: it drives a GPU device
+ * (gpu.h: gpu_gl.c for OpenGL 3.3), and its programs come from port/src/shaders/ (port/tools/shaders.py):
  *
  *   - GS memory: gs_core.c's 4 MB stay on the CPU for uploads, local copies and CLUT loads, and are mirrored in a
  *     1024 x 1024 RGBA8UI texture (one GS word per texel: word w at (w & 1023, w >> 10)). Every texture read decodes
@@ -58,7 +59,7 @@
  *
  * No host floating point: everything here is integer; floats exist only inside the shaders, on the GPU. Nothing the
  * game reads comes from this file (the GS writes no game memory; SIGNAL / FINISH / LABEL stay on the game's thread).
- * GL is loaded through SDL_GL_GetProcAddress into the table below (no link against libGL).
+ * The device loads its API at run time (no link against libGL or the Vulkan loader).
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -71,6 +72,8 @@
 #include "gs_int.h"
 #include "plat_settings.h"
 #include "plat_mods.h"
+#include "gpu.h"
+#include "gs_shaders_inl.h" /* the programs and their parameters (port/tools/shaders.py) */
 
 void Port_Fatal(int code, const char *msg); /* plat_crash.c: the error report the guardian shows, then the exit */
 
@@ -81,247 +84,8 @@ void Port_Fatal(int code, const char *msg); /* plat_crash.c: the error report th
 #define memcpy __builtin_memcpy
 #define memcmp __builtin_memcmp
 
-/* ------------------------------------------------------------------------------------------------ GL */
-
-typedef unsigned int GLenum, GLuint, GLbitfield;
-typedef int GLint, GLsizei;
-typedef intptr_t GLintptr, GLsizeiptr;
-typedef unsigned char GLboolean;
-typedef char GLchar;
-
-#define GL_POINTS 0x0000
-#define GL_LINES 0x0001
-#define GL_TRIANGLES 0x0004
-#define GL_TRIANGLE_STRIP 0x0005
-#define GL_NEVER 0x0200
-#define GL_GREATER 0x0204
-#define GL_GEQUAL 0x0206
-#define GL_ALWAYS 0x0207
-#define GL_ZERO 0
-#define GL_ONE 1
-#define GL_SRC1_ALPHA 0x8589
-#define GL_SRC_ALPHA 0x0302
-#define GL_ONE_MINUS_SRC_ALPHA 0x0303
-#define GL_FUNC_ADD 0x8006
-#define GL_FUNC_SUBTRACT 0x800A
-#define GL_FUNC_REVERSE_SUBTRACT 0x800B
-#define GL_BLEND 0x0BE2
-#define GL_DEPTH_TEST 0x0B71
-#define GL_CULL_FACE 0x0B44
-#define GL_DITHER 0x0BD0
-#define GL_SCISSOR_TEST 0x0C11
-#define GL_TEXTURE_2D 0x0DE1
-#define GL_TEXTURE_BUFFER 0x8C2A
-#define GL_TEXTURE0 0x84C0
-#define GL_TEXTURE_MIN_FILTER 0x2801
-#define GL_TEXTURE_MAG_FILTER 0x2800
-#define GL_NEAREST 0x2600
-#define GL_LINEAR 0x2601
-#define GL_LINEAR_MIPMAP_LINEAR 0x2703
-#define GL_TEXTURE_WRAP_S 0x2802
-#define GL_TEXTURE_WRAP_T 0x2803
-#define GL_REPEAT 0x2901
-#define GL_RGBA 0x1908
-#define GL_RGBA8 0x8058
-#define GL_RGBA16F 0x881A
-#define GL_RGBA8UI 0x8D7C
-#define GL_RGBA32UI 0x8D70
-#define GL_R16UI 0x8234
-#define GL_RGBA_INTEGER 0x8D99
-#define GL_RED_INTEGER 0x8D94
-#define GL_DEPTH_COMPONENT 0x1902
-#define GL_DEPTH_COMPONENT32F 0x8CAC
-#define GL_UNSIGNED_BYTE 0x1401
-#define GL_UNSIGNED_SHORT 0x1403
-#define GL_INT 0x1404
-#define GL_UNSIGNED_INT 0x1405
-#define GL_FLOAT 0x1406
-#define GL_HALF_FLOAT 0x140B
-#define GL_MAX_TEXTURE_SIZE 0x0D33
-#define GL_SAMPLES_PASSED 0x8914
-#define GL_QUERY_RESULT 0x8866
-#define GL_QUERY_RESULT_AVAILABLE 0x8867
-#define GL_TIME_ELAPSED 0x88BF
-#define GL_TIMESTAMP 0x8E28
-#define GL_FRAMEBUFFER 0x8D40
-#define GL_READ_FRAMEBUFFER 0x8CA8
-#define GL_DRAW_FRAMEBUFFER 0x8CA9
-#define GL_COLOR_ATTACHMENT0 0x8CE0
-#define GL_DEPTH_ATTACHMENT 0x8D00
-#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
-#define GL_COLOR_BUFFER_BIT 0x4000
-#define GL_COLOR 0x1800
-#define GL_NONE 0
-#define GL_BACK 0x0405
-#define GL_ARRAY_BUFFER 0x8892
-#define GL_STREAM_DRAW 0x88E0
-#define GL_PIXEL_UNPACK_BUFFER 0x88EC
-#define GL_VERTEX_SHADER 0x8B31
-#define GL_FRAGMENT_SHADER 0x8B30
-#define GL_COMPILE_STATUS 0x8B81
-#define GL_LINK_STATUS 0x8B82
-#define GL_VERSION 0x1F02
-#define GL_RENDERER 0x1F01
-#define GL_PACK_ALIGNMENT 0x0D05
-#define GL_UNPACK_ALIGNMENT 0x0CF5
-#define GL_MAX_TEXTURE_BUFFER_SIZE 0x8C2B
-#define GL_MAP_WRITE_BIT 0x0002
-#define GL_MAP_INVALIDATE_RANGE_BIT 0x0004
-#define GL_MAP_INVALIDATE_BUFFER_BIT 0x0008
-#define GL_MAP_UNSYNCHRONIZED_BIT 0x0020
-#define GL_COLOR_LOGIC_OP 0x0BF2
-#define GL_AND 0x1501
-#define GL_OR 0x1507
-
 /* The graphics card and its driver for the crash and error reports (plat_crash.c), set once the back end is ready. */
 char gPortGpuInfo[192];
-
-static struct {
-    GLenum (*GetError)(void);
-    const unsigned char *(*GetString)(GLenum);
-    void (*Enable)(GLenum);
-    void (*Disable)(GLenum);
-    void (*Viewport)(GLint, GLint, GLsizei, GLsizei);
-    void (*Scissor)(GLint, GLint, GLsizei, GLsizei);
-    void (*ColorMask)(GLboolean, GLboolean, GLboolean, GLboolean);
-    void (*LogicOp)(GLenum);
-    void (*DepthMask)(GLboolean);
-    void (*DepthFunc)(GLenum);
-    void (*BlendFuncSeparate)(GLenum, GLenum, GLenum, GLenum);
-    void (*BlendEquationSeparate)(GLenum, GLenum);
-    void (*ClearBufferfv)(GLenum, GLint, const void *);
-    void (*GenTextures)(GLsizei, GLuint *);
-    void (*DeleteTextures)(GLsizei, const GLuint *);
-    void (*BindTexture)(GLenum, GLuint);
-    void (*ActiveTexture)(GLenum);
-    void (*TexImage2D)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *);
-    void (*TexSubImage2D)(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *);
-    void (*TexParameteri)(GLenum, GLenum, GLint);
-    void (*TexBuffer)(GLenum, GLenum, GLuint);
-    void (*PixelStorei)(GLenum, GLint);
-    void (*GenFramebuffers)(GLsizei, GLuint *);
-    void (*DeleteFramebuffers)(GLsizei, const GLuint *);
-    void (*BindFramebuffer)(GLenum, GLuint);
-    void (*FramebufferTexture2D)(GLenum, GLenum, GLenum, GLuint, GLint);
-    GLenum (*CheckFramebufferStatus)(GLenum);
-    void (*DrawBuffer)(GLenum);
-    void (*ReadBuffer)(GLenum);
-    void (*BlitFramebuffer)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
-    void (*ReadPixels)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
-    void (*GenBuffers)(GLsizei, GLuint *);
-    void (*BindBuffer)(GLenum, GLuint);
-    void (*BufferData)(GLenum, GLsizeiptr, const void *, GLenum);
-    void (*BufferSubData)(GLenum, GLintptr, GLsizeiptr, const void *);
-    void (*GenVertexArrays)(GLsizei, GLuint *);
-    void (*BindVertexArray)(GLuint);
-    void (*EnableVertexAttribArray)(GLuint);
-    void (*VertexAttribIPointer)(GLuint, GLint, GLenum, GLsizei, const void *);
-    GLuint (*CreateShader)(GLenum);
-    void (*ShaderSource)(GLuint, GLsizei, const GLchar *const *, const GLint *);
-    void (*CompileShader)(GLuint);
-    void (*GetShaderiv)(GLuint, GLenum, GLint *);
-    void (*GetShaderInfoLog)(GLuint, GLsizei, GLsizei *, GLchar *);
-    GLuint (*CreateProgram)(void);
-    void (*AttachShader)(GLuint, GLuint);
-    void (*LinkProgram)(GLuint);
-    void (*GetProgramiv)(GLuint, GLenum, GLint *);
-    void (*GetProgramInfoLog)(GLuint, GLsizei, GLsizei *, GLchar *);
-    void (*UseProgram)(GLuint);
-    GLint (*GetUniformLocation)(GLuint, const GLchar *);
-    void (*Uniform1i)(GLint, GLint);
-    void (*Uniform2i)(GLint, GLint, GLint);
-    void (*Uniform4i)(GLint, GLint, GLint, GLint, GLint);
-    void (*Uniform1ui)(GLint, GLuint);
-    void (*Uniform4iv)(GLint, GLsizei, const GLint *);
-    void (*Uniform4uiv)(GLint, GLsizei, const GLuint *);
-    void (*DrawArrays)(GLenum, GLint, GLsizei);
-    void (*Finish)(void);
-    void *(*MapBufferRange)(GLenum, GLintptr, GLsizeiptr, GLbitfield);
-    GLboolean (*UnmapBuffer)(GLenum);
-    void (*GetIntegerv)(GLenum, GLint *);
-    void (*GenerateMipmap)(GLenum);
-    void (*GenQueries)(GLsizei, GLuint *);
-    void (*BeginQuery)(GLenum, GLuint);
-    void (*EndQuery)(GLenum);
-    void (*GetQueryObjectuiv)(GLuint, GLenum, GLuint *);
-    void (*GetQueryObjectui64v)(GLuint, GLenum, uint64_t *);
-    void (*QueryCounter)(GLuint, GLenum); /* TTT_GL_TIMER=2 only (not in kGlFuncs: loaded then, may be missing) */
-} gl;
-
-static const struct {
-    const char *name;
-    size_t offset;
-} kGlFuncs[] = {
-#define F(n) {"gl" #n, offsetof(__typeof__(gl), n)}
-    F(GetError), F(GetString), F(Enable), F(Disable), F(Viewport), F(Scissor), F(ColorMask), F(LogicOp), F(DepthMask), F(DepthFunc),
-    F(BlendFuncSeparate), F(BlendEquationSeparate), F(ClearBufferfv), F(GenTextures), F(DeleteTextures), F(BindTexture),
-    F(ActiveTexture), F(TexImage2D), F(TexSubImage2D), F(TexParameteri), F(TexBuffer), F(PixelStorei), F(GenFramebuffers),
-    F(DeleteFramebuffers), F(BindFramebuffer), F(FramebufferTexture2D), F(CheckFramebufferStatus), F(DrawBuffer),
-    F(ReadBuffer), F(BlitFramebuffer), F(ReadPixels), F(GenBuffers), F(BindBuffer), F(BufferData), F(BufferSubData),
-    F(GenVertexArrays), F(BindVertexArray), F(EnableVertexAttribArray), F(VertexAttribIPointer), F(CreateShader),
-    F(ShaderSource), F(CompileShader), F(GetShaderiv), F(GetShaderInfoLog), F(CreateProgram), F(AttachShader),
-    F(LinkProgram), F(GetProgramiv), F(GetProgramInfoLog), F(UseProgram), F(GetUniformLocation), F(Uniform1i),
-    F(Uniform2i), F(Uniform4i), F(Uniform1ui), F(Uniform4iv), F(Uniform4uiv), F(DrawArrays), F(Finish),
-    F(MapBufferRange), F(UnmapBuffer), F(GetIntegerv), F(GenerateMipmap), F(GenQueries), F(BeginQuery), F(EndQuery),
-    F(GetQueryObjectuiv), F(GetQueryObjectui64v),
-#undef F
-};
-
-/* ------------------------------------------------------------------------------------------------ shaders */
-
-/* Texture units */
-enum { U_VRAM, U_TAB, U_INV, U_PAL, U_STATES, U_SRC, U_STAGE, U_CLUT, U_SNAP, U_DSP0, U_DSP1, U_REPL, U_TCACHE, U_BITS };
-
-/* GS memory in the shader: the mirror and the page tables (gs_core.c's sIn32 / sIn16 / sIn16S / sIn8 / sIn4 at rows
-   0 / 32 / 96 / 160 / 224 of a 128-wide R16UI texture), gs_read() = gs_core.c's vram_loc + vloc_read. */
-static const char kLib[] =
-    "uniform usampler2D uVram;\n"
-    "uniform usampler2D uTab;\n"
-    "uint vword(uint w) {\n"
-    "    uvec4 b = texelFetch(uVram, ivec2(int(w & 1023u), int((w >> 10) & 1023u)), 0);\n"
-    "    return b.r | (b.g << 8) | (b.b << 16) | (b.a << 24);\n"
-    "}\n"
-    "uint tab(uint row, uint x, uint y) { return texelFetch(uTab, ivec2(int(x), int(row + y)), 0).r; }\n"
-    "uint psm_bits(uint psm) {\n"
-    "    if ((psm & 0x30u) == 0x30u) psm &= 0x0Fu;\n"
-    "    if (psm == 0x01u) return 24u;\n"
-    "    if (psm == 0x02u || psm == 0x0Au) return 16u;\n"
-    "    if (psm == 0x13u || psm == 0x1Bu) return 8u;\n"
-    "    if (psm == 0x14u || psm == 0x24u || psm == 0x2Cu) return 4u;\n"
-    "    return 32u;\n"
-    "}\n"
-    "uint gs_read(uint bp, uint bw, uint psm, uint x, uint y) {\n"
-    "    uint zx = 0u;\n"
-    "    if (bw == 0u) bw = 1u;\n"
-    "    if ((psm & 0x30u) == 0x30u) { zx = 0x18u; psm &= 0x0Fu; }\n"
-    "    x &= 0x7FFu; y &= 0x7FFu;\n"
-    "    if (psm == 0x02u || psm == 0x0Au) {\n"
-    "        uint a = ((bp + (y >> 6) * 32u * bw + (x >> 6) * 32u) << 7) + (tab(psm == 0x0Au ? 96u : 32u, x & 63u, y & 63u) ^ (zx << 7));\n"
-    "        return (vword((a >> 1) & 0xFFFFFu) >> ((a & 1u) * 16u)) & 0xFFFFu;\n"
-    "    }\n"
-    "    if (psm == 0x13u) {\n"
-    "        uint a = ((bp + (y >> 6) * 32u * (bw >> 1) + (x >> 7) * 32u) << 8) + tab(160u, x & 127u, y & 63u);\n"
-    "        return (vword((a >> 2) & 0xFFFFFu) >> ((a & 3u) * 8u)) & 0xFFu;\n"
-    "    }\n"
-    "    if (psm == 0x14u) {\n"
-    "        uint a = ((bp + (y >> 7) * 32u * (bw >> 1) + (x >> 7) * 32u) << 9) + tab(224u, x & 127u, y & 127u);\n"
-    "        return (vword((a >> 3) & 0xFFFFFu) >> ((a & 7u) * 4u)) & 0xFu;\n"
-    "    }\n"
-    "    uint w = vword((((bp + (y >> 5) * 32u * bw + (x >> 6) * 32u) << 6) + (tab(0u, x & 63u, y & 31u) ^ (zx << 6))) & 0xFFFFFu);\n"
-    "    if (psm == 0x01u) return w & 0xFFFFFFu;\n"
-    "    if (psm == 0x1Bu) return w >> 24;\n"
-    "    if (psm == 0x24u) return (w >> 24) & 15u;\n"
-    "    if (psm == 0x2Cu) return w >> 28;\n"
-    "    return w;\n"
-    "}\n"
-    "uvec4 unpack32(uint c) { return uvec4(c & 255u, (c >> 8) & 255u, (c >> 16) & 255u, c >> 24); }\n"
-    /* gs_core.c's expand(): a stored colour of 32, 24 or 16 bits with TEXA's alpha */
-    "uvec4 expandc(uint c, uint bits, uint ta0, uint ta1, bool aem) {\n"
-    "    if (bits == 32u) return unpack32(c);\n"
-    "    if (bits == 24u) { c &= 0xFFFFFFu; return uvec4(unpack32(c).rgb, (aem && c == 0u) ? 0u : ta0); }\n"
-    "    uint a = (c & 0x8000u) != 0u ? ta1 : ((aem && (c & 0x7FFFu) == 0u) ? 0u : ta0);\n"
-    "    return uvec4((c & 31u) << 3, ((c >> 5) & 31u) << 3, ((c >> 10) & 31u) << 3, a);\n"
-    "}\n";
 
 /* The draw program comes in variants (sProgDraw[], see Key.prog), so that the GPU runs a small one for most draws: an
    integrated GPU runs a large program or one with two colour outputs on fewer pixels at a time (Intel: 8 instead of 16,
@@ -343,416 +107,6 @@ static const char kLib[] =
    s2.x fog colour      s2.y the snapshot's margin; without one, bit 31: the texels are in the texture cache (uTCache), at
                         texel (u, v) + (bits 0-12, bits 13-25) - 1024 (see tc_lookup)
    s2.z bit 0: a replacement texture (uRepl, T39) instead, of the texels x0 | w << 12 (bits 1-11, 12-23); s2.w y0 | h << 12 */
-static const char kDrawVs[] =
-    "#version 330 core\n"
-    "layout(location = 0) in ivec2 aXY;\n"
-    "layout(location = 1) in uint aZ;\n"
-    "layout(location = 2) in uint aCol;\n"
-    "layout(location = 3) in uvec3 aSTQ;\n"
-    "layout(location = 4) in uint aFog;\n"
-    "layout(location = 5) in uint aState;\n"
-    "uniform usamplerBuffer uStates;\n"
-    "uniform ivec2 uSize;\n"  /* the target in GS pixels, margins included */
-    "uniform int uScale;\n"   /* GL pixels per GS pixel (T37) */
-    "uniform int uMarg;\n"    /* the target's left margin in GS pixels (widescreen, T37) */
-    "uniform int uZBits;\n"
-    "uniform uint uZMax;\n"
-    "noperspective out vec4 vCol;\n"
-    "flat out uint vColF;\n"
-    "noperspective out vec3 vTex;\n"
-    "noperspective out float vFog;\n"
-    "flat out uint vFogF;\n"
-    "flat out uint vState;\n"
-    "float ee_float(uint b) {\n" /* EE floats: exponent 0 is zero, exponent 255 a number */
-    "    if ((b & 0x7F800000u) == 0u) return 0.0;\n"
-    "    if ((b & 0x7F800000u) == 0x7F800000u) b = (b & 0x80000000u) | 0x7F7FFFFFu;\n"
-    "    return uintBitsToFloat(b);\n"
-    "}\n"
-    "void main() {\n"
-    "    uint fl = texelFetch(uStates, int(aState) * 3).x;\n"
-    /* the GS's pixel (x, y) at the centre of GL's pixel (x, y); scaled, at the centre of the first of its S x S pixels,
-       so that the others sample inside it (a UV sprite never reaches the texel before its first: no seams) */
-    "    vec2 p = vec2(aXY) * 0.0625 + vec2(float(uMarg), 0.0) + 0.5 / float(uScale);\n"
-    "    float z = uZBits > 0 ? float(min(aZ, uZMax)) * exp2(float(1 - uZBits)) - 1.0 : 0.0;\n"
-    "    gl_Position = vec4(p * 2.0 / vec2(uSize) - 1.0, z, 1.0);\n"
-    "    vCol = vec4(float(aCol & 255u), float((aCol >> 8) & 255u), float((aCol >> 16) & 255u), float(aCol >> 24));\n"
-    "    vColF = aCol;\n"
-    "    vTex = (fl & 2u) != 0u ? vec3(float(int(aSTQ.x)), float(int(aSTQ.y)), 1.0) : vec3(ee_float(aSTQ.x), ee_float(aSTQ.y), ee_float(aSTQ.z));\n"
-    "    vFog = float(aFog);\n"
-    "    vFogF = aFog;\n"
-    "    vState = aState;\n"
-    "}\n";
-
-static const char kDrawFs[] =
-    "uniform usamplerBuffer uStates;\n"
-    "uniform usampler2D uPal;\n"
-    "uniform sampler2D uSnap;\n" /* the snapshot of the target the texture is (scaled / widescreen, T37) */
-    "uniform sampler2D uRepl;\n" /* a texture pack's replacement of the texture (T39, docs/port/textures.md) */
-    "uniform usampler2D uTCache;\n" /* the texture cache: textures decoded once (tc_lookup) */
-    "uniform int uScale;\n"
-    "uniform int uPass;\n"     /* 3: the texture cache's check (TTT_GS_TEXCHECK): only pixels where it differs pass */
-    "noperspective in vec4 vCol;\n"
-    "flat in uint vColF;\n"
-    "noperspective in vec3 vTex;\n"
-    "noperspective in float vFog;\n"
-    "flat in uint vFogF;\n"
-    "flat in uint vState;\n"
-    "#ifdef SINGLE\n"
-    "layout(location = 0) out vec4 oCol;\n"
-    "#else\n"
-    "layout(location = 0, index = 0) out vec4 oCol;\n"
-    "layout(location = 0, index = 1) out vec4 oFac;\n"
-    "#endif\n"
-    "uvec4 s0, s1, s2;\n"
-    "bool gDirect = false;\n" /* the check: texels from GS memory even when cached */
-    "int wrapc(int u, uint wm, int size, int mn, int mx) {\n"
-    "    if (wm == 0u) return u & (size - 1);\n"
-    "    if (wm == 1u) return u < 0 ? 0 : (u >= size ? size - 1 : u);\n"
-    "    if (wm == 2u) return u < mn ? mn : (u > mx ? mx : u);\n"
-    "    return (u & mn) | mx;\n"
-    "}\n"
-    "uvec4 texel(int u, int v) {\n"
-    "    uint tpsm = (s0.y >> 20) & 63u, bits = psm_bits(tpsm), lw = (s0.y >> 26) & 15u, lh = s0.z & 15u;\n"
-    "    int tw = 1 << min(lw, 10u), th = 1 << min(lh, 10u);\n"
-    "    u = wrapc(u, (s0.z >> 4) & 3u, tw, int(s0.w & 1023u), int((s0.w >> 10) & 1023u));\n"
-    "    v = wrapc(v, (s0.z >> 6) & 3u, th, int(s1.x & 1023u), int((s1.x >> 10) & 1023u));\n"
-    "#ifdef CACHED\n"
-    "    return texelFetch(uTCache, ivec2(u + int(s2.y & 8191u) - 1024, v + int((s2.y >> 13) & 8191u) - 1024), 0);\n"
-    "#else\n"
-    "    if (!gDirect && (s2.y & 0x80000000u) != 0u) return texelFetch(uTCache, ivec2(u + int(s2.y & 8191u) - 1024, v + int((s2.y >> 13) & 8191u) - 1024), 0);\n"
-    "    uint c = gs_read(s0.y & 0x3FFFu, (s0.y >> 14) & 63u, tpsm, uint(u), uint(v));\n"
-    "    if (bits <= 8u) return texelFetch(uPal, ivec2(int(c), int((s0.z >> 8) & 0xFFFFu)), 0);\n"
-    "    return expandc(c, bits, s1.y & 255u, (s1.y >> 8) & 255u, (s0.x & (1u << 19)) != 0u);\n"
-    "#endif\n"
-    "}\n"
-    /* a texel of a target's snapshot at full resolution: (hu, hv) in its GL pixels, its margin in s2.y; the wrap mode
-       on the GS texel, the left margin unwrapped; stored as the GS would (16 bits: 5 per channel), then TEXA */
-    "#ifndef CACHED\n"
-    "int fdiv(int a, int b) { return a >= 0 ? a / b : -((b - 1 - a) / b); }\n"
-    "uvec4 snap_texel(int hu, int hv) {\n"
-    "    int S = uScale, m = int(s2.y), u = fdiv(hu, S), v = fdiv(hv, S), su = hu - u * S, sv = hv - v * S;\n"
-    "    uint tpsm = (s0.y >> 20) & 63u, bits = psm_bits(tpsm), lw = (s0.y >> 26) & 15u, lh = s0.z & 15u;\n"
-    "    int tw = 1 << min(lw, 10u), th = 1 << min(lh, 10u);\n"
-    "    if (u >= 0 || u < -m) u = wrapc(u, (s0.z >> 4) & 3u, tw, int(s0.w & 1023u), int((s0.w >> 10) & 1023u));\n"
-    "    v = wrapc(v, (s0.z >> 6) & 3u, th, int(s1.x & 1023u), int((s1.x >> 10) & 1023u));\n"
-    "    ivec2 ts = textureSize(uSnap, 0);\n"
-    "    vec4 f = texelFetch(uSnap, clamp(ivec2((u + m) * S + su, v * S + sv), ivec2(0), ts - 1), 0);\n"
-    "    uvec4 b = uvec4(uvec3(clamp(f.rgb, 0.0, 1.0) * 255.0 + 0.5), uint(clamp(f.a * 128.0, 0.0, 255.0) + 0.5));\n"
-    "    uint ta0 = s1.y & 255u, ta1 = (s1.y >> 8) & 255u;\n"
-    "    bool aem = (s0.x & (1u << 19)) != 0u;\n"
-    "    if (bits == 16u) return expandc((b.r >> 3) | ((b.g >> 3) << 5) | ((b.b >> 3) << 10) | (b.a >= 128u ? 0x8000u : 0u), 16u, ta0, ta1, aem);\n"
-    "    return expandc(b.r | (b.g << 8) | (b.b << 16) | (b.a << 24), bits, ta0, ta1, aem);\n"
-    "}\n"
-    "#ifdef SNAP\n"
-    "uvec4 tap(bool snap, int u, int v) { return snap_texel(u, v); }\n"
-    "#else\n"
-    "uvec4 tap(bool snap, int u, int v) { return snap ? snap_texel(u, v) : texel(u, v); }\n"
-    "#endif\n"
-    "#else\n"
-    "uvec4 tap(bool snap, int u, int v) { return texel(u, v); }\n"
-    "#endif\n"
-    "uvec4 sample_tex(int u16, int v16, float q) {\n"
-    "    uint fl = s0.x, filterMode = (fl >> 7) & 3u;\n"
-    "#if defined(CACHED)\n"
-    "    bool linear = filterMode == 1u, snap = false;\n"
-    "#elif defined(SNAP)\n"
-    "    bool linear = filterMode == 1u, snap = true;\n"
-    "#else\n"
-    "    bool linear = filterMode == 1u, snap = (fl & 0x80000000u) != 0u;\n"
-    "#endif\n"
-    "    if (filterMode == 2u) {\n"
-    "        int lodk = int(s0.w >> 20); if (lodk >= 2048) lodk -= 4096;\n"
-    "        int lod = (fl & (1u << 14)) != 0u ? lodk : (int(floor(-log2(max(abs(q), 1e-30)) * 16.0)) << ((fl >> 15) & 3u)) + lodk;\n"
-    "        linear = lod <= 0 ? (fl & (1u << 17)) != 0u : (fl & (1u << 18)) != 0u;\n"
-    "    }\n"
-    "    if (snap) { u16 = clamp(u16, -(1 << 24), 1 << 24) * uScale; v16 = clamp(v16, -(1 << 24), 1 << 24) * uScale; }\n" /* 1/16 of its GL pixels */
-    "    if (!linear) return tap(snap, u16 >> 4, v16 >> 4);\n"
-    "    u16 -= 8; v16 -= 8;\n"
-    "    int u0 = u16 >> 4, v0 = v16 >> 4;\n"
-    "    uint fu = uint(u16 & 15), fv = uint(v16 & 15);\n"
-    "    uvec4 c00 = tap(snap, u0, v0);\n"
-    "    if (fu == 0u && fv == 0u) return c00;\n"
-    "    uvec4 c10 = tap(snap, u0 + 1, v0), c01 = tap(snap, u0, v0 + 1), c11 = tap(snap, u0 + 1, v0 + 1);\n"
-    "    return (c00 * ((16u - fu) * (16u - fv)) + c10 * (fu * (16u - fv)) + c01 * ((16u - fu) * fv) + c11 * (fu * fv)) >> 8;\n"
-    "}\n"
-    /* T39: the replacement instead of the texture, at its own resolution: the coordinate in texels of the GS texture
-       (1/16), wrapped as CLAMP says (REPEAT by the sampler, clamps on the edge texels' centres), then the replacement's
-       mip-mapped bilinear filter (TEX1 linear) or its nearest texel; its values are the GS's (alpha 0x80 = 1.0) */
-    "#if !defined(CACHED) && !defined(SNAP)\n"
-    "float rwrap(float x, uint wm, float size, uint mn, uint mx, float halfTexel) {\n"
-    "    if (wm == 1u) return clamp(x, halfTexel, size - halfTexel);\n"
-    "    if (wm == 2u) return clamp(x, float(mn) + halfTexel, float(mx) + 1.0 - halfTexel);\n"
-    "    if (wm == 3u) return float((int(floor(x)) & int(mn)) | int(mx)) + fract(x);\n"
-    "    return x;\n"
-    "}\n"
-    "uvec4 repl_sample(int u16, int v16) {\n"
-    "    uint lw = (s0.y >> 26) & 15u, lh = s0.z & 15u, fl = s0.x, filterMode = (fl >> 7) & 3u;\n"
-    "    vec2 ts = vec2(float(1 << min(lw, 10u)), float(1 << min(lh, 10u))), rs = vec2(textureSize(uRepl, 0));\n"
-    "    vec2 o = vec2(float((s2.z >> 1) & 2047u), float(s2.w & 4095u)), sz = vec2(float((s2.z >> 12) & 4095u), float((s2.w >> 12) & 4095u));\n"
-    "    vec2 p = vec2(float(u16), float(v16)) * 0.0625, h = 0.5 * sz / rs;\n"
-    "    vec2 g = p / sz, gx = dFdx(g), gy = dFdy(g);\n"
-    "    p.x = rwrap(p.x, (s0.z >> 4) & 3u, ts.x, s0.w & 1023u, (s0.w >> 10) & 1023u, h.x);\n"
-    "    p.y = rwrap(p.y, (s0.z >> 6) & 3u, ts.y, s1.x & 1023u, (s1.x >> 10) & 1023u, h.y);\n"
-    "    vec2 c = (p - o) / sz;\n"
-    "    bool linear = filterMode == 1u || (filterMode == 2u && (fl & (3u << 17)) != 0u);\n"
-    "    vec4 f = linear ? textureGrad(uRepl, c, gx, gy) : textureLod(uRepl, (floor(c * rs) + 0.5) / rs, 0.0);\n"
-    "    return uvec4(f * 255.0 + 0.5);\n"
-    "}\n"
-    "#endif\n"
-    "int stq(float s, float q, uint lsize) {\n"
-    "    float r = trunc(s / (q == 0.0 ? 1e-30 : q) * float(16 << lsize));\n"
-    "    return int(clamp(r, -1073741823.0, 1073741823.0));\n"
-    "}\n"
-    "void main() {\n"
-    "    int st = int(vState) * 3;\n"
-    "    s0 = texelFetch(uStates, st); s1 = texelFetch(uStates, st + 1); s2 = texelFetch(uStates, st + 2);\n"
-    "    uint fl = s0.x;\n"
-    "    ivec2 pix = ivec2(gl_FragCoord.xy) / uScale;\n" /* the GS pixel, margin included (so is the scissor) */
-    "    if (pix.x < int(s1.z & 0xFFFFu) || pix.x > int(s1.z >> 16) || pix.y < int(s1.w & 0xFFFFu) || pix.y > int(s1.w >> 16)) discard;\n"
-    "    bool gouraud = (fl & 32u) != 0u;\n"
-    "    uvec4 c = gouraud ? uvec4(clamp(vCol, 0.0, 255.0)) : unpack32(vColF);\n"
-    "    if ((fl & 1u) != 0u) {\n"
-    "        int u16, v16;\n"
-    "        if ((fl & 2u) != 0u) { u16 = int(floor(vTex.x)); v16 = int(floor(vTex.y)); }\n"
-    "        else { u16 = stq(vTex.x, vTex.z, (s0.y >> 26) & 15u); v16 = stq(vTex.y, vTex.z, s0.z & 15u); }\n"
-    "#if defined(CACHED) || defined(SNAP)\n"
-    "        uvec4 tc = sample_tex(u16, v16, vTex.z);\n"
-    "#else\n"
-    "        if (uPass == 3) {\n"
-    "            if ((fl & 0x80000000u) != 0u || (s2.z & 1u) != 0u || (s2.y & 0x80000000u) == 0u) discard;\n"
-    "            uvec4 a = sample_tex(u16, v16, vTex.z);\n"
-    "            gDirect = true;\n"
-    "            if (all(equal(a, sample_tex(u16, v16, vTex.z)))) discard;\n"
-    "            oCol = vec4(1.0);\n"
-    "            return;\n"
-    "        }\n"
-    "        uvec4 tc = (s2.z & 1u) != 0u ? repl_sample(u16, v16) : sample_tex(u16, v16, vTex.z);\n"
-    "#endif\n"
-    "        uint tfx = (fl >> 2) & 3u;\n"
-    "        bool tcc = (fl & 16u) != 0u;\n"
-    "        uvec3 rgb = tfx == 0u ? (tc.rgb * c.rgb) >> 7 : (tfx == 1u ? tc.rgb : ((tc.rgb * c.rgb) >> 7) + c.a);\n"
-    "        uint a = !tcc ? c.a : (tfx == 0u ? (tc.a * c.a) >> 7 : (tfx == 2u ? tc.a + c.a : tc.a));\n"
-    "        c = min(uvec4(rgb, a), uvec4(255u));\n"
-    "    }\n"
-    "    if (uPass == 3) discard;\n"
-    "    if ((fl & 64u) != 0u) {\n"
-    "        uint f = gouraud ? uint(clamp(vFog, 0.0, 255.0)) : min(vFogF, 255u);\n"
-    "        uvec3 fc = unpack32(s2.x).rgb;\n"
-    "        c.rgb = (c.rgb * f + fc * (255u - f)) >> 8;\n"
-    "    }\n"
-    "    uint sa = c.a;\n"
-    "    if ((fl & 1024u) != 0u && uPass != 0) {\n"
-    "        uint atst = (fl >> 11) & 7u, aref = s0.z >> 24;\n"
-    "        bool pass = atst == 1u || (atst == 2u && sa < aref) || (atst == 3u && sa <= aref) || (atst == 4u && sa == aref) ||\n"
-    "                    (atst == 5u && sa >= aref) || (atst == 6u && sa > aref) || (atst == 7u && sa != aref);\n"
-    "        if (pass == (uPass == 2)) discard;\n"
-    "    }\n"
-    "    float ks = 1.0, kd = 0.0;\n"
-    "    if ((fl & (1u << 21)) != 0u && !((fl & (1u << 20)) != 0u && sa < 128u)) {\n"
-    "        uint as_ = (fl >> 22) & 3u, bs = (fl >> 24) & 3u, cs = (fl >> 26) & 3u, ds = (fl >> 28) & 3u;\n"
-    "        float cc = (cs == 0u ? float(sa) : (cs == 1u ? 128.0 : float((s1.x >> 20) & 255u))) / 128.0;\n"
-    "        ks = abs((as_ == 0u ? cc : 0.0) - (bs == 0u ? cc : 0.0) + (ds == 0u ? 1.0 : 0.0));\n"
-    "        kd = abs((as_ == 1u ? cc : 0.0) - (bs == 1u ? cc : 0.0) + (ds == 1u ? 1.0 : 0.0));\n"
-    "    }\n"
-    "    oCol = vec4(min(vec3(c.rgb) * ks, 255.0) / 255.0, float((fl & 512u) != 0u ? sa | 128u : sa) / 128.0);\n"
-    "#ifndef SINGLE\n"
-    "    oFac = vec4(0.0, 0.0, 0.0, kd);\n"
-    "#endif\n"
-    "}\n";
-
-/* A rectangle of a target, for the passes below: (x0, y0)-(x1, y1) in pixels of a uTarget-sized target. */
-static const char kRectVs[] =
-    "#version 330 core\n"
-    "uniform ivec4 uRect;\n"
-    "uniform ivec2 uTarget;\n"
-    "void main() {\n"
-    "    int i = gl_VertexID;\n"
-    "    vec2 p = vec2((i & 1) != 0 ? uRect.z : uRect.x, i >= 2 ? uRect.w : uRect.y);\n"
-    "    gl_Position = vec4(p / vec2(uTarget) * 2.0 - 1.0, 0.0, 1.0);\n"
-    "}\n";
-
-/* Resolve: a target's pixels into their GS words (drawn over the mirror's rows of the target's pages). The inverse page
-   tables give the pixel of each word (32 bits) or half word (16 bits): rows 0 / 32 / 96 of a 64-wide R16UI texture,
-   x | y << 8. */
-static const char kResolveFs[] =
-    "#version 330 core\n"
-    "uniform sampler2D uSrc;\n"
-    "uniform usampler2D uInv;\n"
-    "uniform uvec4 uBuf;\n" /* bp (blocks, page aligned), bw, psm, 1 = depth */
-    "uniform ivec2 uSM;\n"  /* the target's scale and margin: a GS pixel is its first GL pixel (as the GS samples it) */
-    "out uvec4 oWord;\n"
-    "uint inv(uint row, uint e) { return texelFetch(uInv, ivec2(int(e & 63u), int(row + (e >> 6))), 0).r; }\n"
-    "uint px32(ivec2 p, uint psm) {\n"
-    "    p = (p + ivec2(uSM.y, 0)) * uSM.x;\n"
-    "    if (uBuf.w != 0u) {\n"
-    "        float d = texelFetch(uSrc, p, 0).r;\n"
-    "        if (psm == 0x00u) return uint(min(d * 4294967296.0, 4294967295.0));\n"
-    "        if (psm == 0x01u) return uint(min(d * 16777216.0 + 0.5, 16777215.0));\n"
-    "        return uint(min(d * 65536.0 + 0.5, 65535.0));\n"
-    "    }\n"
-    "    vec4 f = texelFetch(uSrc, p, 0);\n"
-    "    uvec4 b = uvec4(uvec3(clamp(f.rgb, 0.0, 1.0) * 255.0 + 0.5), uint(clamp(f.a * 128.0, 0.0, 255.0) + 0.5));\n"
-    "    if (psm == 0x02u || psm == 0x0Au) return (b.r >> 3) | ((b.g >> 3) << 5) | ((b.b >> 3) << 10) | (b.a >= 128u ? 0x8000u : 0u);\n"
-    "    return b.r | (b.g << 8) | (b.b << 16) | (b.a << 24);\n"
-    "}\n"
-    "void main() {\n"
-    "    uint w = uint(gl_FragCoord.y) * 1024u + uint(gl_FragCoord.x);\n"
-    "    uint page = (w >> 11) - (uBuf.x >> 5), bw = max(uBuf.y, 1u);\n"
-    "    uint ppx = page % bw, ppy = page / bw, o = w & 2047u, psm = uBuf.z & 0x0Fu, zx = uBuf.w != 0u ? 0x18u : 0u, word;\n"
-    "    if (psm == 0x02u || psm == 0x0Au) {\n"
-    "        uint row = psm == 0x0Au ? 96u : 32u;\n"
-    "        uint e0 = inv(row, (o * 2u) ^ (zx << 7)), e1 = inv(row, (o * 2u + 1u) ^ (zx << 7));\n"
-    "        word = px32(ivec2(int(ppx * 64u + (e0 & 255u)), int(ppy * 64u + (e0 >> 8))), psm) |\n"
-    "               (px32(ivec2(int(ppx * 64u + (e1 & 255u)), int(ppy * 64u + (e1 >> 8))), psm) << 16);\n"
-    "    } else {\n"
-    "        uint e = inv(0u, o ^ (zx << 6));\n"
-    "        word = px32(ivec2(int(ppx * 64u + (e & 255u)), int(ppy * 32u + (e >> 8))), psm);\n"
-    "    }\n"
-    "    oWord = uvec4(word & 255u, (word >> 8) & 255u, (word >> 16) & 255u, word >> 24);\n"
-    "}\n";
-
-/* Load: a target's pixels from GS memory (the mirror). */
-static const char kLoadFs[] =
-    "uniform uvec4 uBuf;\n" /* bp, bw, psm, depth bits (0: colour) */
-    "uniform ivec2 uSM;\n"  /* scale, margin: the margins load black (depth 0) */
-    "out vec4 oCol;\n"
-    "void main() {\n"
-    "    ivec2 q = ivec2(gl_FragCoord.xy) / uSM.x - ivec2(uSM.y, 0);\n"
-    "    if (q.x < 0 || q.x >= int(max(uBuf.y, 1u)) * 64) { oCol = vec4(0.0); gl_FragDepth = 0.0; return; }\n"
-    "    uvec2 p = uvec2(q);\n"
-    "    uint v = gs_read(uBuf.x, uBuf.y, uBuf.z, p.x, p.y), bits = psm_bits(uBuf.z);\n"
-    "    if (uBuf.w != 0u) { gl_FragDepth = float(v) * exp2(-float(uBuf.w)); oCol = vec4(0.0); return; }\n"
-    "    uvec4 c = bits == 16u ? uvec4((v & 31u) << 3, ((v >> 5) & 31u) << 3, ((v >> 10) & 31u) << 3, (v & 0x8000u) != 0u ? 128u : 0u)\n"
-    "                          : unpack32(bits == 24u ? v & 0xFFFFFFu : v);\n"
-    "    oCol = vec4(vec3(c.rgb) / 255.0, float(c.a) / 128.0);\n"
-    "    gl_FragDepth = gl_FragCoord.z;\n"
-    "}\n";
-
-/* The texture cache (tc_lookup): a texture's texels into its rectangle of the cache, as texel() of kDrawFs reads them
-   from GS memory (CLUT row or TEXA applied). */
-static const char kTexDecodeFs[] =
-    "uniform usampler2D uPal;\n"
-    "uniform uvec4 uTd;\n" /* tbp | tbw << 14 | tpsm << 20, CLUT row, ta0 | ta1 << 8 | aem << 16, the first texel u | v << 16 */
-    "uniform ivec2 uTo;\n" /* where that texel goes in the cache */
-    "out uvec4 oTex;\n"
-    "void main() {\n"
-    "    ivec2 p = ivec2(gl_FragCoord.xy) - uTo;\n"
-    "    uint tpsm = (uTd.x >> 20) & 63u, bits = psm_bits(tpsm);\n"
-    "    uint c = gs_read(uTd.x & 0x3FFFu, (uTd.x >> 14) & 63u, tpsm, (uTd.w & 0xFFFFu) + uint(p.x), (uTd.w >> 16) + uint(p.y));\n"
-    "    oTex = bits <= 8u ? texelFetch(uPal, ivec2(int(c), int(uTd.y)), 0) : expandc(c, bits, uTd.z & 255u, (uTd.z >> 8) & 255u, (uTd.z & 0x10000u) != 0u);\n"
-    "}\n";
-
-/* Staged copy into the mirror (only some bytes of the words: the colour mask). */
-static const char kStageFs[] =
-    "#version 330 core\n"
-    "uniform usampler2D uStage;\n"
-    "out uvec4 oWord;\n"
-    "void main() { oWord = texelFetch(uStage, ivec2(gl_FragCoord.xy), 0); }\n";
-
-/* Issue 11: the bits uploads wrote into pages the GPU drew, into the mirror with logic operations (push): pass 0 under
-   AND clears those bits, pass 1 under OR sets the CPU copy's there. The mirror's other bits stay the GPU's. */
-static const char kBitsFs[] =
-    "#version 330 core\n"
-    "uniform usampler2D uStage;\n"
-    "uniform usampler2D uBits;\n"
-    "uniform int uPass;\n"
-    "out uvec4 oWord;\n"
-    "void main() {\n"
-    "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
-    "    uvec4 m = texelFetch(uBits, p, 0);\n"
-    "    oWord = uPass == 0 ? ~m & 255u : texelFetch(uStage, p, 0) & m;\n"
-    "}\n";
-
-/* The CLUT buffer on the GPU, for CLUT loads from pages the GPU drew (T30 batch 4: no read back). A row of a 512-wide
-   R16UI texture holds the whole buffer (gs_core.c's clut[512] halves); the halves the CPU copy knows come as uniforms,
-   the others from the previous GPU row. */
-static const char kClutLib[] =
-    "uniform usampler2D uClut;\n"
-    "uniform int uRow;\n"       /* the GPU row with the halves the CPU copy lacks (-1: none) */
-    "uniform uvec4 uCpu[64];\n" /* the CPU copy: two halves per word */
-    "uniform uvec4 uUnk[4];\n"  /* bit h: half h only on the GPU */
-    "uint half_(uint h) {\n"
-    "    if (uRow >= 0 && ((uUnk[h >> 7][(h >> 5) & 3u] >> (h & 31u)) & 1u) != 0u) return texelFetch(uClut, ivec2(int(h), uRow), 0).r;\n"
-    "    uint w = uCpu[h >> 3][(h >> 1) & 3u];\n"
-    "    return (h & 1u) != 0u ? w >> 16 : w & 0xFFFFu;\n"
-    "}\n";
-
-/* A CLUT load (gs_core.c's clut_fill) into a new row: the halves it writes from the mirror, the others kept. */
-static const char kClutLoadFs[] =
-    "uniform uvec4 uLd;\n" /* cbp, cpsm, entries | csa << 16 | csm << 31, TEXCLUT: cbw | cou << 6 | cov << 12 */
-    "out uvec4 oHalf;\n"
-    "void main() {\n"
-    "    uint h = uint(gl_FragCoord.x), cpsm = uLd.y, n = uLd.z & 0xFFFFu, csa = (uLd.z >> 16) & 31u, i = 512u;\n"
-    "    bool c32 = cpsm == 0u || cpsm == 1u;\n"
-    "    uint base = n == 256u ? 0u : (c32 ? (csa * 16u) & 255u : csa * 16u), e = c32 ? h & 255u : h;\n"
-    "    if (e >= base && e < base + n) i = e - base;\n"
-    "    if (i == 512u) { oHalf = uvec4(half_(h), 0u, 0u, 0u); return; }\n"
-    "    uint x, y, bw = 1u;\n"
-    "    if ((uLd.z >> 31) != 0u) { bw = uLd.w & 63u; x = ((uLd.w >> 6) & 63u) * 16u + i; y = (uLd.w >> 12) & 1023u; }\n"
-    "    else if (n == 256u) { uint k = (i & 0xE7u) | ((i & 8u) << 1) | ((i & 0x10u) >> 1); x = k & 15u; y = k >> 4; }\n"
-    "    else { x = i & 7u; y = i >> 3; }\n"
-    "    uint c = gs_read(uLd.x, bw, c32 ? 0u : cpsm, x, y);\n"
-    "    oHalf = uvec4(c32 && h >= 256u ? c >> 16 : c & 0xFFFFu, 0u, 0u, 0u);\n"
-    "}\n";
-
-/* A CLUT row for the draws (pal_row) from the buffer: gs_core.c's clut_read through TEXA. */
-static const char kClutExpandFs[] =
-    "uniform uvec4 uEx;\n" /* cpsm, csa, entries, TEXA: ta0 | ta1 << 8 | aem << 16 */
-    "out uvec4 oCol;\n"
-    "void main() {\n"
-    "    uint i = uint(gl_FragCoord.x), cpsm = uEx.x, e = uEx.z == 256u ? i : uEx.y * 16u + i;\n"
-    "    if (i >= uEx.z) { oCol = uvec4(0u); return; }\n"
-    "    if (cpsm == 0u || cpsm == 1u) { e &= 255u; oCol = unpack32(half_(e) | (half_(e + 256u) << 16)); return; }\n"
-    "    oCol = expandc(half_(e & 511u), 16u, uEx.w & 255u, (uEx.w >> 8) & 255u, ((uEx.w >> 16) & 1u) != 0u);\n"
-    "}\n";
-
-/* The display: gs_core.c's display_into() on the mirror, or (T37) on a target or a target's snapshot at full resolution.
-   The picture is (width + 2 margins) x lines GS pixels, uOut.x GL pixels each; the margins are black unless a circuit
-   reads a target whose margins were drawn (widescreen). */
-static const char kDisplayFs[] =
-    "uniform uvec4 uCa[2];\n" /* per circuit: fbp, fbw, psm, dbx | dby << 16 */
-    "uniform ivec4 uCb[2];\n" /* per circuit: x0, y0, width, lines */
-    "uniform uvec4 uMode;\n"  /* PMODE, BGCOLOR, lines per buffer line, 0 */
-    "uniform ivec4 uMain;\n"  /* the main circuit's x0, y0, width */
-    "uniform ivec4 uTex[2];\n" /* per circuit: 1 = from uDsp0 / uDsp1 (a target), its margin, margins drawn, lines per buffer line */
-    "uniform ivec2 uOut;\n"   /* scale, the picture's margin */
-    "uniform sampler2D uDsp0;\n"
-    "uniform sampler2D uDsp1;\n"
-    "out vec4 oCol;\n"
-    "uvec4 cpix(int k, int x, int r, ivec2 f, out bool inn) {\n"
-    "    int m = uTex[k].x != 0 && uTex[k].z != 0 ? uTex[k].y : 0;\n"
-    "    uint bits = psm_bits(uCa[k].z);\n"
-    "    inn = !(x < -m || r < 0 || x >= uCb[k].z + m || r >= uCb[k].w);\n"
-    "    if (!inn) return uvec4(0u);\n"
-    "    if (uTex[k].x != 0) {\n"
-    "        ivec2 p = ivec2((int(uCa[k].w & 0xFFFFu) + x + uTex[k].y) * uOut.x + f.x,\n"
-    "                        int(uCa[k].w >> 16) * uOut.x + (r * uOut.x + f.y) / uTex[k].w);\n"
-    "        vec4 f = k == 0 ? texelFetch(uDsp0, p, 0) : texelFetch(uDsp1, p, 0);\n"
-    "        uvec4 b = uvec4(uvec3(clamp(f.rgb, 0.0, 1.0) * 255.0 + 0.5), uint(clamp(f.a * 128.0, 0.0, 255.0) + 0.5));\n"
-    "        if (bits == 16u) return uvec4(b.rgb & 0xF8u, b.a >= 128u ? 128u : 0u);\n"
-    "        return bits == 24u ? uvec4(b.rgb, 128u) : b;\n"
-    "    }\n"
-    "    uint v = gs_read(uCa[k].x, uCa[k].y, uCa[k].z, (uCa[k].w & 0xFFFFu) + uint(x), (uCa[k].w >> 16) + uint(r) / uMode.z);\n"
-    "    if (bits == 16u) return uvec4((v & 31u) << 3, ((v >> 5) & 31u) << 3, ((v >> 10) & 31u) << 3, (v & 0x8000u) != 0u ? 128u : 0u);\n"
-    "    if (bits == 24u) return uvec4(unpack32(v).rgb, 128u);\n"
-    "    return unpack32(v);\n"
-    "}\n"
-    "void main() {\n"
-    "    int S = uOut.x, X = int(gl_FragCoord.x), Y = int(gl_FragCoord.y), r = Y / S, x = X / S - uOut.y;\n"
-    "    ivec2 f = ivec2(X - (X / S) * S, Y - r * S);\n"
-    "    int ax = x + uMain.x, ar = r + uMain.y;\n"
-    "    uint pm = uMode.x;\n"
-    "    bool en1 = (pm & 1u) != 0u, en2 = (pm & 2u) != 0u, mmod = (pm & 32u) != 0u, slbg = (pm & 128u) != 0u, inn;\n"
-    "    uvec3 base = x < 0 || x >= uMain.z ? uvec3(0u) : unpack32(uMode.y).rgb, o;\n"
-    "    if (en2 && !slbg) { uvec4 p = cpix(1, ax - uCb[1].x, ar - uCb[1].y, f, inn); if (inn) base = p.rgb; }\n"
-    "    o = base;\n"
-    "    if (en1) {\n"
-    "        uvec4 p = cpix(0, ax - uCb[0].x, ar - uCb[0].y, f, inn);\n"
-    "        if (inn) { uint a = mmod ? (pm >> 8) & 255u : min(p.a * 2u, 255u); o = (p.rgb * a + base * (255u - a) + 127u) / 255u; }\n"
-    "    }\n"
-    "    oCol = vec4(vec3(o) / 255.0, 1.0);\n"
-    "}\n";
-
 /* ------------------------------------------------------------------------------------------------ state */
 
 #define MAX_RT 16
@@ -773,12 +127,12 @@ typedef struct Rt {
     uint32_t dpages[16];
     uint32_t pages[16];     /* the pages of its rows */
     uint32_t bytes;         /* the bytes of a word it owns: 0x7 for 24 bits */
-    GLuint tex;
+    GpuTex tex;
     int w;
     /* T37 */
     int m;                  /* widescreen margin left and right (GS pixels; a 640-wide target only) */
     int tw, th;             /* the texture's size: (w + 2 m) x rows GS pixels, sScale GL pixels each */
-    GLuint snap, snapFbo;   /* a copy for texture reads of it at full resolution (snap_update) */
+    GpuTex snap;            /* a copy for texture reads of it at full resolution (snap_update) */
     int snapDirty, sx0, sx1, sy0, sy1; /* the rectangle drawn since that copy (GS pixels; x from -m) */
     uint32_t snapGen;       /* the copy's serial number */
     uint32_t mgen, snapMgen; /* the window picture its margins were last drawn in (and as of the copy) */
@@ -786,10 +140,6 @@ typedef struct Rt {
     uint32_t copyGen;
 } Rt;
 
-typedef struct GlVtx {
-    int32_t x, y;
-    uint32_t z, rgba, s, t, q, fog, state;
-} GlVtx;
 
 /* What a draw call shares (a change ends the batch). Small fields in 20 bytes with no padding (pad, pad2: 0, from
    key_of's memset), so that key_eq compares, and a copy moves, three words (T15: prim compares and copies keys for
@@ -805,9 +155,9 @@ typedef struct Key {
     uint8_t pass;           /* 0 one pass, no alpha test; 1 one pass, failing pixels dropped; 2 two passes */
     uint8_t fmask, fdwrite; /* the second pass's masks */
     uint8_t pad;
-    uint16_t dfunc;         /* the depth test (0: none) */
+    uint16_t dfunc;         /* the depth test: 1 + GPU_Z_* (0: none) */
     uint16_t pad2;
-    GLuint repl;            /* a texture pack's replacement the primitives sample instead (T39), 0 none */
+    GpuTex repl;            /* a texture pack's replacement the primitives sample instead (T39), 0 none */
 } Key;
 _Static_assert(sizeof(Key) == 20 && MAX_RT <= 127, "Key: 20 bytes without padding, target numbers in 8 bits");
 
@@ -887,12 +237,24 @@ static uint64_t sSwapSum, sSwapMax;
 static int sDispW, sDispH; /* the display texture's size */
 static int sCause; /* what asks for a resolve / read back (TTT_FRAMES report): 0 texture, 1 CLUT, 2 upload, 3 display, 4 target */
 static uint32_t sResBy[5], sRbBy[5];
-static GLuint sVramTex, sVramFbo, sTabTex, sInvTex, sPalTex, sStateBuf, sStateTex, sStageTex, sDispTex, sDispFbo;
-static GLuint sVbo, sVao, sEmptyVao;
-static GLuint sProgDraw[8], sProgResolve, sProgLoad, sProgStage, sProgDisplay, sProgClutLoad, sProgClutExpand;
+static const GpuOps *gpu; /* the device (gpu.h): GL or Vulkan */
+static GpuTex sVramTex, sTabTex, sInvTex, sPalTex, sStageTex, sDispTex;
+static GpuBuf sStateBuf, sVbo;
+/* The programs' parameters as the shaders read them (gs_shaders_inl.h); a device sends what changed. */
+static HwDrawP sDrawP[8]; /* by Key.prog */
+static HwResolveP sResolveP;
+static HwLoadP sLoadP;
+static HwStageP sStageP;
+static HwDisplayP sDispP;
+static HwTexDecodeP sTexDecodeP;
+static HwBitsP sBitsP;
+static HwClutLoadP sClutLoadP;
+static HwClutExpandP sClutExpandP;
+static const uint8_t kDrawProg[8] = {HWP_DRAW0, HWP_DRAW1, HWP_DRAW2, HWP_DRAW0, HWP_DRAW4, HWP_DRAW5, HWP_DRAW6, HWP_DRAW4};
+/* The fixed-function state the next draw uses (a device sets what changed). */
+static GpuState sSt = GPU_STATE_PLAIN;
 #define CLUT_ROWS 64 /* GPU CLUT buffers per texture; two textures, the rows taking turns (a pass reads the previous row) */
-static GLuint sClutTex[2], sClutFbo[2], sPalFbo;
-static struct { GLint rect, target, row, cpu, unk, arg; } uClutLoad, uClutExpand;
+static GpuTex sClutTex[2];
 /* The CLUT buffer's halves only the GPU has (sClutTex row sClutGpu: serial number, row (n >> 1) % CLUT_ROWS of texture
    n & 1); sClutHash is then a serial number (with the top bit set) instead of the content's hash. */
 static uint32_t sClutUnk[16], sClutGpu, sClutSerial;
@@ -901,12 +263,8 @@ static uint32_t sMirrorGen; /* bumped whenever the mirror changes (resolves, pus
 /* The last load run on the GPU: the same one again, on the buffer it left and the same mirror, changes nothing (the game
    sends TEX0 with CLD 1 before every batch) */
 static struct { uint64_t key, ktc, after; uint32_t mirrorGen; } sLastGpuLoad;
-static struct { GLint size, zbits, zmax, pass, scale, marg; } uDraw[8];
-static struct { GLint rect, target, buf, sm; } uResolve, uLoad, uStage;
-static struct { GLint rect, target, ca, cb, mode, main, tex, out; } uDisp;
 static Rt sRt[MAX_RT];
 static uint32_t sRtGen;     /* bumped when a target may come, go or change its buffer (rt_find, rt_drop): sSame */
-static struct { int c, z; GLuint fbo; } sFbo[48];
 static uint8_t sCpuDirty[512]; /* bytes of the page the CPU wrote that the mirror lacks */
 static uint8_t sGpuNewer[512]; /* bytes of the page the GPU wrote (resolves) that the CPU copy lacks */
 static int sGpuPages;          /* pages with sGpuNewer bytes */
@@ -930,8 +288,7 @@ static uint8_t sBitsPush[512]; /* per page: bits to push */
    frame) leave the top byte's bits: without this, each one cleared the other bytes of those pages' words again. */
 static uint8_t sBitsAny[512];
 static int sBitsPushes;        /* pages with sBitsPush */
-static GLuint sBitsTex, sProgBits;
-static struct { GLint rect, target, pass; } uBits;
+static GpuTex sBitsTex;
 static uint64_t sClutHash;     /* the CLUT buffer's content (clut_hash) */
 static uint32_t sDirtyEpoch, sCheckedEpoch; /* bumped when a target becomes dirty: sDirtyAny is then made again */
 static int sChecked;
@@ -961,7 +318,7 @@ static uint8_t sPalA[PAL_ROWS][2]; /* per CLUT row: its entries' smallest and la
 static uint32_t sPalNext, sPalUp;
 static struct { uint64_t ver; uint32_t cpsm, csa, bits; uint64_t texa; int row; } sPalKey = {0, 0, 0, 0, 0, -1};
 static uint32_t sPalKeySet; /* bumped when sPalKey's fields are set (pal_row's slow path, a state reset): sSame */
-static GlVtx *sV;
+static GpuVtx *sV;
 static uint32_t sNv;
 static uint32_t (*sS)[12];
 static uint32_t sNs;
@@ -1081,7 +438,7 @@ static TpSlot *sTpSlot;
 static uint64_t sPageGen[512], sGenClock = 1; /* 64 bits: never wraps, so a changed page is always newer */
 static uint8_t sPageDrawn[512]; /* bytes of the page's words the GPU wrote (resolves) since the CPU wrote them (uploads, copies) */
 static int sTpDump, sTpRepl;
-static GLuint *sTpTex;      /* per replacement: its GL texture (0: not uploaded yet) */
+static GpuTex *sTpTex;      /* per replacement: its texture (0: not uploaded yet) */
 static uint8_t *sTpGone;    /* per replacement: nothing to upload (failed, or taken) */
 static int sTpTexN;
 static uint8_t sPalGpu[PAL_ROWS]; /* per CLUT row: made on the GPU (its entries are not known here) */
@@ -1108,125 +465,12 @@ static TcSlot *sTcDrawn;    /* the entry tc_lookup last returned: prim marks it 
 static uint32_t sTcGen;     /* bumped when an entry is made, made again or dropped (prim's kept answers of tc_lookup) */
 static int sTcOn, sTcCheck, sTcTarget, sTcW, sTcH, sTcNextY; /* sTcTarget: TTT_GS_TEXTARGET (tc_lookup, tc_narrow) */
 static struct { int y, x; } sTcShelf[11];  /* per height class (1 << c rows): the open shelf (y < 0: none) */
-static GLuint sTcTex, sTcFbo, sTcQuery, sProgTexDecode;
-static struct { GLint rect, target, arg, org; } uTexDecode;
+static GpuTex sTcTex;
 static uint32_t sPalEpoch;  /* bumped when the CLUT rows start again from 0 */
 static uint32_t sFlushes;   /* flushes so far */
 static struct { uint32_t decodes, rtDecodes, hits, direct, resets, checked, differing; uint64_t texels, rtTexels; } sTcStat;
 
 /* ------------------------------------------------------------------------------------------------ helpers */
-
-static GLuint shader(GLenum type, const char *a, const char *b, const char *c, char *why, int whylen) {
-    const char *src[3] = {a, b, c};
-    GLuint s = gl.CreateShader(type);
-    GLint ok = 0;
-    gl.ShaderSource(s, 3, src, NULL);
-    gl.CompileShader(s);
-    gl.GetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[2048];
-        log[0] = 0;
-        gl.GetShaderInfoLog(s, sizeof log, NULL, log);
-        snprintf(why, (size_t)whylen, "shader: %s", log);
-        return 0;
-    }
-    return s;
-}
-
-static GLuint program(const char *vs, const char *fs, const char *fsLib, char *why, int whylen) {
-    GLuint v = shader(GL_VERTEX_SHADER, vs, "", "", why, whylen), f, p;
-    GLint ok = 0;
-    if (v == 0) {
-        return 0;
-    }
-    f = fsLib != NULL ? shader(GL_FRAGMENT_SHADER, "#version 330 core\n", fsLib, fs, why, whylen)
-                      : shader(GL_FRAGMENT_SHADER, fs, "", "", why, whylen);
-    if (f == 0) {
-        return 0;
-    }
-    p = gl.CreateProgram();
-    gl.AttachShader(p, v);
-    gl.AttachShader(p, f);
-    gl.LinkProgram(p);
-    gl.GetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        char log[2048];
-        log[0] = 0;
-        gl.GetProgramInfoLog(p, sizeof log, NULL, log);
-        snprintf(why, (size_t)whylen, "link: %s", log);
-        return 0;
-    }
-    return p;
-}
-
-static void samplers(GLuint p) {
-    static const struct { const char *name; int unit; } k[] = {
-        {"uVram", U_VRAM}, {"uTab", U_TAB}, {"uInv", U_INV}, {"uPal", U_PAL}, {"uStates", U_STATES}, {"uSrc", U_SRC}, {"uStage", U_STAGE},
-        {"uClut", U_CLUT}, {"uSnap", U_SNAP}, {"uDsp0", U_DSP0}, {"uDsp1", U_DSP1}, {"uRepl", U_REPL}, {"uTCache", U_TCACHE}, {"uBits", U_BITS},
-    };
-    size_t i;
-    gl.UseProgram(p);
-    for (i = 0; i < sizeof k / sizeof k[0]; i++) {
-        GLint l = gl.GetUniformLocation(p, k[i].name);
-        if (l >= 0) {
-            gl.Uniform1i(l, k[i].unit);
-        }
-    }
-}
-
-static GLuint texture(GLenum ifmt, int w, int h, GLenum fmt, GLenum type, const void *data) {
-    GLuint t;
-    gl.GenTextures(1, &t);
-    gl.BindTexture(GL_TEXTURE_2D, t);
-    gl.TexImage2D(GL_TEXTURE_2D, 0, (GLint)ifmt, w, h, 0, fmt, type, data);
-    gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    return t;
-}
-
-static GLuint fbo_of(GLuint color, GLuint depth) {
-    GLuint f;
-    gl.GenFramebuffers(1, &f);
-    gl.BindFramebuffer(GL_FRAMEBUFFER, f);
-    if (color != 0) {
-        gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
-        gl.DrawBuffer(GL_COLOR_ATTACHMENT0);
-    } else {
-        gl.DrawBuffer(GL_NONE);
-        gl.ReadBuffer(GL_NONE);
-    }
-    if (depth != 0) {
-        gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth, 0);
-    }
-    if (gl.CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        fprintf(stderr, "ttt: gl: incomplete framebuffer\n");
-    }
-    return f;
-}
-
-/* The framebuffer of colour target c and depth target z (-1: none). */
-static GLuint fbo(int c, int z) {
-    size_t i, free_ = sizeof sFbo / sizeof sFbo[0];
-    for (i = 0; i < sizeof sFbo / sizeof sFbo[0]; i++) {
-        if (sFbo[i].fbo != 0 && sFbo[i].c == c && sFbo[i].z == z) {
-            return sFbo[i].fbo;
-        }
-        if (sFbo[i].fbo == 0 && free_ == sizeof sFbo / sizeof sFbo[0]) {
-            free_ = i;
-        }
-    }
-    if (free_ == sizeof sFbo / sizeof sFbo[0]) { /* full: start again */
-        for (i = 0; i < sizeof sFbo / sizeof sFbo[0]; i++) {
-            gl.DeleteFramebuffers(1, &sFbo[i].fbo);
-            sFbo[i].fbo = 0;
-        }
-        free_ = 0;
-    }
-    sFbo[free_].c = c;
-    sFbo[free_].z = z;
-    sFbo[free_].fbo = fbo_of(c >= 0 ? sRt[c].tex : 0, z >= 0 ? sRt[z].tex : 0);
-    return sFbo[free_].fbo;
-}
 
 /* TTT_GL_TIMER=2 (old hardware, any GPU): where each VBlank picture's GPU time goes, by kind of work. Timer queries do
    not nest, so the GL work is timed in spans of one kind each: the code doing a kind of GPU work names it (gk_set: it
@@ -1247,7 +491,7 @@ static struct {
     uint32_t head, tail;      /* the ring's spans issued and read */
     uint32_t pic, readPic;    /* pictures since the pacing VBlank; the one whose spans are being read */
     uint32_t pictures, spans, dropped;
-    GLuint q[GK_RING];
+    int pool;                 /* the device's timer queries, one per ring entry */
     uint32_t qpic[GK_RING];
     int16_t kind[GK_RING];
     uint64_t ns[GK_N], pend[GK_N]; /* GPU time of whole pictures read; of the picture being read */
@@ -1259,7 +503,7 @@ static int gk_set(int kind) {
     int was = sGkS->want;
     if (kind != was) {
         if (sGkS->open == 1) {
-            gl.EndQuery(GL_TIME_ELAPSED);
+            gpu->queryEnd(sGkS->pool, 0);
         }
         sGkS->open = 0;
         sGkS->want = kind;
@@ -1280,7 +524,7 @@ static void gk_go(void) {
     i = sGkS->head++ % GK_RING;
     sGkS->kind[i] = (int16_t)sGkS->want;
     sGkS->qpic[i] = sGkS->pic;
-    gl.BeginQuery(GL_TIME_ELAPSED, sGkS->q[i]);
+    gpu->queryBegin(sGkS->pool, (int)i);
     sGkS->open = 1;
     sGkS->spans++;
     sGkS->nspan[sGkS->want]++;
@@ -1302,7 +546,7 @@ static int gk_draw_kind(const Batch *b, uint32_t st0) {
     uint64_t area = 0;
     uint32_t j, n = 0;
     for (j = 0; j + (uint32_t)step <= b->count; j += (uint32_t)step, n++) {
-        const GlVtx *v = &sV[b->first + j];
+        const GpuVtx *v = &sV[b->first + j];
         const uint32_t *s = sS[v->state - st0];
         uint32_t psm = (s[1] >> 20) & 63;
         int t = !(s[0] & 1) ? 0 : (s[0] >> 31) ? 4 : (s[10] & 1) ? 5 : (s[9] >> 31) ? 1 :
@@ -1321,23 +565,46 @@ static int gk_draw_kind(const Batch *b, uint32_t st0) {
     return c;
 }
 
-static void rect_pass(GLint uRect, GLint uTarget, int x0, int y0, int x1, int y1, int tw, int th) {
+/* The program the next draws run and its parameters (the struct sDrawP / sResolveP ... the code changes in place). */
+static const void *sParams;
+static uint32_t sParamBytes;
+static void use(int prog, const void *params, uint32_t bytes) {
+    gpu->program(prog);
+    sParams = params;
+    sParamBytes = bytes;
+}
+#define USE(prog, params) use((prog), &(params), sizeof(params))
+
+/* A draw with the state and parameters as they are now. */
+static void draw(int topology, uint32_t first, uint32_t count) {
+    gpu->state(&sSt);
+    gpu->params(sParams, sParamBytes);
+    gpu->draw(topology, first, count);
+}
+
+/* A rectangle pass of the current program: every rectangle program's parameters start with uRect and uTarget. */
+static void rect_pass(void *params, int x0, int y0, int x1, int y1, int tw, int th) {
+    int32_t *h = params;
     if (sGk) {
         gk_go();
     }
-    gl.Uniform4i(uRect, x0, y0, x1, y1);
-    gl.Uniform2i(uTarget, tw, th);
-    gl.BindVertexArray(sEmptyVao);
-    gl.DrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    h[0] = x0;
+    h[1] = y0;
+    h[2] = x1;
+    h[3] = y1;
+    h[4] = tw;
+    h[5] = th;
+    draw(GPU_TRIANGLE_STRIP, 0, 4);
 }
 
-/* The GL state a batch left behind is not tracked: each pass sets what it needs. */
+/* The state a batch left behind is not kept: each pass starts from this one (no blend, all channels, no depth). */
 static void plain_state(void) {
-    gl.Disable(GL_BLEND);
-    gl.Disable(GL_DEPTH_TEST);
-    gl.DepthMask(0);
-    gl.ColorMask(1, 1, 1, 1);
+    static const GpuState plain = GPU_STATE_PLAIN;
+    sSt = plain;
 }
+
+/* The colour mask (r g b a = bits 0..3). */
+static void color_mask(int m) { sSt.cmask = (uint8_t)m; }
 
 static int set_overlaps(const uint32_t *a, const uint32_t *b) {
     int i;
@@ -1365,37 +632,13 @@ static uint32_t page_height(uint32_t psm) {
 
 /* ------------------------------------------------------------------------------------------------ GS memory */
 
-/* Old hardware (TTT_GL_PBO, on by default): texture uploads go through a 32 MB pixel buffer ring, so the GPU copies
-   them in order after the draws already queued. A plain upload into a texture those draws still read made the driver
-   wait for them (the mirror's pages are uploaded at most flushes; Mesa copies aside, other drivers may stall the window
-   thread). TTT_GL_PBO=0: uploads from the CPU's memory as before. */
-#define PBO_RING (32 << 20)
-static GLuint sPbo;
-static GLintptr sPboAt;
-static int sPboOn;
-static uint32_t sTexUploads[2]; /* texture uploads: from the CPU's memory, through the ring */
-static void ring_write(GLenum target, int fresh, GLintptr at, GLsizeiptr bytes, const void *data);
-
-/* Rows y..y + h - 1 (w RGBA8UI texels each, packed) of the texture bound to the active unit. */
-static void tex_rows(GLint y, GLsizei w, GLsizei h, const void *data) {
-    GLsizeiptr bytes = (GLsizeiptr)w * h * 4;
+/* Rows y..y + h - 1 (w texels each, packed) of texture t. Old hardware: the GL device sends them through a pixel buffer
+   ring (TTT_GL_PBO), so the GPU copies them in order after the draws already queued instead of waiting for them. */
+static void tex_rows(GpuTex t, int y, int w, int h, const void *data) {
     if (sGk) {
         gk_go();
     }
-    if (!sPboOn || bytes > PBO_RING) {
-        gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, y, w, h, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, data);
-        sTexUploads[0]++;
-        return;
-    }
-    sTexUploads[1]++;
-    if (sPboAt + bytes > PBO_RING) {
-        sPboAt = 0; /* wrapped: new storage (the driver keeps the old one until the GPU has copied from it) */
-    }
-    gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sPbo);
-    ring_write(GL_PIXEL_UNPACK_BUFFER, sPboAt == 0, sPboAt, bytes, data);
-    gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, y, w, h, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, (const void *)(uintptr_t)sPboAt);
-    gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-    sPboAt += (bytes + 255) & ~(GLintptr)255;
+    gpu->texUpload(t, 0, y, w, h, data);
 }
 
 /* The pages the CPU wrote into the mirror: whole words with a texture upload, some bytes with a staged masked copy. */
@@ -1414,35 +657,30 @@ static void push(void) {
         for (q = p; q < 512 && sCpuDirty[q] == m; q++) {
         }
         if (m == 0xF) {
-            gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
-            gl.BindTexture(GL_TEXTURE_2D, sVramTex);
-            tex_rows(p * 2, 1024, (q - p) * 2, vram + p * 2048);
+            tex_rows(sVramTex, p * 2, 1024, (q - p) * 2, vram + p * 2048);
         } else {
-            gl.ActiveTexture(GL_TEXTURE0 + U_STAGE);
-            gl.BindTexture(GL_TEXTURE_2D, sStageTex);
-            tex_rows(p * 2, 1024, (q - p) * 2, vram + p * 2048);
+            tex_rows(sStageTex, p * 2, 1024, (q - p) * 2, vram + p * 2048);
             if (!staged) {
                 staged = 1;
-                gl.BindFramebuffer(GL_FRAMEBUFFER, sVramFbo);
-                gl.Viewport(0, 0, 1024, 1024);
-                gl.UseProgram(sProgStage);
+                gpu->target(sVramTex, 0);
+                gpu->viewport(0, 0, 1024, 1024);
+                USE(HWP_STAGE, sStageP);
                 plain_state();
             }
-            gl.ColorMask(m & 1, (m >> 1) & 1, (m >> 2) & 1, (m >> 3) & 1);
-            rect_pass(uStage.rect, uStage.target, 0, p * 2, 1024, q * 2, 1024, 1024);
+            color_mask(m);
+            rect_pass(&sStageP, 0, p * 2, 1024, q * 2, 1024, 1024);
         }
         sGlStat.pushes++;
         sMirrorGen++;
         memset(sCpuDirty + p, 0, (size_t)(q - p));
         p = q;
     }
-    gl.ColorMask(1, 1, 1, 1);
+    color_mask(0xF);
     if (sBitsPushes != 0) { /* the bits uploads wrote into pages the GPU drew (sCpuBits) */
-        gl.BindFramebuffer(GL_FRAMEBUFFER, sVramFbo);
-        gl.Viewport(0, 0, 1024, 1024);
-        gl.UseProgram(sProgBits);
+        gpu->target(sVramTex, 0);
+        gpu->viewport(0, 0, 1024, 1024);
+        USE(HWP_BITS, sBitsP);
         plain_state();
-        gl.Enable(GL_COLOR_LOGIC_OP);
         for (p = 0; p < 512;) {
             int q;
             if (!sBitsPush[p]) {
@@ -1451,18 +689,14 @@ static void push(void) {
             }
             for (q = p; q < 512 && sBitsPush[q]; q++) {
             }
-            gl.ActiveTexture(GL_TEXTURE0 + U_STAGE);
-            gl.BindTexture(GL_TEXTURE_2D, sStageTex);
-            tex_rows(p * 2, 1024, (q - p) * 2, vram + p * 2048);
-            gl.ActiveTexture(GL_TEXTURE0 + U_BITS);
-            gl.BindTexture(GL_TEXTURE_2D, sBitsTex);
-            tex_rows(p * 2, 1024, (q - p) * 2, sCpuBits + p * 2048);
-            gl.LogicOp(GL_AND);
-            gl.Uniform1i(uBits.pass, 0);
-            rect_pass(uBits.rect, uBits.target, 0, p * 2, 1024, q * 2, 1024, 1024);
-            gl.LogicOp(GL_OR);
-            gl.Uniform1i(uBits.pass, 1);
-            rect_pass(uBits.rect, uBits.target, 0, p * 2, 1024, q * 2, 1024, 1024);
+            tex_rows(sStageTex, p * 2, 1024, (q - p) * 2, vram + p * 2048);
+            tex_rows(sBitsTex, p * 2, 1024, (q - p) * 2, sCpuBits + p * 2048);
+            sSt.logic = GPU_LOGIC_AND;
+            sBitsP.pass = 0;
+            rect_pass(&sBitsP, 0, p * 2, 1024, q * 2, 1024, 1024);
+            sSt.logic = GPU_LOGIC_OR;
+            sBitsP.pass = 1;
+            rect_pass(&sBitsP, 0, p * 2, 1024, q * 2, 1024, 1024);
             for (; p < q; p++) {
                 sBitsPush[p] = 0;
                 if (sGpuNewer[p] == 0) { /* (the upload covered the GPU's bytes after all: the CPU copy is whole) */
@@ -1473,11 +707,9 @@ static void push(void) {
             sGlStat.bitPushes++;
             sMirrorGen++;
         }
-        gl.Disable(GL_COLOR_LOGIC_OP);
+        sSt.logic = GPU_LOGIC_OFF;
         sBitsPushes = 0;
     }
-    gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
-    gl.BindTexture(GL_TEXTURE_2D, sVramTex);
     GK_OUT();
 }
 
@@ -1503,13 +735,11 @@ static void readback(const uint32_t *set, uint32_t mask) {
                 if (sGk) {
                     gkPrev = gk_set(GK_READBACK);
                 }
-                gl.BindFramebuffer(GL_READ_FRAMEBUFFER, sVramFbo);
-                gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
             }
             if (sGk) {
                 gk_go();
             }
-            gl.ReadPixels(0, p * 2, 1024, 2, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, vram + p * 2048);
+            gpu->read(sVramTex, 0, p * 2, 1024, 2, vram + p * 2048);
             sGpuNewer[p] = 0;
             sGpuPages--;
             if (sBitsAny[p]) { /* whole on the CPU now (push sent the bits first) */
@@ -1597,19 +827,21 @@ static void resolve_pass(int i) {
     if (p0 + pages > 512) {
         pages = 512 - p0;
     }
-    gl.BindFramebuffer(GL_FRAMEBUFFER, sVramFbo);
-    gl.Viewport(0, 0, 1024, 1024);
-    gl.UseProgram(sProgResolve);
+    gpu->target(sVramTex, 0);
+    gpu->viewport(0, 0, 1024, 1024);
+    USE(HWP_RESOLVE, sResolveP);
     plain_state();
-    gl.ColorMask(1, 1, 1, r->bytes == 0xF);
-    gl.ActiveTexture(GL_TEXTURE0 + U_SRC);
-    gl.BindTexture(GL_TEXTURE_2D, r->tex);
-    gl.Uniform4uiv(uResolve.buf, 1, (const GLuint[]){r->bp, r->bw, r->psm, (GLuint)r->depth});
-    gl.Uniform2i(uResolve.sm, sScale, r->m);
-    rect_pass(uResolve.rect, uResolve.target, 0, (int)p0 * 2, 1024, (int)(p0 + pages) * 2, 1024, 1024);
+    color_mask(r->bytes == 0xF ? 0xF : 0x7);
+    gpu->bindTex(U_SRC, r->tex);
+    sResolveP.buf[0] = r->bp;
+    sResolveP.buf[1] = r->bw;
+    sResolveP.buf[2] = r->psm;
+    sResolveP.buf[3] = (uint32_t)r->depth;
+    sResolveP.sM[0] = sScale;
+    sResolveP.sM[1] = r->m;
+    rect_pass(&sResolveP, 0, (int)p0 * 2, 1024, (int)(p0 + pages) * 2, 1024, 1024);
     GK_OUT();
-    gl.ColorMask(1, 1, 1, 1);
-    gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
+    color_mask(0xF);
     for (p = p0; p < p0 + pages; p++) {
         sGpuPages += sGpuNewer[p] == 0;
         sGpuNewer[p] |= (uint8_t)r->bytes;
@@ -1682,21 +914,24 @@ static void rt_load(int i, uint32_t y0, uint32_t y1) {
     flush(FL_TARGET);
     push();
     GK_IN(GK_TLOAD);
-    gl.BindFramebuffer(GL_FRAMEBUFFER, fbo(r->depth ? -1 : i, r->depth ? i : -1));
-    gl.Viewport(0, 0, r->tw, r->th);
-    gl.UseProgram(sProgLoad);
+    gpu->target(r->depth ? 0 : r->tex, r->depth ? r->tex : 0);
+    gpu->viewport(0, 0, r->tw, r->th);
+    USE(HWP_LOAD, sLoadP);
     plain_state();
-    gl.Uniform2i(uLoad.sm, sScale, r->m);
+    sLoadP.sM[0] = sScale;
+    sLoadP.sM[1] = r->m;
+    sLoadP.buf[0] = r->bp;
+    sLoadP.buf[1] = r->bw;
+    sLoadP.buf[2] = r->psm;
+    sLoadP.buf[3] = 0;
     if (r->depth) {
         uint32_t bits = (uint32_t)Gs_PsmBits(r->psm);
-        gl.Enable(GL_DEPTH_TEST);
-        gl.DepthFunc(GL_ALWAYS);
-        gl.DepthMask(1);
-        gl.Uniform4uiv(uLoad.buf, 1, (const GLuint[]){r->bp, r->bw, r->psm, bits == 32 ? 32u : bits == 24 ? 24u : 16u});
-    } else {
-        gl.Uniform4uiv(uLoad.buf, 1, (const GLuint[]){r->bp, r->bw, r->psm, 0});
+        sSt.ztest = 1;
+        sSt.zfunc = GPU_Z_ALWAYS;
+        sSt.zwrite = 1;
+        sLoadP.buf[3] = bits == 32 ? 32u : bits == 24 ? 24u : 16u;
     }
-    rect_pass(uLoad.rect, uLoad.target, 0, (int)y0 * sScale, r->tw, (int)y1 * sScale, r->tw, r->th);
+    rect_pass(&sLoadP, 0, (int)y0 * sScale, r->tw, (int)y1 * sScale, r->tw, r->th);
     GK_OUT();
     plain_state();
     sGlStat.loads++;
@@ -1704,7 +939,6 @@ static void rt_load(int i, uint32_t y0, uint32_t y1) {
 }
 
 static void rt_drop(int i) {
-    size_t k;
     if (!sRt[i].used) {
         return;
     }
@@ -1712,17 +946,8 @@ static void rt_drop(int i) {
     sLastZ.valid = 0;
     resolve(i);
     flush(FL_TARGET);
-    for (k = 0; k < sizeof sFbo / sizeof sFbo[0]; k++) {
-        if (sFbo[k].fbo != 0 && (sFbo[k].c == i || sFbo[k].z == i)) {
-            gl.DeleteFramebuffers(1, &sFbo[k].fbo);
-            sFbo[k].fbo = 0;
-        }
-    }
-    gl.DeleteTextures(1, &sRt[i].tex);
-    if (sRt[i].snap != 0) {
-        gl.DeleteFramebuffers(1, &sRt[i].snapFbo);
-        gl.DeleteTextures(1, &sRt[i].snap);
-    }
+    gpu->texDestroy(sRt[i].tex); /* (and the device's framebuffers of it) */
+    gpu->texDestroy(sRt[i].snap);
     if (sCopyPend == i) {
         sCopyPend = -1;
     }
@@ -1820,10 +1045,7 @@ static __attribute__((noinline)) int rt_find(int depth, uint32_t bp, uint32_t bw
         r->tw = (r->w + 2 * r->m) * sScale;
         r->th = (int)rows * sScale;
         memcpy(r->pages, set, sizeof set);
-        gl.ActiveTexture(GL_TEXTURE0 + U_SRC); /* the unit the passes rebind: the others keep their textures */
-        r->tex = depth ? texture(GL_DEPTH_COMPONENT32F, r->tw, r->th, GL_DEPTH_COMPONENT, GL_FLOAT, NULL)
-                       : texture(GL_RGBA16F, r->tw, r->th, GL_RGBA, GL_FLOAT, NULL);
-        gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
+        r->tex = gpu->texCreate(depth ? GPU_DEPTH32F : GPU_RGBA16F, r->tw, r->th, NULL);
         rt_load(slot, 0, rows);
     }
     sGlStat.rts++;
@@ -1837,41 +1059,40 @@ static __attribute__((noinline)) int rt_find(int depth, uint32_t bp, uint32_t bw
 /* b: the equation (Key.blend, bits 0-3) and the destination's weight (bits 4-6: 0 the shader's second output, then
    0, 1, As, 1 - As from the source alpha). */
 static void blend_state(int b) {
-    static const GLenum kDst[5] = {GL_SRC1_ALPHA, GL_ZERO, GL_ONE, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA};
+    static const uint8_t kDst[5] = {GPU_F_SRC1_ALPHA, GPU_F_ZERO, GPU_F_ONE, GPU_F_SRC_ALPHA, GPU_F_ONE_MINUS_SRC_ALPHA};
     int e = b & 15;
+    sSt.blend = e != 0;
     if (e == 0) {
-        gl.Disable(GL_BLEND);
         return;
     }
-    gl.Enable(GL_BLEND);
     if (e == 4) {
-        gl.BlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
-        gl.BlendFuncSeparate(GL_ZERO, GL_ZERO, GL_ONE, GL_ZERO);
+        sSt.eq = GPU_EQ_ADD;
+        sSt.src = GPU_F_ZERO;
+        sSt.dst = GPU_F_ZERO;
+        sSt.srcA = GPU_F_ONE;
+        sSt.dstA = GPU_F_ZERO;
         return;
     }
-    gl.BlendEquationSeparate(e == 1 ? GL_FUNC_ADD : e == 2 ? GL_FUNC_SUBTRACT : GL_FUNC_REVERSE_SUBTRACT, GL_FUNC_ADD);
-    gl.BlendFuncSeparate(GL_ONE, kDst[(b >> 4) & 7], GL_ONE, GL_ZERO);
+    sSt.eq = e == 1 ? GPU_EQ_ADD : e == 2 ? GPU_EQ_SUB : GPU_EQ_REV_SUB;
+    sSt.src = GPU_F_ONE;
+    sSt.dst = kDst[(b >> 4) & 7];
+    sSt.srcA = GPU_F_ONE;
+    sSt.dstA = GPU_F_ZERO;
 }
 
-/* The colour and depth masks, each set only when it changes. */
+/* The colour and depth masks (the device sends what changed). */
 static void set_masks(int cmask, int dwrite, int *curC, int *curD) {
-    if (cmask != *curC) {
-        gl.ColorMask(cmask & 1, (cmask >> 1) & 1, (cmask >> 2) & 1, (cmask >> 3) & 1);
-        *curC = cmask;
-    }
-    if ((dwrite != 0) != *curD) {
-        gl.DepthMask(dwrite != 0);
-        *curD = dwrite != 0;
-    }
+    sSt.cmask = (uint8_t)cmask;
+    sSt.zwrite = dwrite != 0;
+    *curC = cmask;
+    *curD = dwrite != 0;
 }
 
 /* The CLUT rows made on the CPU since the last upload. */
 static void pal_upload(void) {
     if (sPalNext > sPalUp) {
         GK_IN(GK_CLUTROWS);
-        gl.ActiveTexture(GL_TEXTURE0 + U_PAL);
-        tex_rows((GLint)sPalUp, 256, (GLsizei)(sPalNext - sPalUp), sPal[sPalUp]);
-        gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
+        tex_rows(sPalTex, (int)sPalUp, 256, (int)(sPalNext - sPalUp), sPal[sPalUp]);
         sPalUp = sPalNext;
         GK_OUT();
     }
@@ -1893,32 +1114,23 @@ static void clut_halves(uint32_t cpsm, uint32_t csa, uint32_t n, uint32_t out[16
     }
 }
 
-/* The uniforms of kClutLib for the current buffer. */
-static void clut_uniforms(GLint row, GLint cpu, GLint unk) {
-    GLuint words[256];
+/* The CLUT programs' parameters for the current buffer (cpu: 64 uvec4, unk: 4 uvec4, row). */
+static void clut_params(uint32_t *cpu, uint32_t *unk, int32_t *row) {
     uint32_t i;
     clut_sync();
     for (i = 0; i < 256; i++) {
-        words[i] = (GLuint)sClut[i * 2] | (GLuint)sClut[i * 2 + 1] << 16;
+        cpu[i] = (uint32_t)sClut[i * 2] | (uint32_t)sClut[i * 2 + 1] << 16;
     }
-    gl.Uniform4uiv(cpu, 64, words);
-    gl.Uniform4uiv(unk, 4, sClutUnk);
-    gl.ActiveTexture(GL_TEXTURE0 + U_CLUT);
-    gl.BindTexture(GL_TEXTURE_2D, sClutTex[sClutGpu & 1]);
-    gl.Uniform1i(row, sClutUnkAny ? (GLint)((sClutGpu >> 1) % CLUT_ROWS) : -1);
-    gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
+    memcpy(unk, sClutUnk, sizeof sClutUnk);
+    gpu->bindTex(U_CLUT, sClutTex[sClutGpu & 1]);
+    *row = sClutUnkAny ? (int32_t)((sClutGpu >> 1) % CLUT_ROWS) : -1;
 }
 
-/* Writes `bytes` bytes at `at` of the buffer bound to `target`; `fresh`: the ring wrapped (new storage). */
-static void ring_write(GLenum target, int fresh, GLintptr at, GLsizeiptr bytes, const void *data) {
-    void *p = gl.MapBufferRange(target, at, bytes, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT |
-                                                   (fresh ? GL_MAP_INVALIDATE_BUFFER_BIT : GL_MAP_INVALIDATE_RANGE_BIT));
-    if (p == NULL) { /* not expected: the plain upload */
-        gl.BufferSubData(target, at, bytes, data);
-        return;
-    }
-    memcpy(p, data, (size_t)bytes);
-    gl.UnmapBuffer(target);
+/* Writes `bytes` bytes at `at` of buffer b; `fresh`: the ring wrapped (new storage). */
+static void ring_write(GpuBuf b, int fresh, size_t at, size_t bytes, const void *data) {
+    void *p = gpu->bufMap(b, at, bytes, fresh);
+    memcpy(p, data, bytes);
+    gpu->bufUnmap(b);
 }
 
 /* Old hardware (TTT_GS_MERGE, on by default): neighbouring batches that differ only in an adding blend's destination
@@ -2032,7 +1244,7 @@ static int piece_shapes(uint32_t b0, uint32_t per, int m) {
         }
         for (i = 0; i < b->count; i += 3) {
             GTri *t = &sGrTri[m][n++];
-            const GlVtx *o = &sV[b->first + i];
+            const GpuVtx *o = &sV[b->first + i];
             int e;
             t->ready = 0;
             for (e = 0; e < 3; e++) {
@@ -2193,7 +1405,7 @@ static void group_pieces(void) {
              vertices in sV) they are moved there: put together after the queued ones (at most GROUP_PIECES *
              GROUP_PERIOD * GROUP_TRIS * 3), then back. */
             uint32_t start = sB[i].first, at = 0, end = sB[i + n * per - 1].first + sB[i + n * per - 1].count;
-            GlVtx *tmp = &sV[sNv];
+            GpuVtx *tmp = &sV[sNv];
             Batch nb[GROUP_PERIOD];
             for (m = 0; m + 1 < n * per && sB[i + m].first + sB[i + m].count == sB[i + m + 1].first; m++) {
             }
@@ -2237,23 +1449,15 @@ static void group_pieces(void) {
 }
 
 /* ring_write of the queued vertices in sSeg's order. */
-static void ring_gather(int fresh, GLintptr at, GLsizeiptr bytes) {
-    char *p = gl.MapBufferRange(GL_ARRAY_BUFFER, at, bytes, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT |
-                                                            (fresh ? GL_MAP_INVALIDATE_BUFFER_BIT : GL_MAP_INVALIDATE_RANGE_BIT));
+static void ring_gather(int fresh, size_t at, size_t bytes) {
+    char *p = gpu->bufMap(sVbo, at, bytes, fresh);
     uint32_t i;
     for (i = 0; i < sNseg; i++) {
         size_t n = (size_t)sSeg[i].n * sizeof *sV;
-        if (p == NULL) { /* not expected: the plain upload, run by run */
-            gl.BufferSubData(GL_ARRAY_BUFFER, at, (GLsizeiptr)n, &sV[sSeg[i].src]);
-            at += (GLintptr)n;
-            continue;
-        }
         memcpy(p, &sV[sSeg[i].src], n);
         p += n;
     }
-    if (p != NULL) {
-        gl.UnmapBuffer(GL_ARRAY_BUFFER);
-    }
+    gpu->bufUnmap(sVbo);
 }
 
 /* Carries out the queued primitives: their vertices and state records go to the GPU in one upload, then one draw call
@@ -2262,9 +1466,9 @@ static void ring_gather(int fresh, GLintptr at, GLsizeiptr bytes) {
 static void flush(int why) {
     uint64_t t0, t1;
     uint32_t i;
-    int curFbo = -1, curRt = -1, curZ = -1, curDf = -1, curBlend = -1, curPass = -1, curCmask = -1, curDmask = -1, curSrc = -1, curProg = -1;
-    GLuint curRepl = 0;
-    const __typeof__(uDraw[0]) *u = &uDraw[0];
+    int curRt = -1, curZ = -1, curBlend = -1, curPass = -1, curCmask = -1, curDmask = -1, curSrc = -1, curProg = -1;
+    GpuTex curRepl = 0;
+    HwDrawP *u = &sDrawP[0];
     uint32_t st0 = sStBase; /* the state records' place in their ring (TTT_GL_TIMER=2: gk_draw_kind) */
     int gkPrev = -1;
 
@@ -2284,103 +1488,86 @@ static void flush(int why) {
     /* Both go after what earlier flushes wrote, unsynchronised (the GPU still reads those parts, never these); a ring
        that wraps gets new storage (the driver keeps the old one until the GPU is done with it). Giving the buffers new
        storage at every flush cost the driver fresh pages each time (T30 batch 4: 700 page faults per fight VBlank). */
-    gl.BindBuffer(GL_TEXTURE_BUFFER, sStateBuf);
-    ring_write(GL_TEXTURE_BUFFER, sStBase == 0, (GLintptr)sStBase * 48, (GLsizeiptr)sNs * 48, sS);
+    ring_write(sStateBuf, sStBase == 0, (size_t)sStBase * 48, (size_t)sNs * 48, sS);
     sStBase += sNs;
     if (sStBase + MAX_STATES > sStRing) {
         sStBase = 0; /* prim() numbers the next records from there */
     }
-    gl.BindBuffer(GL_ARRAY_BUFFER, sVbo);
     if (sVbBase + sNv > VB_RING) {
         sVbBase = 0;
     }
     if (sNseg > 0) {
-        ring_gather(sVbBase == 0, (GLintptr)sVbBase * (GLintptr)sizeof(GlVtx), (GLsizeiptr)sNv * (GLsizeiptr)sizeof(GlVtx));
+        ring_gather(sVbBase == 0, (size_t)sVbBase * sizeof(GpuVtx), (size_t)sNv * sizeof(GpuVtx));
         sNseg = 0;
     } else {
-        ring_write(GL_ARRAY_BUFFER, sVbBase == 0, (GLintptr)sVbBase * (GLintptr)sizeof(GlVtx), (GLsizeiptr)sNv * (GLsizeiptr)sizeof(GlVtx), sV);
+        ring_write(sVbo, sVbBase == 0, (size_t)sVbBase * sizeof(GpuVtx), (size_t)sNv * sizeof(GpuVtx), sV);
     }
     t1 = stamp();
-    gl.BindVertexArray(sVao);
     for (i = 0; i < sNb; i++) {
         const Key *k = &sB[i].k;
-        GLenum mode = k->kind == 0 ? GL_TRIANGLES : k->kind == 1 ? GL_LINES : GL_POINTS;
-        int fb = (int)fbo(k->rt, k->zrt), zbits = 0;
-        if (sGk) { /* the batch's GL state changes and draws are its class's span */
+        int mode = k->kind == 0 ? GPU_TRIANGLES : k->kind == 1 ? GPU_LINES : GPU_POINTS, zbits = 0;
+        if (sGk) { /* the batch's state changes and draws are its class's span */
             gk_set(gk_draw_kind(&sB[i], st0));
             gk_go();
         }
-        if (fb != curFbo) {
-            gl.BindFramebuffer(GL_FRAMEBUFFER, (GLuint)fb);
-            curFbo = fb;
-        }
+        gpu->target(sRt[k->rt].tex, k->zrt >= 0 ? sRt[k->zrt].tex : 0);
         if (k->src != curSrc && k->src >= 0) {
-            gl.ActiveTexture(GL_TEXTURE0 + U_SNAP);
-            gl.BindTexture(GL_TEXTURE_2D, sRt[k->src].snap);
-            gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
+            gpu->bindTex(U_SNAP, sRt[k->src].snap);
             curSrc = k->src;
         }
         if (k->repl != curRepl && k->repl != 0) {
-            gl.ActiveTexture(GL_TEXTURE0 + U_REPL);
-            gl.BindTexture(GL_TEXTURE_2D, k->repl);
-            gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
+            gpu->bindTex(U_REPL, k->repl);
             curRepl = k->repl;
         }
         if (sTcCheck) { /* TTT_GS_TEXCHECK: the pixels whose texels differ from GS memory's (counted, nothing drawn), by
                            the full program whatever the batch's */
             const Rt *r = &sRt[k->rt];
-            GLuint n = 0;
-            gl.UseProgram(sProgDraw[0]);
-            gl.Uniform1i(uDraw[0].scale, sScale);
-            gl.Viewport(0, 0, r->tw, r->th);
-            gl.Uniform2i(uDraw[0].size, r->w + 2 * r->m, (GLint)r->rows);
-            gl.Uniform1i(uDraw[0].marg, r->m);
-            gl.Uniform1i(uDraw[0].zbits, 0);
-            gl.ColorMask(0, 0, 0, 0);
-            gl.DepthMask(0);
-            gl.Disable(GL_DEPTH_TEST);
-            gl.Uniform1i(uDraw[0].pass, 3);
-            gl.BeginQuery(GL_SAMPLES_PASSED, sTcQuery);
-            gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count);
-            gl.EndQuery(GL_SAMPLES_PASSED);
-            gl.GetQueryObjectuiv(sTcQuery, GL_QUERY_RESULT, &n);
+            HwDrawP *c = &sDrawP[0];
+            USE(HWP_DRAW0, sDrawP[0]);
+            c->scale = sScale;
+            gpu->viewport(0, 0, r->tw, r->th);
+            c->size[0] = r->w + 2 * r->m;
+            c->size[1] = (int32_t)r->rows;
+            c->marg = r->m;
+            c->zBits = 0;
+            sSt.cmask = 0;
+            sSt.zwrite = 0;
+            sSt.ztest = 0;
+            c->pass = 3;
+            gpu->samplesBegin();
+            draw(mode, sVbBase + sB[i].first, sB[i].count);
             sTcStat.checked++;
-            sTcStat.differing += n;
+            sTcStat.differing += gpu->samplesEnd();
             curCmask = curDmask = curZ = curPass = curProg = -1;
         }
-        if (k->prog != curProg) { /* uniforms are the program's: all of them again */
+        if (k->prog != curProg) { /* the parameters are the program's: all of them again */
             curProg = k->prog;
-            u = &uDraw[curProg];
-            gl.UseProgram(sProgDraw[curProg]);
-            gl.Uniform1i(u->scale, sScale);
+            u = &sDrawP[curProg];
+            USE(kDrawProg[curProg], sDrawP[curProg]);
+            u->scale = sScale;
             sSwitch[0]++;
             curRt = curZ = curPass = -1;
         }
         if (k->rt != curRt) {
             const Rt *r = &sRt[k->rt];
             curRt = k->rt;
-            gl.Viewport(0, 0, r->tw, r->th);
-            gl.Uniform2i(u->size, r->w + 2 * r->m, (GLint)r->rows);
-            gl.Uniform1i(u->marg, r->m);
+            gpu->viewport(0, 0, r->tw, r->th);
+            u->size[0] = r->w + 2 * r->m;
+            u->size[1] = (int32_t)r->rows;
+            u->marg = r->m;
         }
         if (k->zrt >= 0) {
             uint32_t bits = (uint32_t)Gs_PsmBits(sRt[k->zrt].psm);
             zbits = bits == 32 ? 32 : bits == 24 ? 24 : 16;
         }
         if (zbits != curZ) {
-            gl.Uniform1i(u->zbits, zbits);
-            gl.Uniform1ui(u->zmax, zbits == 32 ? 0xFFFFFFFFu : zbits == 24 ? 0xFFFFFFu : 0xFFFFu);
-            if (zbits != 0 && curZ <= 0) {
-                gl.Enable(GL_DEPTH_TEST);
-            } else if (zbits == 0) {
-                gl.Disable(GL_DEPTH_TEST);
-            }
+            u->zBits = zbits;
+            u->zMax = zbits == 32 ? 0xFFFFFFFFu : zbits == 24 ? 0xFFFFFFu : 0xFFFFu;
+            sSt.ztest = zbits != 0;
             curZ = zbits;
-            curDf = -1;
         }
-        if (zbits != 0 && k->dfunc != curDf) {
-            gl.DepthFunc((GLenum)k->dfunc);
-            curDf = k->dfunc;
+        if (zbits != 0) {
+            sSt.zfunc = (uint8_t)(k->dfunc - 1);
         }
         if (k->blend != curBlend) {
             blend_state(k->blend);
@@ -2391,27 +1578,27 @@ static void flush(int why) {
             /* A pixel of the batch's primitives either passes or fails, and they cover different pixels: either order
                draws the same, and starting with the failing ones when the masks already are theirs saves two mask
                changes. Switching depth writes for every batch (an alpha-tested stage) stalls the GPU at 4x. */
-            gl.Uniform1i(u->pass, 2);
-            FL_TIMED(2, gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count));
+            u->pass = 2;
+            FL_TIMED(2, draw(mode, sVbBase + sB[i].first, sB[i].count));
             FL_TIMED(3, set_masks(k->cmask, k->dwrite, &curCmask, &curDmask));
-            gl.Uniform1i(u->pass, 1);
+            u->pass = 1;
             curPass = 1;
-            FL_TIMED(2, gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count));
+            FL_TIMED(2, draw(mode, sVbBase + sB[i].first, sB[i].count));
             sGlStat.draws += 2;
             continue;
         }
         FL_TIMED(3, set_masks(k->cmask, k->dwrite, &curCmask, &curDmask));
         if ((k->pass != 0) != curPass) {
             curPass = k->pass != 0;
-            gl.Uniform1i(u->pass, curPass);
+            u->pass = curPass;
         }
-        FL_TIMED(2, gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count));
+        FL_TIMED(2, draw(mode, sVbBase + sB[i].first, sB[i].count));
         sGlStat.draws++;
         if (k->pass == 2) { /* the failing pixels: usually only the depth mask changes (FB_ONLY) */
             FL_TIMED(3, set_masks(k->fmask, k->fdwrite, &curCmask, &curDmask));
-            gl.Uniform1i(u->pass, 2);
+            u->pass = 2;
             curPass = 2;
-            FL_TIMED(2, gl.DrawArrays(mode, (GLint)(sVbBase + sB[i].first), (GLsizei)sB[i].count));
+            FL_TIMED(2, draw(mode, sVbBase + sB[i].first, sB[i].count));
             sGlStat.draws++;
         }
     }
@@ -2483,12 +1670,12 @@ static int pal_row(const Draw *d) {
     sPalKey.texa = d->texa;
     if (sClutUnkAny) { /* entries the CPU copy lacks: the row is made on the GPU (pal_gpu) */
         uint32_t need[16];
-        int k, gpu = 0;
+        int k, onGpu = 0;
         clut_halves(cpsm, csa, n, need);
         for (k = 0; k < 16; k++) {
-            gpu |= (need[k] & sClutUnk[k]) != 0;
+            onGpu |= (need[k] & sClutUnk[k]) != 0;
         }
-        if (gpu) {
+        if (onGpu) {
             for (i = 0; i < 32; i++) {
                 if (cache[i].row >= 0 && cache[i].row < (int)sPalNext && cache[i].ver == sClutHash && cache[i].cpsm == cpsm &&
                     cache[i].csa == csa && cache[i].bits == d->tbits && cache[i].texa == d->texa) {
@@ -2506,14 +1693,17 @@ static int pal_row(const Draw *d) {
             }
             pal_upload(); /* the CPU rows before it, so that a later upload does not cover it */
             GK_IN(GK_CLUTGPU);
-            gl.BindFramebuffer(GL_FRAMEBUFFER, sPalFbo);
-            gl.Viewport(0, 0, 256, PAL_ROWS);
-            gl.UseProgram(sProgClutExpand);
+            gpu->target(sPalTex, 0);
+            gpu->viewport(0, 0, 256, PAL_ROWS);
+            USE(HWP_CLUTEXPAND, sClutExpandP);
             plain_state();
-            clut_uniforms(uClutExpand.row, uClutExpand.cpu, uClutExpand.unk);
-            gl.Uniform4uiv(uClutExpand.arg, 1, (const GLuint[]){cpsm, csa, n, (GLuint)(d->texa & 0xFF) | (GLuint)((d->texa >> 32) & 0xFF) << 8 |
-                                                                  (GLuint)((d->texa >> 15) & 1) << 16});
-            rect_pass(uClutExpand.rect, uClutExpand.target, 0, (int)sPalNext, 256, (int)sPalNext + 1, 256, PAL_ROWS);
+            clut_params(sClutExpandP.cpu, sClutExpandP.unk, &sClutExpandP.row);
+            sClutExpandP.ex[0] = cpsm;
+            sClutExpandP.ex[1] = csa;
+            sClutExpandP.ex[2] = n;
+            sClutExpandP.ex[3] = (uint32_t)(d->texa & 0xFF) | (uint32_t)((d->texa >> 32) & 0xFF) << 8 |
+                                 (uint32_t)((d->texa >> 15) & 1) << 16;
+            rect_pass(&sClutExpandP, 0, (int)sPalNext, 256, (int)sPalNext + 1, 256, PAL_ROWS);
             GK_OUT();
             sGlStat.clutGpu++;
             sPalA[sPalNext][0] = 0; /* not known here */
@@ -2728,7 +1918,7 @@ static int alpha_outcome(uint32_t atst, uint32_t aref, uint32_t lo, uint32_t hi)
    of any state record (most of the fighters' and the stage's FB_ONLY surfaces: CLUT alpha all 0x80 against
    GEQUAL 0x80). */
 static void key_of(const Draw *d, int rt, int zrt, int kind, int outcome, Key *k) {
-    static const int kZ[4] = {GL_NEVER, GL_ALWAYS, GL_GEQUAL, GL_GREATER};
+    static const int kZ[4] = {1 + GPU_Z_NEVER, 1 + GPU_Z_ALWAYS, 1 + GPU_Z_GEQUAL, 1 + GPU_Z_GREATER};
     uint32_t m = d->fbmsk;
     int cmask = 0, i, fmask, fdw;
 
@@ -2766,7 +1956,7 @@ static void key_of(const Draw *d, int rt, int zrt, int kind, int outcome, Key *k
     if (d->date) {
         sGlStat.date++;
     }
-    k->dfunc = zrt >= 0 ? (d->ztest ? kZ[d->ztst & 3] : GL_ALWAYS) : 0;
+    k->dfunc = zrt >= 0 ? (d->ztest ? kZ[d->ztst & 3] : 1 + GPU_Z_ALWAYS) : 0;
     k->dwrite = zrt >= 0 && d->zwrite;
     k->cmask = cmask;
     if (!d->atest || outcome > 0) {
@@ -2827,7 +2017,7 @@ static void same_depth(const Draw *d, const Cmd *c, Key *k) {
         return;
     }
     if (!k->dwrite) {
-        if (sLastZ.valid && sLastZ.zrt == k->zrt && k->pass != 2 && (k->dfunc == GL_GEQUAL || k->dfunc == GL_GREATER)) {
+        if (sLastZ.valid && sLastZ.zrt == k->zrt && k->pass != 2 && (k->dfunc == 1 + GPU_Z_GEQUAL || k->dfunc == 1 + GPU_Z_GREATER)) {
             uint32_t h;
             uint64_t q;
             int j;
@@ -2846,9 +2036,9 @@ static void same_depth(const Draw *d, const Cmd *c, Key *k) {
         }
         return;
     }
-    if (k->pass == 0 && (k->dfunc == GL_ALWAYS || k->dfunc == GL_GEQUAL || k->dfunc == GL_GREATER)) {
+    if (k->pass == 0 && (k->dfunc == 1 + GPU_Z_ALWAYS || k->dfunc == 1 + GPU_Z_GEQUAL || k->dfunc == 1 + GPU_Z_GREATER)) {
         int j;
-        if (k->dfunc == GL_ALWAYS || sLastZ.zrt != k->zrt) {
+        if (k->dfunc == 1 + GPU_Z_ALWAYS || sLastZ.zrt != k->zrt) {
             sLastZ.valid = 0; /* may have lowered the depth under the earlier ones */
         }
         j = (int)(sLastZ.n++ & (ZSET - 1));
@@ -3027,10 +2217,7 @@ static void snap_update(int i) {
     }
     flush(FL_SNAP);
     if (r->snap == 0) {
-        gl.ActiveTexture(GL_TEXTURE0 + U_SRC);
-        r->snap = texture(GL_RGBA16F, r->tw, r->th, GL_RGBA, GL_FLOAT, NULL);
-        gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
-        r->snapFbo = fbo_of(r->snap, 0);
+        r->snap = gpu->texCreate(GPU_RGBA16F, r->tw, r->th, NULL);
     } else {
         x0 = (r->sx0 + r->m) * sScale;
         x1 = (r->sx1 + 1 + r->m) * sScale;
@@ -3039,19 +2226,13 @@ static void snap_update(int i) {
         y0 = r->sy0 * sScale;
         y1 = (r->sy1 + 1) * sScale < r->th ? (r->sy1 + 1) * sScale : r->th;
     }
-    {
-        GLuint src = fbo(i, -1);
-        gl.BindFramebuffer(GL_READ_FRAMEBUFFER, src);
-        gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
-        gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, r->snapFbo);
-        if (x1 > x0) {
-            GK_IN(GK_SNAP);
-            if (sGk) {
-                gk_go();
-            }
-            gl.BlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-            GK_OUT();
+    if (x1 > x0) {
+        GK_IN(GK_SNAP);
+        if (sGk) {
+            gk_go();
         }
+        gpu->copy(r->tex, r->snap, x0, y0, x1, y1);
+        GK_OUT();
     }
     sSnapCopies++;
     sSnapPixels += x1 > x0 ? (uint64_t)(x1 - x0) * (uint64_t)(y1 - y0) : 0;
@@ -3063,12 +2244,8 @@ static void snap_update(int i) {
         size_t n = (size_t)r->tw * (size_t)r->th * 4;
         uint16_t *a = malloc(n * 2), *b = malloc(n * 2);
         if (a != NULL && b != NULL) {
-            gl.BindFramebuffer(GL_READ_FRAMEBUFFER, fbo(i, -1));
-            gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
-            gl.ReadPixels(0, 0, r->tw, r->th, GL_RGBA, GL_HALF_FLOAT, a);
-            gl.BindFramebuffer(GL_READ_FRAMEBUFFER, r->snapFbo);
-            gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
-            gl.ReadPixels(0, 0, r->tw, r->th, GL_RGBA, GL_HALF_FLOAT, b);
+            gpu->read(r->tex, 0, 0, r->tw, r->th, a);
+            gpu->read(r->snap, 0, 0, r->tw, r->th, b);
             sSnapChecks++;
             sSnapMismatch += memcmp(a, b, n * 2) != 0;
         }
@@ -3190,12 +2367,12 @@ static int self_source(const Draw *d, const Cmd *c, int rt) {
 /* ---- T39: texture packs ---- */
 
 /* Replacement i as a GL texture, uploaded when the worker has decoded it (0 until then, or none). */
-static GLuint tp_texture(int i) {
+static GpuTex tp_texture(int i) {
     uint8_t *px;
     int w, h, r;
     if (i >= sTpTexN) {
         int n = Tp_Count();
-        GLuint *t = realloc(sTpTex, (size_t)n * sizeof *t);
+        GpuTex *t = realloc(sTpTex, (size_t)n * sizeof *t);
         uint8_t *g = t != NULL ? realloc(sTpGone, (size_t)n) : NULL;
         if (t == NULL || g == NULL) {
             sTpTex = t != NULL ? t : sTpTex;
@@ -3221,16 +2398,9 @@ static GLuint tp_texture(int i) {
         return 0;
     }
     flush(FL_PACK); /* the unit and the binding change */
-    gl.ActiveTexture(GL_TEXTURE0 + U_REPL);
-    gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    sTpTex[i] = texture(GL_RGBA8, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    gl.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    gl.GenerateMipmap(GL_TEXTURE_2D);
-    gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
+    sTpTex[i] = gpu->texCreate(GPU_RGBA8, w, h, px);
+    gpu->texSampling(sTpTex[i], GPU_LINEAR_MIPMAP, GPU_REPEAT);
+    gpu->texMipmaps(sTpTex[i]);
     Tp_Free(px);
     sTpGone[i] = 1;
     sTpStat.uploads++;
@@ -3239,8 +2409,8 @@ static GLuint tp_texture(int i) {
 
 /* The texture pack's part in a textured primitive from GS memory: the texture named (dumped when new) and its
    replacement's GL texture, 0 none. Only reads GS memory's CPU copy; textures in pages the GPU drew are not named. */
-static GLuint tp_lookup(const Draw *d, int palRow, uint32_t *s10, uint32_t *s11) {
-    static struct { uint64_t k0, k1, k2, clock; GLuint tex; int slot; } last;
+static GpuTex tp_lookup(const Draw *d, int palRow, uint32_t *s10, uint32_t *s11) {
+    static struct { uint64_t k0, k1, k2, clock; GpuTex tex; int slot; } last;
     uint64_t k0 = (uint64_t)(d->tbp & 0x3FFF) | (uint64_t)(d->tbw & 63) << 14 | (uint64_t)(d->tpsm & 63) << 20 |
                   (uint64_t)(d->lw & 15) << 26 | (uint64_t)(d->lh & 15) << 30 | (uint64_t)(d->wms & 3) << 34 | (uint64_t)(d->wmt & 3) << 36 |
                   (uint64_t)(d->minu & 1023) << 38 | (uint64_t)(d->maxu & 1023) << 48;
@@ -3479,14 +2649,17 @@ static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q, int rt) {
                 push();
                 pal_upload();
                 GK_IN(GK_DECODE);
-                gl.BindFramebuffer(GL_FRAMEBUFFER, sTcFbo);
-                gl.Viewport(0, 0, sTcW, sTcH);
-                gl.UseProgram(sProgTexDecode);
+                gpu->target(sTcTex, 0);
+                gpu->viewport(0, 0, sTcW, sTcH);
+                USE(HWP_TEXDECODE, sTexDecodeP);
                 plain_state();
-                gl.Uniform4uiv(uTexDecode.arg, 1, (const GLuint[]){(GLuint)k0, (GLuint)palRow,
-                                                                   (GLuint)((d->ta0 & 255) | (d->ta1 & 255) << 8 | (d->aem & 1) << 16), x0 | y0 << 16});
-                gl.Uniform2i(uTexDecode.org, t->ax, t->ay);
-                rect_pass(uTexDecode.rect, uTexDecode.target, t->ax, t->ay, t->ax + t->w, t->ay + t->h, sTcW, sTcH);
+                sTexDecodeP.td[0] = (uint32_t)k0;
+                sTexDecodeP.td[1] = (uint32_t)palRow;
+                sTexDecodeP.td[2] = (uint32_t)((d->ta0 & 255) | (d->ta1 & 255) << 8 | (d->aem & 1) << 16);
+                sTexDecodeP.td[3] = x0 | y0 << 16;
+                sTexDecodeP.to[0] = t->ax;
+                sTexDecodeP.to[1] = t->ay;
+                rect_pass(&sTexDecodeP, t->ax, t->ay, t->ax + t->w, t->ay + t->h, sTcW, sTcH);
                 GK_OUT();
                 sTcStat.decodes++;
                 sTcStat.texels += (uint64_t)w * h;
@@ -3593,7 +2766,7 @@ static void align_axis(int32_t *p0, int32_t *p1, int32_t *t0, int32_t *t1, int u
 
 /* The margin each side of a 640 x 448 picture for a display aspect ratio, in GS pixels as the window shows them
    (square): "16:9" 78, "21:9" 203, else 0 (4:3: the game's picture as before T37). */
-int Gl_AspectMargin(const char *aspect) {
+int Hw_AspectMargin(const char *aspect) {
     int num = 0, den = 1;
     if (strcmp(aspect, "16:9") == 0) {
         num = 16;
@@ -3607,7 +2780,7 @@ int Gl_AspectMargin(const char *aspect) {
 
 /* The horizontal scale of the wider camera and of the 2D for a display aspect, in 1/65536: the 640 x 448 picture
    (shown with square pixels, 10:7) over a num:den window, 640 * den / (448 * num); 4:3 and anything else 1. */
-int32_t Gl_AspectSqueezeQ16(const char *aspect) {
+int32_t Hw_AspectSqueezeQ16(const char *aspect) {
     int num = 0, den = 1;
     if (strcmp(aspect, "16:9") == 0) {
         num = 16;
@@ -3619,7 +2792,7 @@ int32_t Gl_AspectSqueezeQ16(const char *aspect) {
     return num == 0 ? 65536 : (int32_t)((65536LL * 640 * den + 448 * num / 2) / (448 * num));
 }
 
-static inline void vtx_set(GlVtx *o, int32_t x, int32_t y, uint32_t z, uint32_t rgba, uint32_t s, uint32_t t, uint32_t q, uint32_t fog,
+static inline void vtx_set(GpuVtx *o, int32_t x, int32_t y, uint32_t z, uint32_t rgba, uint32_t s, uint32_t t, uint32_t q, uint32_t fog,
                            uint32_t state) {
     o->x = x;
     o->y = y;
@@ -3823,7 +2996,7 @@ static void prim(const Cmd *c) {
     int kind = c->type == CMD_LINE ? 1 : c->type == CMD_POINT ? 2 : 0, nv = c->type == CMD_TRIANGLE ? 3 : c->type == CMD_POINT ? 1 : 2;
     int outcome = 0, newState, rt, zrt = -1, palRow = 0, need = c->type == CMD_SPRITE ? 6 : 3, bx0, bx1, by0, by1;
     int src = -1, wide = 0, present = 0;
-    GLuint repl = 0;
+    GpuTex repl = 0;
     uint32_t replS[2] = {0, 0}, tc = 0, alo = 0, ahi = 255;
     Key k;
     Vtx ext[2], sq[3];
@@ -4206,15 +3379,18 @@ static void prim(const Cmd *c) {
         }
     }
     { /* the vertices, written through locals (stores into sV may alias the statics: put() read them again for each) */
-        GlVtx *o = &sV[sNv];
+        GpuVtx *o = &sV[sNv];
         uint32_t state = sStBase + sNs - 1;
         int fst = d->fst;
         switch (c->type) {
         case CMD_TRIANGLE: {
-            int i;
+            /* flat shading: every vertex carries the last one's colour and fog, which the GS uses, so that an API taking
+               flat values from the first vertex (Vulkan) draws as one taking them from the last (GL) */
+            int i, f = d->gouraud ? 0 : 2;
             for (i = 0; i < 3; i++) {
-                vtx_set(&o[i], v[i].x, v[i].y, v[i].z, v[i].rgba, fst ? (uint32_t)v[i].u : v[i].s, fst ? (uint32_t)v[i].v : v[i].t,
-                        fst ? 0 : v[i].q, v[i].f, state);
+                int k = f ? f : i;
+                vtx_set(&o[i], v[i].x, v[i].y, v[i].z, v[k].rgba, fst ? (uint32_t)v[i].u : v[i].s, fst ? (uint32_t)v[i].v : v[i].t,
+                        fst ? 0 : v[i].q, v[k].f, state);
             }
             sNv += 3;
             break;
@@ -4518,7 +3694,7 @@ static void clut(const Cmd *c) {
     sCause = 1;
     resolve_over(set, 0xF);
     {
-        uint32_t gpu = 0, halves[16], fresh = pages[slot].gstamp == sGenClock, np = pages[slot].np, i;
+        uint32_t onGpu = 0, halves[16], fresh = pages[slot].gstamp == sGenClock, np = pages[slot].np, i;
         if (!fresh && pages[slot].gstamp != 0 && np != 0) {
             for (fresh = 1, i = 0; i < np && fresh; i++) {
                 fresh = sPageGen[pages[slot].pg[i]] <= pages[slot].gstamp;
@@ -4536,25 +3712,25 @@ static void clut(const Cmd *c) {
             }
         }
         if (fresh) {
-            gpu = (uint32_t)pages[slot].gpu;
+            onGpu = (uint32_t)pages[slot].gpu;
         } else {
-            for (i = 0; i < np && !gpu; i++) {
-                gpu = sGpuNewer[pages[slot].pg[i]] != 0;
+            for (i = 0; i < np && !onGpu; i++) {
+                onGpu = sGpuNewer[pages[slot].pg[i]] != 0;
             }
-            for (w = 0; w < 16 && !gpu && np == 0; w++) {
+            for (w = 0; w < 16 && !onGpu && np == 0; w++) {
                 uint32_t bits = set[w];
-                while (bits != 0 && !gpu) {
-                    gpu = sGpuNewer[w * 32 + (uint32_t)__builtin_ctz(bits)] != 0;
+                while (bits != 0 && !onGpu) {
+                    onGpu = sGpuNewer[w * 32 + (uint32_t)__builtin_ctz(bits)] != 0;
                     bits &= bits - 1;
                 }
             }
-            if (gpu && clut_known(t0, tc, set)) {
-                gpu = 0; /* every bit it reads was uploaded since the GPU drew there (issue 11): the CPU copy has them */
+            if (onGpu && clut_known(t0, tc, set)) {
+                onGpu = 0; /* every bit it reads was uploaded since the GPU drew there (issue 11): the CPU copy has them */
             }
-            pages[slot].gpu = (int)gpu;
+            pages[slot].gpu = (int)onGpu;
         }
         pages[slot].gstamp = sGenClock;
-        if (gpu) { /* pages the GPU drew: the load runs on the GPU, from the mirror, instead of reading them back */
+        if (onGpu) { /* pages the GPU drew: the load runs on the GPU, from the mirror, instead of reading them back */
             uint64_t key = t0 & 0xFFFFFFE003F00000ull, ktc = csm ? tc : 0;
             uint32_t r;
             clut_halves(cpsm, (uint32_t)(t0 >> 56) & 31, n, halves);
@@ -4564,14 +3740,16 @@ static void clut(const Cmd *c) {
             }
             r = ++sClutSerial;
             GK_IN(GK_CLUTGPU);
-            gl.BindFramebuffer(GL_FRAMEBUFFER, sClutFbo[r & 1]);
-            gl.Viewport(0, 0, 512, CLUT_ROWS);
-            gl.UseProgram(sProgClutLoad);
+            gpu->target(sClutTex[r & 1], 0);
+            gpu->viewport(0, 0, 512, CLUT_ROWS);
+            USE(HWP_CLUTLOAD, sClutLoadP);
             plain_state();
-            clut_uniforms(uClutLoad.row, uClutLoad.cpu, uClutLoad.unk);
-            gl.Uniform4uiv(uClutLoad.arg, 1, (const GLuint[]){cbp, cpsm, n | (uint32_t)((t0 >> 56) & 31) << 16 | csm << 31,
-                                                               (GLuint)(tc & 0x3FFFFF)});
-            rect_pass(uClutLoad.rect, uClutLoad.target, 0, (int)((r >> 1) % CLUT_ROWS), 512, (int)((r >> 1) % CLUT_ROWS) + 1, 512, CLUT_ROWS);
+            clut_params(sClutLoadP.cpu, sClutLoadP.unk, &sClutLoadP.row);
+            sClutLoadP.ld[0] = cbp;
+            sClutLoadP.ld[1] = cpsm;
+            sClutLoadP.ld[2] = n | (uint32_t)((t0 >> 56) & 31) << 16 | csm << 31;
+            sClutLoadP.ld[3] = (uint32_t)(tc & 0x3FFFFF);
+            rect_pass(&sClutLoadP, 0, (int)((r >> 1) % CLUT_ROWS), 512, (int)((r >> 1) % CLUT_ROWS) + 1, 512, CLUT_ROWS);
             GK_OUT();
             sClutGpu = r;
             sClutUnkAny = 1;
@@ -4689,7 +3867,7 @@ static uint64_t pace_pct(const Pace *p, unsigned q) {
    plat_window.c); low latency waits until the GPU is done (the driver queues no frame). `since`: the queue time of the
    VBlank after which the shown frame was complete (0: unknown), for the report's latency. */
 static int sShownW, sShownH; /* the last picture shown in the window */
-void Gl_WindowFit(int ww, int wh, int w, int h, int stretch, int r[4]) {
+void Hw_WindowFit(int ww, int wh, int w, int h, int stretch, int r[4]) {
     if (stretch) {
         r[2] = ww;
         r[3] = wh;
@@ -4705,38 +3883,25 @@ void Gl_WindowFit(int ww, int wh, int w, int h, int stretch, int r[4]) {
 }
 
 static void window_blit(int w, int h, uint64_t since) {
-    int ww = 0, wh = 0, dw, dh, x0, y0, r[4];
-    Port_WindowGlSize(&ww, &wh);
+    int ww = 0, wh = 0, r[4];
+    Port_WindowDrawableSize(&ww, &wh);
     if (ww <= 0 || wh <= 0) {
         return;
     }
-    Gl_WindowFit(ww, wh, (int)((int64_t)w * (640 + 2 * sPicMarg) / 640), h, sStretch, r); /* (the aspect's shape) */
-    x0 = r[0];
-    y0 = r[1];
-    dw = r[2];
-    dh = r[3];
+    Hw_WindowFit(ww, wh, (int)((int64_t)w * (640 + 2 * sPicMarg) / 640), h, sStretch, r); /* (the aspect's shape) */
     {
         GK_IN(GK_WINDOW); /* (the swap after it: not GPU work of ours) */
-        gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-        gl.DrawBuffer(GL_BACK);
-        gl.Viewport(0, 0, ww, wh);
         if (sGk) {
             gk_go();
         }
-        {
-            static const uint32_t zero[4] = {0, 0, 0, 0};
-            gl.ClearBufferfv(GL_COLOR, 0, zero);
-        }
-        gl.BindFramebuffer(GL_READ_FRAMEBUFFER, sDispFbo);
-        gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
-        gl.BlitFramebuffer(0, 0, w, h, x0, y0 + dh, x0 + dw, y0, GL_COLOR_BUFFER_BIT, sSmooth ? GL_LINEAR : GL_NEAREST); /* line 0 at the top */
+        gpu->present(sDispTex, w, h, ww, wh, r, sSmooth);
         GK_OUT();
     }
     {
         uint64_t t0 = now_ns(), t1;
-        Port_WindowGlSwap();
+        Port_WindowSwap();
         if (sLowLat) {
-            gl.Finish();
+            gpu->finish();
         }
         t1 = now_ns();
         sBlitNs = t1;
@@ -4758,7 +3923,7 @@ static void window_blit(int w, int h, uint64_t since) {
 
 /* The last picture again (window thread, between GS commands): the overlay is open while the game shows nothing new
    (paused). 0 when there is no picture yet. */
-int Gl_Redisplay(void) {
+int Hw_Redisplay(void) {
     if (sShownW <= 0 || sShownH <= 0) {
         return 0;
     }
@@ -4785,8 +3950,8 @@ static void display(const DispRegs *regs, int *pw, int *ph) {
     int en1 = (int)(pmode & 1), en2 = (int)(pmode >> 1) & 1, k;
     Circuit ci[2];
     const Circuit *main;
-    GLuint ca[8];
-    GLint cb[8], ut[8] = {0, 0, 0, 1, 0, 0, 0, 1};
+    uint32_t *ca = sDispP.ca;
+    int32_t *cb = sDispP.cb, *ut = sDispP.tex;
     int w, h, W, H, z = (regs->smode2 & 3) == 3 ? 2 : 1;
 
     flush(FL_DISPLAY);
@@ -4806,20 +3971,22 @@ static void display(const DispRegs *regs, int *pw, int *ph) {
     }
     push();
     GK_IN(GK_PICTURE);
+    memset(ut, 0, 8 * sizeof *ut); /* per circuit: from GS memory unless a target below */
+    ut[3] = ut[7] = 1;
     for (k = 0; k < 2; k++) {
         int t = snapping() ? disp_rt(&ci[k]) : -1;
         ca[k * 4 + 0] = ci[k].fbp;
         ca[k * 4 + 1] = ci[k].fbw;
         ca[k * 4 + 2] = ci[k].psm;
         ca[k * 4 + 3] = ci[k].dbx | ci[k].dby << 16;
-        cb[k * 4 + 0] = (GLint)ci[k].x0;
-        cb[k * 4 + 1] = (GLint)ci[k].y0;
-        cb[k * 4 + 2] = (GLint)ci[k].width;
-        cb[k * 4 + 3] = (GLint)ci[k].lines;
+        cb[k * 4 + 0] = (int32_t)ci[k].x0;
+        cb[k * 4 + 1] = (int32_t)ci[k].y0;
+        cb[k * 4 + 2] = (int32_t)ci[k].width;
+        cb[k * 4 + 3] = (int32_t)ci[k].lines;
         ut[k * 4 + 3] = z;
         if (t >= 0) {
             const Rt *r = &sRt[t], *f = r->copyOf > 0 ? &sRt[r->copyOf - 1] : NULL;
-            GLuint tex = r->tex;
+            GpuTex tex = r->tex;
             int whole = ci[k].dbx == 0 && (int)ci[k].width == r->w;
             ut[k * 4 + 0] = 1;
             ut[k * 4 + 1] = r->m;
@@ -4831,48 +3998,45 @@ static void display(const DispRegs *regs, int *pw, int *ph) {
                 ut[k * 4 + 2] = whole && fresh(f->snapMgen);
                 ut[k * 4 + 3] = 1;
             }
-            gl.ActiveTexture(GL_TEXTURE0 + U_DSP0 + (GLenum)k);
-            gl.BindTexture(GL_TEXTURE_2D, tex);
+            gpu->bindTex(U_DSP0 + k, tex);
         }
         if (ut[k * 4 + 3] == z) { /* an odd field's buffer: one raster line lower (gs_core.c, Gs_FieldSprite) */
-            cb[k * 4 + 1] += (GLint)Gs_FieldShift(regs, &ci[k]);
+            cb[k * 4 + 1] += (int32_t)Gs_FieldShift(regs, &ci[k]);
         }
     }
-    gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
     W = (w + 2 * sMarg) * sScale;
     H = h * sScale;
     if (W > sDispW || H > sDispH) { /* the picture grew (scale, aspect): a texture for it */
-        gl.DeleteFramebuffers(1, &sDispFbo);
-        gl.DeleteTextures(1, &sDispTex);
+        gpu->texDestroy(sDispTex);
         sDispW = W > sDispW ? W : sDispW;
         sDispH = H > sDispH ? H : sDispH;
-        gl.ActiveTexture(GL_TEXTURE0 + U_SRC);
-        sDispTex = texture(GL_RGBA8, sDispW, sDispH, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-        gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
-        sDispFbo = fbo_of(sDispTex, 0);
+        sDispTex = gpu->texCreate(GPU_RGBA8, sDispW, sDispH, NULL);
     }
-    gl.BindFramebuffer(GL_FRAMEBUFFER, sDispFbo);
-    gl.Viewport(0, 0, sDispW, sDispH);
-    gl.UseProgram(sProgDisplay);
+    gpu->target(sDispTex, 0);
+    gpu->viewport(0, 0, sDispW, sDispH);
+    USE(HWP_DISPLAY, sDispP);
     plain_state();
-    gl.Uniform4uiv(uDisp.ca, 2, ca);
-    gl.Uniform4iv(uDisp.cb, 2, cb);
-    gl.Uniform4iv(uDisp.tex, 2, ut);
-    gl.Uniform2i(uDisp.out, sScale, sMarg);
-    gl.Uniform4uiv(uDisp.mode, 1, (const GLuint[]){(GLuint)pmode, (GLuint)regs->bgcolor & 0xFFFFFF, (GLuint)z, 0});
-    gl.Uniform4iv(uDisp.main, 1, (const GLint[]){(GLint)main->x0, (GLint)main->y0, w, 0});
-    rect_pass(uDisp.rect, uDisp.target, 0, 0, W, H, sDispW, sDispH);
+    sDispP.out[0] = sScale;
+    sDispP.out[1] = sMarg;
+    sDispP.mode[0] = (uint32_t)pmode;
+    sDispP.mode[1] = (uint32_t)regs->bgcolor & 0xFFFFFF;
+    sDispP.mode[2] = (uint32_t)z;
+    sDispP.mode[3] = 0;
+    sDispP.main[0] = (int32_t)main->x0;
+    sDispP.main[1] = (int32_t)main->y0;
+    sDispP.main[2] = w;
+    sDispP.main[3] = 0;
+    rect_pass(&sDispP, 0, 0, W, H, sDispW, sDispH);
     if (sSqueeze != 65536 && sPillarPic > sVu1Pic) {
         /* a 2D screen put in the middle (prim), up to the next VU1 3D (a screen the game draws once and shows on, the
            loading screens): the sides black, as the 4:3 screen's surroundings */
         static const uint32_t black[4] = {0, 0, 0, 0x3F800000u}; /* (float bits: 0, 0, 0, 1) */
         int half = (int)((int64_t)320 * sSqueeze / 65536) * sScale, c0 = 320 * sScale - half, c1 = 320 * sScale + half;
-        gl.Enable(GL_SCISSOR_TEST);
-        gl.Scissor(0, 0, c0, H);
-        gl.ClearBufferfv(GL_COLOR, 0, black);
-        gl.Scissor(c1, 0, W - c1, H);
-        gl.ClearBufferfv(GL_COLOR, 0, black);
-        gl.Disable(GL_SCISSOR_TEST);
+        gpu->scissor(1, 0, 0, c0, H);
+        gpu->clear(black);
+        gpu->scissor(1, c1, 0, W - c1, H);
+        gpu->clear(black);
+        gpu->scissor(0, 0, 0, 0, 0);
     }
     GK_OUT();
     sGlStat.shows++;
@@ -4886,8 +4050,8 @@ static void apply_settings(void) {
     char a[16];
     int scale = Settings_GetInt("video.resolution"), marg, i;
     Settings_GetStr("video.aspect", a, sizeof a);
-    sPicMarg = Gl_AspectMargin(a);
-    sSqueeze = Gl_AspectSqueezeQ16(a);
+    sPicMarg = Hw_AspectMargin(a);
+    sSqueeze = Hw_AspectSqueezeQ16(a);
     marg = 0; /* (the targets stay 640 wide: the wider camera fills them) */
     sDeflicker = Settings_GetInt("video.deflicker");
     sSmooth = Settings_GetInt("video.smooth");
@@ -4948,7 +4112,7 @@ static void early_present(int t) {
    measured: dropped). */
 static struct {
     int on, running, next, busy[4];
-    GLuint q[4];
+    int pool; /* the device's 4 timer queries */
     uint32_t n, dropped, over;
     uint64_t sum, max;
     uint32_t seq[4], stamps, lastSeq; /* TTT_GL_TIMER=2 (gpu_stamp): each slot's stamp number, stamps taken, the last read */
@@ -4967,18 +4131,15 @@ static void gpu_add(uint64_t ns) {
 static void gk_poll(void) {
     int k;
     if (sGkS->open == 1) {
-        gl.EndQuery(GL_TIME_ELAPSED); /* (the kind goes on in a new span at its next GL command) */
+        gpu->queryEnd(sGkS->pool, 0); /* (the kind goes on in a new span at its next command) */
     }
     sGkS->open = 0;
     while (sGkS->tail != sGkS->head) {
         uint32_t i = sGkS->tail % GK_RING;
-        GLuint avail = 0;
         uint64_t ns = 0;
-        gl.GetQueryObjectuiv(sGkS->q[i], GL_QUERY_RESULT_AVAILABLE, &avail);
-        if (!avail) {
+        if (!gpu->queryResult(sGkS->pool, (int)i, &ns)) {
             break;
         }
-        gl.GetQueryObjectui64v(sGkS->q[i], GL_QUERY_RESULT, &ns);
         if (sGkS->qpic[i] != sGkS->readPic) {
             for (k = 0; k < GK_N; k++) {
                 sGkS->ns[k] += sGkS->pend[k];
@@ -5003,21 +4164,18 @@ static void gk_poll(void) {
    stamp that finds its slot unread is not taken: dropped, and the pictures on both sides of it are not measured). */
 static void gpu_stamp(void) {
     int n, i;
-    if (gl.QueryCounter == NULL) {
+    if (!gpu->limit(GPU_HAS_TIMER)) {
         return;
     }
     for (n = 0; n < 4; n++) {
-        GLuint avail = 0;
         uint64_t ts = 0;
         i = (sGpu.next + n) & 3;
         if (!sGpu.busy[i]) {
             continue;
         }
-        gl.GetQueryObjectuiv(sGpu.q[i], GL_QUERY_RESULT_AVAILABLE, &avail);
-        if (!avail) {
+        if (!gpu->queryResult(sGpu.pool, i, &ts)) {
             break;
         }
-        gl.GetQueryObjectui64v(sGpu.q[i], GL_QUERY_RESULT, &ts);
         sGpu.busy[i] = 0;
         if (sGpu.lastSeq != 0 && sGpu.seq[i] == sGpu.lastSeq + 1 && ts > sGpu.last && ts - sGpu.last < 1000000000ull) {
             gpu_add(ts - sGpu.last); /* (a counter that wrapped gives no picture) */
@@ -5034,7 +4192,7 @@ static void gpu_stamp(void) {
         sGpu.dropped++;
         return;
     }
-    gl.QueryCounter(sGpu.q[i], GL_TIMESTAMP);
+    gpu->queryStamp(sGpu.pool, i);
     sGpu.busy[i] = 1;
     sGpu.seq[i] = sGpu.stamps;
     sGpu.next = (i + 1) & 3;
@@ -5051,18 +4209,15 @@ static void gpu_tick(void) {
         return;
     }
     if (sGpu.running) {
-        gl.EndQuery(GL_TIME_ELAPSED);
+        gpu->queryEnd(sGpu.pool, 0);
         sGpu.running = 0;
     }
     for (i = 0; i < 4; i++) {
-        GLuint avail = 0;
         uint64_t ns = 0;
         if (!sGpu.busy[i]) {
             continue;
         }
-        gl.GetQueryObjectuiv(sGpu.q[i], GL_QUERY_RESULT_AVAILABLE, &avail);
-        if (avail) {
-            gl.GetQueryObjectui64v(sGpu.q[i], GL_QUERY_RESULT, &ns);
+        if (gpu->queryResult(sGpu.pool, i, &ns)) {
             sGpu.busy[i] = 0;
             gpu_add(ns);
         }
@@ -5075,7 +4230,7 @@ static void gpu_tick(void) {
         sGpu.dropped++;
         return;
     }
-    gl.BeginQuery(GL_TIME_ELAPSED, sGpu.q[i]);
+    gpu->queryBegin(sGpu.pool, i);
     sGpu.busy[i] = 1;
     sGpu.running = 1;
     sGpu.next = (i + 1) & 3;
@@ -5145,9 +4300,7 @@ static void show(const Cmd *c) {
         char name[4096];
         size_t i;
         if (rgba != NULL && rgb != NULL) {
-            gl.BindFramebuffer(GL_READ_FRAMEBUFFER, sDispFbo);
-            gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
-            gl.ReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+            gpu->read(sDispTex, 0, 0, w, h, rgba);
             for (i = 0; i < (size_t)w * (size_t)h; i++) {
                 rgb[i * 3] = rgba[i * 4];
                 rgb[i * 3 + 1] = rgba[i * 4 + 1];
@@ -5225,9 +4378,7 @@ static void state_cmd(const Cmd *c) {
         if (sClutUnkAny) { /* the halves only the GPU has, from its current CLUT row */
             uint16_t row[512];
             uint32_t h;
-            gl.BindFramebuffer(GL_READ_FRAMEBUFFER, sClutFbo[sClutGpu & 1]);
-            gl.ReadBuffer(GL_COLOR_ATTACHMENT0);
-            gl.ReadPixels(0, (GLint)((sClutGpu >> 1) % CLUT_ROWS), 512, 1, GL_RED_INTEGER, GL_UNSIGNED_SHORT, row);
+            gpu->read(sClutTex[sClutGpu & 1], 0, (int)((sClutGpu >> 1) % CLUT_ROWS), 512, 1, row);
             for (h = 0; h < 512; h++) {
                 if ((sClutUnk[h >> 5] >> (h & 31)) & 1) {
                     sClut[h] = row[h];
@@ -5242,7 +4393,7 @@ static void state_cmd(const Cmd *c) {
 
 /* ------------------------------------------------------------------------------------------------ entry points */
 
-/* The commands other than primitives, apart from Gl_Exec: inlined, their locals (over 4 KB) made Gl_Exec's frame large
+/* The commands other than primitives, apart from Hw_Exec: inlined, their locals (over 4 KB) made Hw_Exec's frame large
    enough that on Windows every primitive's call probed the stack (___chkstk_ms) and saved eight registers on the way
    to prim. */
 static void __attribute__((noinline)) exec_other(const Cmd *c) {
@@ -5263,7 +4414,7 @@ static void __attribute__((noinline)) exec_other(const Cmd *c) {
     }
 }
 
-void Gl_Exec(const Cmd *c) {
+void Hw_Exec(const Cmd *c) {
     if (c->type <= CMD_SPRITE) {
         prim(c);
         return;
@@ -5271,105 +4422,33 @@ void Gl_Exec(const Cmd *c) {
     exec_other(c);
 }
 
-int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen) {
-    size_t i;
-    const unsigned char *ver, *ren;
+/* The GS on device `dev` (window thread, with the API's context): the device made ready with the programs, then GS
+   memory's mirror, the page tables, the CLUT rows and buffers, the rings. 1: ready; 0 with the reason in why (the
+   caller destroys the context and every object in it before trying again). */
+int Hw_Init(const GpuOps *dev, const GpuInit *base, char *why, int whylen) {
+    GpuInit in = *base;
     uint16_t *tab = NULL, *inv = NULL;
     int k;
 
-    for (i = 0; i < sizeof kGlFuncs / sizeof kGlFuncs[0]; i++) {
-        void *f = getproc(kGlFuncs[i].name);
-        if (f == NULL) {
-            snprintf(why, (size_t)whylen, "no %s", kGlFuncs[i].name);
-            return 0;
-        }
-        memcpy((char *)&gl + kGlFuncs[i].offset, &f, sizeof f);
-    }
-    ver = gl.GetString(GL_VERSION);
-    ren = gl.GetString(GL_RENDERER);
-    { /* the variants (Key.prog; 3 and 7 are none) */
-        static const char *const kind[3] = {"", "#define CACHED\n", "#define SNAP\n"};
-        static char fs[8][sizeof kDrawFs + 40];
-        GLuint ok = 1;
-        for (k = 0; k < 8 && ok; k++) {
-            if ((k & 3) != 3) {
-                snprintf(fs[k], sizeof fs[k], "%s%s%s", kind[k & 3], k & PROG_SINGLE ? "#define SINGLE\n" : "", kDrawFs);
-                ok = sProgDraw[k] = program(kDrawVs, fs[k], kLib, why, whylen);
-            }
-        }
-    }
-    sProgResolve = sProgDraw[6] ? program(kRectVs, kResolveFs, NULL, why, whylen) : 0;
-    sProgLoad = sProgResolve ? program(kRectVs, kLoadFs, kLib, why, whylen) : 0;
-    sProgStage = sProgLoad ? program(kRectVs, kStageFs, NULL, why, whylen) : 0;
-    sProgDisplay = sProgStage ? program(kRectVs, kDisplayFs, kLib, why, whylen) : 0;
-    sProgTexDecode = sProgDisplay ? program(kRectVs, kTexDecodeFs, kLib, why, whylen) : 0;
-    sProgBits = sProgTexDecode ? program(kRectVs, kBitsFs, NULL, why, whylen) : 0;
-    {
-        static char loadFs[sizeof kClutLib + sizeof kClutLoadFs], expandFs[sizeof kClutLib + sizeof kClutExpandFs];
-        snprintf(loadFs, sizeof loadFs, "%s%s", kClutLib, kClutLoadFs);
-        snprintf(expandFs, sizeof expandFs, "%s%s", kClutLib, kClutExpandFs);
-        sProgClutLoad = sProgBits ? program(kRectVs, loadFs, kLib, why, whylen) : 0;
-        sProgClutExpand = sProgClutLoad ? program(kRectVs, expandFs, kLib, why, whylen) : 0;
-    }
-    if (sProgClutExpand == 0) {
+    gpu = dev;
+    in.programs = kHwPrograms;
+    in.nprograms = HWP_N;
+    in.slotNames = kHwSlotNames;
+    in.slotKinds = kHwSlotKinds;
+    in.nslots = U_N;
+    if (!gpu->init(&in, why, whylen)) {
         return 0;
     }
-    samplers(sProgClutLoad);
-    samplers(sProgClutExpand);
-    {
-        static const char *const names[6] = {"uRect", "uTarget", "uRow", "uCpu", "uUnk", NULL};
-        GLint *l = &uClutLoad.rect, *x = &uClutExpand.rect;
-        int k;
-        for (k = 0; k < 5; k++) {
-            l[k] = gl.GetUniformLocation(sProgClutLoad, names[k]);
-            x[k] = gl.GetUniformLocation(sProgClutExpand, names[k]);
-        }
-        uClutLoad.arg = gl.GetUniformLocation(sProgClutLoad, "uLd");
-        uClutExpand.arg = gl.GetUniformLocation(sProgClutExpand, "uEx");
-    }
-    for (k = 0; k < 8; k++) {
-        if ((k & 3) == 3) {
-            continue;
-        }
-        samplers(sProgDraw[k]);
-        uDraw[k].size = gl.GetUniformLocation(sProgDraw[k], "uSize");
-        uDraw[k].zbits = gl.GetUniformLocation(sProgDraw[k], "uZBits");
-        uDraw[k].zmax = gl.GetUniformLocation(sProgDraw[k], "uZMax");
-        uDraw[k].pass = gl.GetUniformLocation(sProgDraw[k], "uPass");
-        uDraw[k].scale = gl.GetUniformLocation(sProgDraw[k], "uScale");
-        uDraw[k].marg = gl.GetUniformLocation(sProgDraw[k], "uMarg");
-    }
-    samplers(sProgResolve);
-    samplers(sProgLoad);
-    samplers(sProgStage);
-    samplers(sProgDisplay);
-    samplers(sProgTexDecode);
-    samplers(sProgBits);
-    uBits.rect = gl.GetUniformLocation(sProgBits, "uRect");
-    uBits.target = gl.GetUniformLocation(sProgBits, "uTarget");
-    uBits.pass = gl.GetUniformLocation(sProgBits, "uPass");
-    uTexDecode.rect = gl.GetUniformLocation(sProgTexDecode, "uRect");
-    uTexDecode.target = gl.GetUniformLocation(sProgTexDecode, "uTarget");
-    uTexDecode.arg = gl.GetUniformLocation(sProgTexDecode, "uTd");
-    uTexDecode.org = gl.GetUniformLocation(sProgTexDecode, "uTo");
-    uResolve.sm = gl.GetUniformLocation(sProgResolve, "uSM");
-    uLoad.sm = gl.GetUniformLocation(sProgLoad, "uSM");
-    uDisp.tex = gl.GetUniformLocation(sProgDisplay, "uTex");
-    uDisp.out = gl.GetUniformLocation(sProgDisplay, "uOut");
-    uResolve.rect = gl.GetUniformLocation(sProgResolve, "uRect");
-    uResolve.target = gl.GetUniformLocation(sProgResolve, "uTarget");
-    uResolve.buf = gl.GetUniformLocation(sProgResolve, "uBuf");
-    uLoad.rect = gl.GetUniformLocation(sProgLoad, "uRect");
-    uLoad.target = gl.GetUniformLocation(sProgLoad, "uTarget");
-    uLoad.buf = gl.GetUniformLocation(sProgLoad, "uBuf");
-    uStage.rect = gl.GetUniformLocation(sProgStage, "uRect");
-    uStage.target = gl.GetUniformLocation(sProgStage, "uTarget");
-    uDisp.rect = gl.GetUniformLocation(sProgDisplay, "uRect");
-    uDisp.target = gl.GetUniformLocation(sProgDisplay, "uTarget");
-    uDisp.ca = gl.GetUniformLocation(sProgDisplay, "uCa");
-    uDisp.cb = gl.GetUniformLocation(sProgDisplay, "uCb");
-    uDisp.mode = gl.GetUniformLocation(sProgDisplay, "uMode");
-    uDisp.main = gl.GetUniformLocation(sProgDisplay, "uMain");
+    memset(sDrawP, 0, sizeof sDrawP);
+    memset(&sResolveP, 0, sizeof sResolveP);
+    memset(&sLoadP, 0, sizeof sLoadP);
+    memset(&sStageP, 0, sizeof sStageP);
+    memset(&sDispP, 0, sizeof sDispP);
+    memset(&sTexDecodeP, 0, sizeof sTexDecodeP);
+    memset(&sBitsP, 0, sizeof sBitsP);
+    memset(&sClutLoadP, 0, sizeof sClutLoadP);
+    memset(&sClutExpandP, 0, sizeof sClutExpandP);
+    plain_state();
 
     /* the page tables, forward (128 wide: 32 / 16 / 16S / 8 / 4 bits at rows 0 / 32 / 96 / 160 / 224) and inverse
        (64 wide: the pixel x | y << 8 of each word of a 32-bit page at rows 0..31, of each half word of a 16 / 16S
@@ -5402,57 +4481,35 @@ int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen) {
             }
         }
     }
-    gl.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
-    gl.ActiveTexture(GL_TEXTURE0 + U_TAB);
-    sTabTex = texture(GL_R16UI, 128, 352, GL_RED_INTEGER, GL_UNSIGNED_SHORT, tab);
-    gl.ActiveTexture(GL_TEXTURE0 + U_INV);
-    sInvTex = texture(GL_R16UI, 64, 160, GL_RED_INTEGER, GL_UNSIGNED_SHORT, inv);
+    sTabTex = gpu->texCreate(GPU_R16UI, 128, 352, tab);
+    sInvTex = gpu->texCreate(GPU_R16UI, 64, 160, inv);
     free(tab);
     free(inv);
     tab = inv = NULL;
-    gl.ActiveTexture(GL_TEXTURE0 + U_PAL);
-    sPalTex = texture(GL_RGBA8UI, 256, PAL_ROWS, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, NULL);
-    sPalFbo = fbo_of(sPalTex, 0);
-    gl.ActiveTexture(GL_TEXTURE0 + U_CLUT);
+    sPalTex = gpu->texCreate(GPU_RGBA8UI, 256, PAL_ROWS, NULL);
     for (k = 0; k < 2; k++) {
-        sClutTex[k] = texture(GL_R16UI, 512, CLUT_ROWS, GL_RED_INTEGER, GL_UNSIGNED_SHORT, NULL);
-        sClutFbo[k] = fbo_of(sClutTex[k], 0);
+        sClutTex[k] = gpu->texCreate(GPU_R16UI, 512, CLUT_ROWS, NULL);
     }
-    gl.ActiveTexture(GL_TEXTURE0 + U_STAGE);
-    sStageTex = texture(GL_RGBA8UI, 1024, 1024, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, NULL);
-    gl.ActiveTexture(GL_TEXTURE0 + U_BITS);
-    sBitsTex = texture(GL_RGBA8UI, 1024, 1024, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, NULL);
-    gl.ActiveTexture(GL_TEXTURE0 + U_STATES);
+    sStageTex = gpu->texCreate(GPU_RGBA8UI, 1024, 1024, NULL);
+    sBitsTex = gpu->texCreate(GPU_RGBA8UI, 1024, 1024, NULL);
     {
-        GLint maxTexels = 0;
-        gl.GetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &maxTexels);
+        int maxTexels = gpu->limit(GPU_MAX_TEXEL_BUFFER);
         sStRing = ST_RING;
         while (sStRing > MAX_STATES && (int64_t)sStRing * 3 > (int64_t)maxTexels) {
             sStRing >>= 1;
         }
     }
-    gl.GenBuffers(1, &sStateBuf);
-    gl.BindBuffer(GL_TEXTURE_BUFFER, sStateBuf);
-    gl.BufferData(GL_TEXTURE_BUFFER, (GLsizeiptr)sStRing * 48, NULL, GL_STREAM_DRAW);
-    gl.GenTextures(1, &sStateTex);
-    gl.BindTexture(GL_TEXTURE_BUFFER, sStateTex);
-    gl.TexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32UI, sStateBuf);
-    gl.ActiveTexture(GL_TEXTURE0 + U_SRC);
-    sDispTex = texture(GL_RGBA8, 1024, 1024, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    sDispFbo = fbo_of(sDispTex, 0);
+    sStateBuf = gpu->bufCreate((size_t)sStRing * 48, GPU_BUF_TEXEL);
+    sDispTex = gpu->texCreate(GPU_RGBA8, 1024, 1024, NULL);
     sDispW = sDispH = 1024;
-    gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
-    sVramTex = texture(GL_RGBA8UI, 1024, 1024, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, Gs_Vram());
-    sVramFbo = fbo_of(sVramTex, 0);
+    sVramTex = gpu->texCreate(GPU_RGBA8UI, 1024, 1024, Gs_Vram());
     { /* the texture cache: TTT_GS_TEXCACHE=0 turns it off, TTT_GS_TEXCHECK=1 counts the pixels it changes */
         const char *e = getenv("TTT_GS_TEXCACHE");
-        GLint max = 0;
-        gl.GetIntegerv(GL_MAX_TEXTURE_SIZE, &max);
+        int max = gpu->limit(GPU_MAX_TEXTURE_SIZE);
         sTcW = sTcH = max >= 4096 ? 4096 : 2048;
         sTcOn = (e == NULL || strcmp(e, "0") != 0) && max >= 2048;
         e = getenv("TTT_GS_TEXCHECK");
-        sTcCheck = sTcOn && e != NULL && atoi(e) > 0;
+        sTcCheck = sTcOn && e != NULL && atoi(e) > 0 && gpu->limit(GPU_HAS_SAMPLES_QUERY);
         e = getenv("TTT_GS_PALCHECK");
         sPalCheck = e != NULL && atoi(e) > 0;
         e = getenv("TTT_GS_TEXTARGET"); /* textures in targets' pages: 0 GS memory, 1 cached while no target draws them
@@ -5467,70 +4524,42 @@ int Gl_Init(void *(*getproc)(const char *name), char *why, int whylen) {
         sTcLast.slot = -1;
         sTcGen++;
         if (sTcOn) {
-            gl.ActiveTexture(GL_TEXTURE0 + U_TCACHE);
-            sTcTex = texture(GL_RGBA8UI, sTcW, sTcH, GL_RGBA_INTEGER, GL_UNSIGNED_BYTE, NULL);
-            sTcFbo = fbo_of(sTcTex, 0);
-            gl.GenQueries(1, &sTcQuery);
-            gl.ActiveTexture(GL_TEXTURE0 + U_VRAM);
-        }
-    }
-    {
-        const char *e = getenv("TTT_GL_PBO");
-        sPboOn = e == NULL || strcmp(e, "0") != 0;
-        sPboAt = 0;
-        if (sPboOn) {
-            gl.GenBuffers(1, &sPbo);
-            gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sPbo);
-            gl.BufferData(GL_PIXEL_UNPACK_BUFFER, PBO_RING, NULL, GL_STREAM_DRAW);
-            gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+            sTcTex = gpu->texCreate(GPU_RGBA8UI, sTcW, sTcH, NULL);
         }
     }
     {
         const char *e = getenv("TTT_GL_TIMER");
         memset(&sGpu, 0, sizeof sGpu);
-        sGpu.on = e != NULL && atoi(e) > 0;
-        if (sGpu.on) {
-            gl.GenQueries(4, sGpu.q);
-        }
+        sGpu.on = e != NULL && atoi(e) > 0 && (sGpu.pool = gpu->queryPool(4)) != 0;
         sGk = sGpu.on && atoi(e) == 2 && (sGkS != NULL || (sGkS = malloc(sizeof *sGkS)) != NULL);
         if (sGk) { /* by kind of work: the spans' queries, the pictures' stamps */
-            void *f = getproc("glQueryCounter");
             memset(sGkS, 0, sizeof *sGkS);
             sGkS->want = -1;
             sGkS->readPic = 1; /* (the first picture's spans are numbered 1: gk_poll counts from the pacing VBlank's) */
-            gl.GenQueries(GK_RING, sGkS->q);
-            memcpy(&gl.QueryCounter, &f, sizeof f);
+            sGkS->pool = gpu->queryPool(GK_RING);
+            sGk = sGkS->pool != 0;
         }
     }
-
-    gl.GenVertexArrays(1, &sEmptyVao);
-    gl.GenVertexArrays(1, &sVao);
-    gl.BindVertexArray(sVao);
-    gl.GenBuffers(1, &sVbo);
-    gl.BindBuffer(GL_ARRAY_BUFFER, sVbo);
-    gl.BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)VB_RING * (GLsizeiptr)sizeof(GlVtx), NULL, GL_STREAM_DRAW);
-    for (k = 0; k < 6; k++) {
-        gl.EnableVertexAttribArray((GLuint)k);
-    }
-    gl.VertexAttribIPointer(0, 2, GL_INT, sizeof(GlVtx), (const void *)offsetof(GlVtx, x));
-    gl.VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(GlVtx), (const void *)offsetof(GlVtx, z));
-    gl.VertexAttribIPointer(2, 1, GL_UNSIGNED_INT, sizeof(GlVtx), (const void *)offsetof(GlVtx, rgba));
-    gl.VertexAttribIPointer(3, 3, GL_UNSIGNED_INT, sizeof(GlVtx), (const void *)offsetof(GlVtx, s));
-    gl.VertexAttribIPointer(4, 1, GL_UNSIGNED_INT, sizeof(GlVtx), (const void *)offsetof(GlVtx, fog));
-    gl.VertexAttribIPointer(5, 1, GL_UNSIGNED_INT, sizeof(GlVtx), (const void *)offsetof(GlVtx, state));
-    gl.BindVertexArray(sEmptyVao);
-    gl.Disable(GL_CULL_FACE);
-    gl.Disable(GL_DITHER);
-    gl.Disable(GL_SCISSOR_TEST);
-    plain_state();
-    if (gl.GetError() != 0) {
-        snprintf(why, (size_t)whylen, "GL error while setting up");
+    sVbo = gpu->bufCreate((size_t)VB_RING * sizeof(GpuVtx), GPU_BUF_VERTEX);
+    if (sTabTex == 0 || sInvTex == 0 || sPalTex == 0 || sClutTex[0] == 0 || sClutTex[1] == 0 || sStageTex == 0 ||
+        sBitsTex == 0 || sStateBuf == 0 || sDispTex == 0 || sVramTex == 0 || (sTcOn && sTcTex == 0) || sVbo == 0) {
+        snprintf(why, (size_t)whylen, "the GPU's textures or buffers could not be made");
         goto fail;
     }
-    printf("ttt: gl: %s, %s\n", ver != NULL ? (const char *)ver : "?", ren != NULL ? (const char *)ren : "?");
+    gpu->bindVertices(sVbo);
+    /* the slots that keep their texture (the passes bind U_SRC, U_SNAP, U_REPL, U_DSP0 / 1 and U_CLUT themselves) */
+    gpu->bindTex(U_VRAM, sVramTex);
+    gpu->bindTex(U_TAB, sTabTex);
+    gpu->bindTex(U_INV, sInvTex);
+    gpu->bindTex(U_PAL, sPalTex);
+    gpu->bindTex(U_CLUT, sClutTex[0]);
+    gpu->bindTex(U_STAGE, sStageTex);
+    gpu->bindTex(U_BITS, sBitsTex);
+    gpu->bindTex(U_TCACHE, sTcTex);
+    gpu->bindTexelBuf(U_STATES, sStateBuf);
+    printf("ttt: %s: %s\n", gpu->name, gpu->describe());
     fflush(stdout);
-    snprintf(gPortGpuInfo, sizeof gPortGpuInfo, "%s (OpenGL %s)", ren != NULL ? (const char *)ren : "?",
-             ver != NULL ? (const char *)ver : "?");
+    snprintf(gPortGpuInfo, sizeof gPortGpuInfo, "%s", gpu->gpuInfo());
     sReady = 1;
     return 1;
 
@@ -5545,8 +4574,7 @@ fail:
     sV = NULL;
     sS = NULL;
     sB = NULL;
-    /* The caller destroys this context (and all its GL objects) before retrying. Do not issue GL deletes here:
-       loading entry points may have failed, and no object from this context may be deleted in the next one. */
+    gpu->shutdown(); /* (its memory; the caller destroys the context and every object in it before retrying) */
     return 0;
 }
 
@@ -5656,7 +4684,7 @@ static void pace_report(const char *what, const Pace *p) {
     printf(" ms, %u over 1.5 VBlanks\n", p->late);
 }
 
-void Gl_Report(void) {
+void Hw_Report(void) {
     if (sReady) {
         printf("ttt: gl: %u draw calls in %u batches, %u targets made, %u loads, %u resolves, %u pushes, %u read back, %u CLUT passes, %u pictures; "
                "approximated: %u DATE, %u C=Ad, %u FBMSK bytes, %u COLCLAMP 0, %u PABE, %u depth over frame\n",
@@ -5707,8 +4735,12 @@ void Gl_Report(void) {
                    "pieces meeting (TTT_GS_GROUP %s)\n", sMerged, sMerge ? "on" : "off", sGroups, sGroupPieces, sGroupJoined, sGroupMet,
                    sGroupOn > 0 ? "on" : "off");
             printf("ttt: gl: between batches: %u program changes, %u blend changes\n", sSwitch[0], sSwitch[1]);
-            printf("ttt: gl: texture uploads: %u through the pixel buffer ring, %u from memory (TTT_GL_PBO %s)\n", sTexUploads[1],
-                   sTexUploads[0], sPboOn ? "on" : "off");
+            {
+                uint32_t up[3];
+                gpu->stats(up);
+                printf("ttt: gl: texture uploads: %u through the pixel buffer ring, %u from memory (TTT_GL_PBO %s)\n", up[1],
+                       up[0], up[2] ? "on" : "off");
+            }
             {
                 uint64_t done = stamp_ns(sFlushNs[0]), cpu = (uint64_t)(Gs_GlCpuMs() - sGlCpu0) * 1000000ull;
                 printf("ttt: gl: window thread per VBlank picture from VBlank %u: CPU %u.%02u ms; flushes %u.%02u,", (unsigned)sPaceFrom,
@@ -5765,7 +4797,7 @@ static void gl_expect(int ok, const char *what) {
     }
 }
 
-int Gl_SelfTest(void) {
+int Hw_SelfTest(void) {
     static Cmd q, p;
     Key kq, kp;
     uint32_t lo = 0, hi = 0, a = 0, b = 0, set[16], ref[16], cpsm, csa, n, i;
@@ -5891,17 +4923,17 @@ int Gl_SelfTest(void) {
         }
     }
     /* T37: the widescreen margins, a sprite going on into them, sprite edges on whole pixels at a finer scale */
-    gl_expect(Gl_AspectMargin("4:3") == 0 && Gl_AspectMargin("16:9") == 78 && Gl_AspectMargin("21:9") == 203 && Gl_AspectMargin("x") == 0,
+    gl_expect(Hw_AspectMargin("4:3") == 0 && Hw_AspectMargin("16:9") == 78 && Hw_AspectMargin("21:9") == 203 && Hw_AspectMargin("x") == 0,
               "aspect margins (796 and 1046 x 448)");
     { /* issue 8: the picture letterboxed in the window, or stretched over all of it (video.stretch) */
         int r[4];
-        Gl_WindowFit(1920, 1080, 640, 448, 0, r);
+        Hw_WindowFit(1920, 1080, 640, 448, 0, r);
         gl_expect(r[0] == 189 && r[1] == 0 && r[2] == 1542 && r[3] == 1080, "letterbox: pillars each side");
-        Gl_WindowFit(640, 900, 640, 448, 0, r);
+        Hw_WindowFit(640, 900, 640, 448, 0, r);
         gl_expect(r[0] == 0 && r[1] == 226 && r[2] == 640 && r[3] == 448, "letterbox: bars above and below");
-        Gl_WindowFit(1920, 1080, 640, 448, 1, r);
+        Hw_WindowFit(1920, 1080, 640, 448, 1, r);
         gl_expect(r[0] == 0 && r[1] == 0 && r[2] == 1920 && r[3] == 1080, "stretch: the whole window");
-        Gl_WindowFit(640, 900, 796, 448, 1, r);
+        Hw_WindowFit(640, 900, 796, 448, 1, r);
         gl_expect(r[0] == 0 && r[1] == 0 && r[2] == 640 && r[3] == 900, "stretch: the whole window, 16:9 picture");
     }
     {

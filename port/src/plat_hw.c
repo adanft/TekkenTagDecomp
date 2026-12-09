@@ -1087,8 +1087,8 @@ static void hw_selftests(void) {
         exit(Port_EeSelfTest() != 0);
     }
     if (t != NULL && strcmp(t, "gl") == 0) {
-        int Gl_SelfTest(void); /* gs_gl.c */
-        exit(Gl_SelfTest() != 0);
+        int Hw_SelfTest(void); /* gs_hw.c */
+        exit(Hw_SelfTest() != 0);
     }
     if (t != NULL && strcmp(t, "texpack") == 0) {
         int Tp_SelfTest(void); /* gs_texpack.c */

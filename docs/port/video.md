@@ -1,10 +1,10 @@
 # PC port: video options
 
-T37. Options of the OpenGL back end (`port/src/gs_gl.c`): internal resolution, widescreen, the game's flicker filter,
+T37. Options of the OpenGL back end (`port/src/gs_hw.c`): internal resolution, widescreen, the game's flicker filter,
 smooth scaling and low input lag. The software renderer stays the 1x 4:3 reference and ignores them. All of them are
 presentation only: nothing the game reads changes (the state hash is the same with every combination).
 
-Code: `port/src/gs_gl.c` (everything, and the frame-pacing report of T38: [Frame pacing](#frame-pacing)), `port/src/plat_settings.c` (the keys), `port/src/overlay.cpp` (the Video page),
+Code: `port/src/gs_hw.c` (everything, and the frame-pacing report of T38: [Frame pacing](#frame-pacing)), `port/src/plat_settings.c` (the keys), `port/src/overlay.cpp` (the Video page),
 `port/src/plat_window.c` (the window's width for the aspect). Tests: `tests/test_port_gl.py` (class `Video`),
 `TTT_SELFTEST=gl` and `TTT_SELFTEST=settings`.
 
@@ -144,13 +144,13 @@ now as many rows as the target has: a target that grows is written back and made
 `16:9` and `21:9` widen the game's camera instead of drawing beyond its picture (issue 20; the way of PCSX2's widescreen
 patch for this game, done in the source). The game's two view-screen matrices get their horizontal scale multiplied
 by 640 x 9 / (448 x 16) or by 640 x 9 / (448 x 21) (`src/stage.c` `Cam_SetDistance`, `Port_CamScaleQ16` in
-`plat_window.c`, `Gl_AspectSqueezeQ16`): the same 640 x 448 picture shows more at the sides, and the window shows it
+`plat_window.c`, `Hw_AspectSqueezeQ16`): the same 640 x 448 picture shows more at the sides, and the window shows it
 stretched to the aspect (a square-pixel picture would be 796 or 1046 wide). The game's own culling, its full-screen
 effects and its clears follow the picture, so its sides are drawn as the middle (no missing floor at the corners, no
 effect stopping at the 4:3 edge).
 
 - **The 2D.** What the processor draws (PATH2 / PATH3: the HUD, menus, text, effects placed on screen) comes back to
-  its shape, squeezed toward the middle by the same scale (`gs_gl.c` `prim`; `Cmd.path` tells the GIF path). VU1's 3D
+  its shape, squeezed toward the middle by the same scale (`gs_hw.c` `prim`; `Cmd.path` tells the GIF path). VU1's 3D
   (PATH1) is not touched, nor what the processor draws perspective-textured (STQ: its own 3D, the arcade select's
   fighters and the loading collage's faces, and the sprites it places in the world). Two kinds of screens:
   - a 3D scene (VU1 drew in this or the last window picture: the fights, the stage intros) fills the whole width: what
@@ -263,7 +263,7 @@ scales).
 
 T38 batch 2. How evenly the window's pictures follow each other in real time with the GL back end.
 
-- **The report.** With a window, the `TTT_FRAMES` report's `ttt: gl: pacing` lines (`gs_gl.c`, window thread only;
+- **The report.** With a window, the `TTT_FRAMES` report's `ttt: gl: pacing` lines (`gs_hw.c`, window thread only;
   nothing on the game's thread but the frame count stored at each VBlank in `gGsFrameAtVb`, `gs_core.c`): from the
   picture of VBlank `TTT_PACE_FROM` (default 600) on, the intervals between presents (swap returned; with low latency
   after `glFinish`) and between the VBlank pictures' queueing on the game's side, each as mean, p50, p95, p99, max and

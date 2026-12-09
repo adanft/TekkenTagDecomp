@@ -27,7 +27,7 @@ class GlSelfTest(unittest.TestCase):
     def test_gl_rules(self):
         """The alpha test's outcome over a primitive's alpha range (CLUT rows, TEXA, TFX / TCC, Gouraud), the depth write
         a repeated pass may share, the texels a UV sprite or triangle reads (nearest / bilinear, the sprite's right edge,
-        CLAMP / REPEAT) and the CLUT halves a load or read touches: pure rules of gs_gl.c, no GL context."""
+        CLAMP / REPEAT) and the CLUT halves a load or read touches: pure rules of gs_hw.c, no GL context."""
         r = run_ttt(TTT_SELFTEST="gl", TTT_FRAMES="1")
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
         self.assertIn("ttt: gl self-test OK", r.stdout)

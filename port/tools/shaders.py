@@ -41,6 +41,9 @@ SLOTS = [
     "U_TCACHE",
     "U_BITS",
 ]
+# What each slot holds: 0 a float sampler (sampler2D), 1 an integer one (usampler2D), 2 a texel buffer.
+SLOT_KINDS = {"U_VRAM": 1, "U_TAB": 1, "U_INV": 1, "U_PAL": 1, "U_STATES": 2, "U_SRC": 0, "U_STAGE": 1, "U_CLUT": 1,
+              "U_SNAP": 0, "U_DSP0": 0, "U_DSP1": 0, "U_REPL": 0, "U_TCACHE": 1, "U_BITS": 1}
 SLOT_NAMES = [
     "uVram",
     "uTab",
@@ -147,13 +150,13 @@ GL_PROLOGUE = """#version 330 core
 #define SLOT(n)
 #define LOC(n)
 #define VERTEX_ID gl_VertexID
-#define GPU_DEPTH_RANGE()
+#define GPU_VERTEX_FIXUP()
 """
 VK_PROLOGUE = (
     "#version 450\n#define GPU_VULKAN 1\n"
     "#define SLOT(n) layout(set = 0, binding = n)\n#define LOC(n) layout(location = n)\n"
     "#define VERTEX_ID gl_VertexIndex\n"
-    "#define GPU_DEPTH_RANGE() gl_Position.z = gl_Position.z * 0.5 + 0.5\n"
+    "#define GPU_VERTEX_FIXUP() gl_Position.z = gl_Position.z * 0.5 + 0.5; gl_PointSize = 1.0\n"
     + "".join(f"#define {s} {i + 1}\n" for i, s in enumerate(SLOTS))
 )
 
@@ -247,6 +250,7 @@ def generate():
         "",
         "enum { " + ", ".join(f"{s} = {i}" for i, s in enumerate(SLOTS)) + ", U_N };",
         "static const char *const kHwSlotNames[U_N] = {" + ", ".join(f'"{n}"' for n in SLOT_NAMES) + "};",
+        "static const uint8_t kHwSlotKinds[U_N] = {" + ", ".join(str(SLOT_KINDS[s]) for s in SLOTS) + "};",
         "",
         "enum { " + ", ".join(p[0] for p in PROGRAMS) + ", HWP_N };",
         "",

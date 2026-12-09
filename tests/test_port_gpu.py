@@ -183,6 +183,7 @@ class GpuCleanup(unittest.TestCase):
             src.write_text(source)
             build = subprocess.run(["cc", "-std=gnu11", "-ffunction-sections", "-fdata-sections",
                                     "-I", str(ROOT / "port/src"), "-I", str(ROOT / "port/include"),
+                                    "-I", str(ROOT / "build/gen"),
                                     str(src), "-Wl,--gc-sections", "-o", str(exe)],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
@@ -199,9 +200,10 @@ static int mode, contexts, windows, inits;
 const char *Port_DataMark(void) { return ""; }
 const char *Tr(const char *key, const char *en) { (void)key; return en; }
 void Settings_GetStr(const char *key, char *v, int n) { (void)key; snprintf(v, n, "4:3"); }
-int Gl_AspectMargin(const char *a) { (void)a; return 0; }
-int Gl_Init(void *(*p)(const char *), char *why, int n) {
-    (void)p; inits++; snprintf(why, n, "injected failure"); return mode == 3;
+int Hw_AspectMargin(const char *a) { (void)a; return 0; }
+const GpuOps gGpuGl;
+int Hw_Init(const GpuOps *dev, const GpuInit *in, char *why, int n) {
+    (void)dev; (void)in; inits++; snprintf(why, n, "injected failure"); return mode == 3;
 }
 int Overlay_InitGl(void *(*p)(const char *)) { (void)p; return 1; }
 void Overlay_Shutdown(void) {}
@@ -238,8 +240,8 @@ int main(void) {
              + "ttt: window: no settings overlay (F1)\n")
 
     def test_partial_allocations_and_setup_error_are_freed_before_retry(self):
-        # Typed no-op driver entry points keep this a real Gl_Init call without a display.
-        text = (ROOT / "port/src/gs_gl.c").read_text()
+        # Typed no-op driver entry points keep this a real Hw_Init call (GS back end and GL device) without a display.
+        text = (ROOT / "port/src/gpu_gl.c").read_text()
         table = text.split("static struct {", 1)[1].split("} gl;", 1)[0]
         stubs, mapping = [], []
         bodies = {
@@ -265,7 +267,8 @@ static void drop(void *p) { if (p) live--; free(p); }
 #define malloc(n) alloc(n)
 #define calloc(n,s) alloc((n)*(s))
 #define free(p) drop(p)
-#include "gs_gl.c"
+#include "gpu_gl.c"
+#include "gs_hw.c"
 #undef malloc
 #undef calloc
 #undef free
@@ -277,22 +280,33 @@ return NULL;
 }
 static void *missing(const char *name) { (void)name; return NULL; }
 int main(int argc, char **argv) {
-    char why[128]; (void)argc;
-    fail_at = atoi(argv[1]); setup_error = fail_at == 7;
-    assert(!Gl_Init(missing, why, sizeof why));
+    char why[128]; GpuInit in; int whole; (void)argc;
+    memset(&in, 0, sizeof in);
+    in.glGetProc = missing;
+    assert(!Hw_Init(&gGpuGl, &in, why, sizeof why));
     assert(!strcmp(why, "no glGetError") && live == 0);
-    assert(!Gl_Init(getproc, why, sizeof why));
+    in.glGetProc = getproc; /* every allocation once, to count them */
+    assert(Hw_Init(&gGpuGl, &in, why, sizeof why));
+    whole = calls;
+    gGpuGl.shutdown();
+    drop(sPal); drop(sV); drop(sS); drop(sB); sPal = NULL; sV = NULL; sS = NULL; sB = NULL;
+    assert(live == 0);
+    fail_at = atoi(argv[1]); setup_error = fail_at == 0;
+    if (fail_at < 0) fail_at = whole + fail_at + 1; /* counted from the last allocation */
+    calls = 0;
+    assert(!Hw_Init(&gGpuGl, &in, why, sizeof why));
     assert(!strcmp(why, setup_error ? "GL error while setting up" : "out of memory"));
     assert(live == 0);
     fail_at = setup_error = calls = 0;
-    assert(Gl_Init(getproc, why, sizeof why));
-    assert(live == 4);
+    assert(Hw_Init(&gGpuGl, &in, why, sizeof why));
+    assert(live == 4 + 2 * HWP_N); /* the GS's four buffers; per program its uniform locations and values */
     return 0;
 }
 '''
-        for failure in range(1, 8):
+        # 0: GL reports an error while setting up; 1, 2: the device's first allocations; -6 .. -1: the GS's
+        for failure in (0, 1, 2, -6, -5, -4, -3, -2, -1):
             with self.subTest(failure=failure):
-                self.build_run(source, failure, "ttt: gl: synthetic, synthetic\n")
+                self.build_run(source, failure, "ttt: gl: synthetic, synthetic\n" * 2)
 
 
 @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("cc") and EXE.exists() and disc() is not None

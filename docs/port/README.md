@@ -45,7 +45,7 @@ Linux and Windows archives, with no game data): [release.md](release.md).
   instead of 12, with the same frames, report and hash in both thread modes: a predecoded VU interpreter (2.5 times
   the old one) and less waiting between the raster threads. The raster workers are now the limit ([Speed](#speed)).
 - A window (T30 batch 1): real-time runs show the picture in an SDL3 window ([Window](#window)).
-- GPU drawing (T30 batch 3): in a window the GS draws on the GPU (OpenGL 3.3, `port/src/gs_gl.c`,
+- GPU drawing (T30 batch 3): in a window the GS draws on the GPU (OpenGL 3.3, `port/src/gs_hw.c`,
   `TTT_RENDERER=gl`, the default when the window opens; `sw` keeps the software rasteriser) ([GL back end](#gl-back-end)),
   and VIF1, the VU1 programs and the GS front end run on a GS thread of their own (`port/src/gs_async.c`) with the same
   results ([Speed](#speed)). The scripted fight (`tests/test_port_input.py`, VBlanks 1101-1451) runs at about 40
@@ -330,7 +330,8 @@ wait loops drive the hardware.
 | `plat_net.c` / `plat_net.h` | Rollback netplay (T45): the UDP session (handshake, inputs with redundancy, acknowledgements), prediction and rollback over `plat_state.c`'s saves, pacing and time sync, the fingerprint checks, `TTT_NET_SIM` ([netplay.md](netplay.md)); matchmaking through `ttt-server`, hole punching and the relay, the chat, the session's state for the overlay and the title, the signed update check (T46, [matchmaking.md](matchmaking.md)) |
 | `plat_state.c` | The state: the regions the modules register, the gameplay hash, save / load at the VBlank boundary (a stack switch), page tracking (userfaultfd, `PAGEMAP_SCAN`), `Port_OffEe`, the synctest and the rollback test ([determinism.md](determinism.md)) |
 | `plat_window.c` | The SDL3 window: SDL loaded at run time, its own thread, the GL context ([Window](#window)), the audio stream, F1 / the quit question / the live settings, `TTT_SELFTEST=window` |
-| `gs_gl.c` | The GS's OpenGL 3.3 back end on the window thread ([GL back end](#gl-back-end)) |
+| `gs_hw.c` | The GS on the GPU, on the window thread ([GL back end](#gl-back-end)): batching, targets, texture cache, CLUT, hazards, through a GPU device |
+| `gpu.h`, `gpu_gl.c` | The GPU device layer ([gpu.md](gpu.md)) and its OpenGL 3.3 device; `shaders/` the GS programs' GLSL (`port/tools/shaders.py`) |
 | `gs_texpack.c` | Texture packs for the GL back end: PCSX2's texture names (XXH3), PNG dumps and replacements on a worker thread, `third_party/stb` ([textures.md](textures.md)) |
 | `plat_mods.c` / `plat_mods.h` / `mods_vorbis.cpp` | Mods (T49): the mods folder and its load order, music files replacing the BGM in the host's output only (WAV, Ogg Vorbis through `third_party/stb/stb_vorbis.c` in host float), the mods' texture folders for `gs_texpack.c`, `TTT_SELFTEST=mods` ([mods.md](mods.md)) |
 | `gs_async.c` | The GS threads: VIF1 and VU1, then the GIF and the GS front end, beside the game ([Speed](#speed)) |
@@ -780,7 +781,7 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
 
 ## GL back end
 
-`port/src/gs_gl.c`, on the window thread; the software rasteriser stays the reference.
+`port/src/gs_hw.c`, on the window thread; the software rasteriser stays the reference.
 
 - **GS memory** stays on the CPU for uploads, local copies and CLUT loads and is mirrored in a 1024 x 1024 RGBA8UI
   texture (a GS word per texel). Every texture read decodes the swizzled layout in the shader from the mirror (the
@@ -901,7 +902,7 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
     each load's entries per its fields with a hash per block of 16 entries, so the buffer's identity follows a load
     without hashing all of it and without the buffer before it in the key; a load whose entries are already in the
     buffer (the same identity as after its last load) returns at once, and whether its pages are GPU-drawn is
-    remembered while none of them changed. `Gl_Exec` hands every command but a primitive to another function, so on
+    remembered while none of them changed. `Hw_Exec` hands every command but a primitive to another function, so on
     Windows a primitive's call no longer probes the stack (`___chkstk_ms`). Same pictures, draw counters and state.
     Scripted fight uncapped (NVIDIA here, medians of 3 interleaved runs): window thread 4.63 -> 4.28 ms per VBlank
     picture (CLUT loads 0.49 -> 0.29), GS thread CPU over VBlanks 1101-1451 1694 -> 1587 ms; instructions (`perf`,

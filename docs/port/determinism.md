@@ -78,7 +78,7 @@ VBlank count), `TTT_SAVES`.
 
 GS memory is gs_core.c's 4 MB on the CPU, mirrored on the GPU, where the render targets draw; what a target drew
 reaches the CPU copy only when something needs it there ([video.md](video.md)). A save therefore first queues a
-`CMD_STATE` for the window thread and waits for it (`gs_core.c` `gs_state_before`, `gs_gl.c` `state_cmd`): every target
+`CMD_STATE` for the window thread and waits for it (`gs_core.c` `gs_state_before`, `gs_hw.c` `state_cmd`): every target
 is written back into the mirror and dropped, the pages the GPU wrote are read back, the CLUT halves only the GPU had
 are read back from its CLUT row, and the CLUT buffer goes into the state. After a load the window thread drops its
 targets without writing them back, takes the loaded CLUT buffer and pushes all of GS memory into the mirror again.

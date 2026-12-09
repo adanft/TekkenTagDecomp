@@ -735,7 +735,7 @@ static void page_video(void) {
     slider(Tr("overlay.video.scale", "Window scale"), "video.scale", 1, 6, TrFmt("overlay.video.scale_fmt", "%dx (640x448 each)"));
     check(Tr("overlay.video.fullscreen", "Fullscreen"), "video.fullscreen");
     check(Tr("overlay.video.fps_meter", "Frame-time meter"), "video.fps_meter");
-    /* T37: the GL back end's options (gs_gl.c reads them at each picture; docs/port/video.md) */
+    /* T37: the GL back end's options (gs_hw.c reads them at each picture; docs/port/video.md) */
     ImGui::SeparatorText("OpenGL");
     ImGui::BeginDisabled(!gl);
     slider(Tr("overlay.video.resolution", "Internal resolution"), "video.resolution", 1, 8, "%dx");
