@@ -1,0 +1,6 @@
+# Python lint and format for new files (ruff check / ruff format; changed files: ruff check).
+line-length = 120
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "B", "UP"]

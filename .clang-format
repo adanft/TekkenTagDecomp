@@ -1,0 +1,23 @@
+# The port's style (port/src): 4 spaces, 120 columns, braces on the same line, `type *name`.
+# Format new files whole; in existing files format only changed lines (git clang-format).
+BasedOnStyle: LLVM
+Language: Cpp
+IndentWidth: 4
+ContinuationIndentWidth: 8
+ColumnLimit: 120
+PointerAlignment: Right
+BreakBeforeBraces: Attach
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: true
+IndentCaseLabels: false
+AlignAfterOpenBracket: Align
+AlignConsecutiveMacros: Consecutive
+AlignTrailingComments: true
+SortIncludes: Never
+SpaceAfterCStyleCast: false
+BinPackParameters: true
+BinPackArguments: true
+ReflowComments: false
+MaxEmptyLinesToKeep: 1

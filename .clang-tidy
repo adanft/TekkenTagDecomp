@@ -1,0 +1,17 @@
+# Static checks for new and heavily changed C. Conservative: real bugs, not style.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-reserved-identifier,
+  -bugprone-assignment-in-if-condition,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  clang-analyzer-*,
+  -clang-analyzer-security.insecureAPI.*,
+  misc-redundant-expression,
+  readability-misleading-indentation,
+  readability-duplicate-include
+WarningsAsErrors: ''
+HeaderFilterRegex: 'port/src/.*'
