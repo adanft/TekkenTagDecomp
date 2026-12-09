@@ -58,7 +58,7 @@ GAME_CFLAGS = ["-m32", "-std=gnu89", "-O2", "-g", "-fno-strict-aliasing", "-ffp-
 # (plat_state.c) keeps the port's frames on the EE stack, and a fresh process has another canary.
 PORT_CFLAGS = ["-m32", "-std=gnu99", "-O2", "-g", "-fno-pic", "-fno-strict-aliasing", "-ffp-contract=off", "-w",
                "-fno-stack-protector", "-fno-builtin", "-msoft-float", "-mno-sse", "-mno-mmx", "-malign-double", "-Iinclude", "-Iport/include",
-               "-Iport/src"]
+               "-Iport/src", "-Ibuild/gen", "-Ithird_party/vulkan-headers/include"]  # build/gen: shaders.py
 
 # The port's hot paths (the VU interpreter, the GS rasteriser) at -O3: integer code, the same results (T30).
 HOT_FILES = ("vu_micro.c", "vu_fast.c", "gs_core.c")
