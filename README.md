@@ -143,7 +143,8 @@ python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt
 
 ### PC port
 
-Needs clang and llc (LLVM; developed with LLVM 23), libclang's Python bindings (`clang.cindex`) and gcc. No game file
+Needs clang and llc (LLVM; developed with LLVM 23), libclang's Python bindings (`clang.cindex`), gcc and
+`glslangValidator` (glslang: the GPU programs are compiled for OpenGL and Vulkan at build time). No game file
 is needed to build; the program reads your disc when it runs.
 
 ```sh

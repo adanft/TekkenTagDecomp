@@ -27,7 +27,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates wget gnupg lsb-release software-properties-common git python3 \
-        gcc g++ binutils make cmake ninja-build \
+        gcc g++ binutils make cmake ninja-build glslang-tools \
         gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 mingw-w64-x86-64-dev \
     && wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh && bash /tmp/llvm.sh "$LLVM" \
     && apt-get install -y --no-install-recommends "libclang-$LLVM-dev" "libclang1-$LLVM" "python3-clang-$LLVM" \
