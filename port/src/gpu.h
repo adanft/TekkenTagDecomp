@@ -106,6 +106,7 @@ typedef struct GpuInit {
     const uint8_t *slotKinds;     /* by slot: 0 float sampler, 1 integer sampler, 2 texel buffer */
     int nslots;
     int vsync; /* 0 off, 1 on, -1 adaptive where the device has it */
+    const char *cacheFile; /* where a device may keep what it compiled (Vulkan pipelines); NULL: nowhere */
 } GpuInit;
 
 /* Limits a device reports (limit()). */

@@ -62,6 +62,7 @@ int Port_GpuFallback(void); /* undo only our automatic GPU request */
 #define SDL_WINDOW_RESIZABLE 0x20ull
 #define SDL_WINDOW_OPENGL 0x2ull
 #define SDL_WINDOW_HIDDEN 0x8ull
+#define SDL_WINDOW_VULKAN                  0x10000000ull
 #define SDL_GL_DOUBLEBUFFER 5
 #define SDL_GL_DEPTH_SIZE 6
 #define SDL_GL_CONTEXT_MAJOR_VERSION 17
@@ -127,6 +128,12 @@ static struct {
     _Bool (*GL_SwapWindow)(void *window);
     _Bool (*GL_DestroyContext)(void *context);
     _Bool (*GetWindowSizeInPixels)(void *window, int *w, int *h);
+    /* Vulkan (optional: video.renderer vk) */
+    _Bool (*Vulkan_LoadLibrary)(const char *path);
+    void (*Vulkan_UnloadLibrary)(void);
+    void (*(*Vulkan_GetVkGetInstanceProcAddr)(void))(void);
+    const char *const *(*Vulkan_GetInstanceExtensions)(uint32_t *count);
+    _Bool (*Vulkan_CreateSurface)(void *window, void *instance, const void *allocator, void *surface);
     /* audio (optional: without them the window is silent) */
     _Bool (*InitSubSystem)(uint32_t flags);
     void *(*OpenAudioDeviceStream)(uint32_t device, const void *spec, void *callback, void *userdata);
@@ -181,6 +188,16 @@ static int sHaveGlFuncs;
 static const struct {
     const char *name;
     size_t offset;
+} kSdlVkFuncs[] = {
+#define F(n) {"SDL_" #n, offsetof(__typeof__(sdl), n)}
+        F(Vulkan_LoadLibrary),           F(Vulkan_UnloadLibrary), F(Vulkan_GetVkGetInstanceProcAddr),
+        F(Vulkan_GetInstanceExtensions), F(Vulkan_CreateSurface),
+#undef F
+};
+static int sHaveVkFuncs;
+static const struct {
+    const char *name;
+    size_t offset;
 } kSdlAudioFuncs[] = {
 #define F(n) {"SDL_" #n, offsetof(__typeof__(sdl), n)}
     F(InitSubSystem), F(OpenAudioDeviceStream), F(ResumeAudioStreamDevice), F(PutAudioStreamData),
@@ -205,7 +222,8 @@ static pthread_cond_t sCond = PTHREAD_COND_INITIALIZER;
 static uint8_t *sFrame;
 static uint32_t sW, sH, sSeq, sShown;
 static int sState;  /* 0 not tried, 1 starting, 2 open, -1 not available */
-static int sGlMode;  /* the window draws with the GL back end (gs_hw.c) */
+static int sGlMode; /* the window draws with the GS's GPU back end (gs_hw.c), on OpenGL or Vulkan */
+static int sVkMode; /* ... on the Vulkan device (video.renderer vk) */
 static int sQuitReq; /* the game's thread asks the window thread to release the window (end of a TTT_FRAMES run) */
 static void *sWindow, *sRenderer, *sGlContext;
 static char sWhy[512];
@@ -459,6 +477,12 @@ static int sdl_load(void) {
         sHaveGlFuncs &= f != NULL;
         memcpy((char *)&sdl + kSdlGlFuncs[i].offset, &f, sizeof f);
     }
+    sHaveVkFuncs = 1;
+    for (i = 0; i < sizeof kSdlVkFuncs / sizeof kSdlVkFuncs[0]; i++) {
+        void *f = PlatOs_LibSym(h, kSdlVkFuncs[i].name);
+        sHaveVkFuncs &= f != NULL;
+        memcpy((char *)&sdl + kSdlVkFuncs[i].offset, &f, sizeof f);
+    }
     sHaveAudioFuncs = 1;
     for (i = 0; i < sizeof kSdlAudioFuncs / sizeof kSdlAudioFuncs[0]; i++) {
         void *f = PlatOs_LibSym(h, kSdlAudioFuncs[i].name);
@@ -559,6 +583,11 @@ static void release(void) {
         sAudio = NULL;
     }
     release_gl_context();
+    if (sVkMode) {
+        gGpuVk.shutdown(); /* (before its window goes) */
+        sdl.Vulkan_UnloadLibrary();
+        sVkMode = 0;
+    }
     if (sRenderer != NULL) {
         sdl.DestroyRenderer(sRenderer);
         sRenderer = NULL;
@@ -849,7 +878,7 @@ const char *Port_WindowGamepadName(int pad) {
 const char *Port_WindowRendererName(void) {
     static char name[96];
     if (sGlMode) {
-        return "OpenGL 3.3";
+        return sVkMode ? "Vulkan" : "OpenGL 3.3";
     }
     snprintf(name, sizeof name, "software (SDL renderer %s)", sRenderer != NULL ? sdl.GetRendererName(sRenderer) : "?");
     return name;
@@ -933,6 +962,72 @@ static int gl_open(uint64_t flags, int vsync, int scale) {
     return 0;
 }
 
+const char *Port_DataDir(void); /* plat_paths.c */
+void Port_MakeDirs(const char *path);
+
+/* What the Vulkan device asks of SDL (GpuInit). */
+static void *vk_proc(void) {
+    void (*f)(void) = sdl.Vulkan_GetVkGetInstanceProcAddr();
+    void *p;
+    memcpy(&p, &f, sizeof p);
+    return p;
+}
+static const char *const *vk_extensions(uint32_t *count) {
+    return sdl.Vulkan_GetInstanceExtensions(count);
+}
+static int vk_surface(void *window, void *instance, void *surface) {
+    return sdl.Vulkan_CreateSurface(window, instance, NULL, surface);
+}
+
+/* A Vulkan window with the GS's back end on the Vulkan device (video.renderer vk); 0 (and nothing left open) when any
+   part is missing: the caller then tries OpenGL. No settings overlay on Vulkan yet. */
+static int vk_open(uint64_t flags, int vsync, int scale) {
+    char why[1024];
+    GpuInit in;
+    if (!sHaveVkFuncs) {
+        printf("ttt: window: this SDL has no Vulkan functions: OpenGL\n");
+        return 0;
+    }
+    if (!sdl.Vulkan_LoadLibrary(NULL)) {
+        printf("ttt: window: no Vulkan loader (%s): OpenGL\n", sdl.GetError());
+        return 0;
+    }
+    sWindow =
+            sdl.CreateWindow(window_title(), (640 + 2 * win_margin(1)) * scale, 448 * scale, flags | SDL_WINDOW_VULKAN);
+    if (sWindow == NULL) {
+        printf("ttt: window: no Vulkan window (%s): OpenGL\n", sdl.GetError());
+        sdl.Vulkan_UnloadLibrary();
+        return 0;
+    }
+    memset(&in, 0, sizeof in);
+    in.window = sWindow;
+    in.vkGetInstanceProcAddr = vk_proc;
+    in.vkInstanceExtensions = vk_extensions;
+    in.vkCreateSurface = vk_surface;
+    in.windowSize = Port_WindowDrawableSize;
+    in.vsync = vsync;
+    { /* the pipelines made last time, made again before the first picture (TTT_VK_CACHE=0: none kept) */
+        static char cache[1200];
+        const char *e = getenv("TTT_VK_CACHE");
+        if (e == NULL || strcmp(e, "0") != 0) {
+            snprintf(cache, sizeof cache, "%s/vulkan-pipelines.bin", Port_DataDir());
+            Port_MakeDirs(cache);
+            in.cacheFile = cache;
+        }
+    }
+    if (Hw_Init(&gGpuVk, &in, why, (int)sizeof why)) {
+        sVkMode = 1;
+        printf("ttt: window: no settings overlay (F1) on Vulkan yet\n");
+        return 1;
+    }
+    printf("ttt: window: Vulkan back end: %s: OpenGL\n", why);
+    gGpuVk.shutdown();
+    sdl.DestroyWindow(sWindow);
+    sWindow = NULL;
+    sdl.Vulkan_UnloadLibrary();
+    return 0;
+}
+
 static void *window_main(void *arg) {
     void *tex = NULL;
     uint32_t tw = 0, th = 0, seen = 0;
@@ -958,10 +1053,13 @@ static void *window_main(void *arg) {
     v = sdl.GetVersion();
     Settings_Bindings(sBind);
     Settings_Gamepad(sGpBind);
-    if (rs != NULL && strcmp(rs, "sw") != 0 && strcmp(rs, "gl") != 0) {
-        printf("ttt: window: TTT_RENDERER=%s unknown (gl or sw): gl\n", rs);
+    if (rs != NULL && strcmp(rs, "sw") != 0 && strcmp(rs, "gl") != 0 && strcmp(rs, "vk") != 0) {
+        printf("ttt: window: TTT_RENDERER=%s unknown (gl, vk or sw): gl\n", rs);
     }
-    if (rs == NULL || strcmp(rs, "sw") != 0) {
+    if (rs != NULL && strcmp(rs, "vk") == 0) {
+        sGlMode = vk_open(flags, vsync, scale);
+    }
+    if (!sGlMode && (rs == NULL || strcmp(rs, "sw") != 0)) {
         sGlMode = gl_open(flags, vsync, scale);
         if (!sGlMode && Port_GpuFallback()) {
             sdl.Quit(); /* EGL/GLX must reopen the display with the restored environment before retrying GL. */
@@ -975,7 +1073,8 @@ static void *window_main(void *arg) {
     }
     audio_open();
     if (sGlMode) {
-        printf("ttt: window: SDL %d.%d.%d, OpenGL renderer (TTT_RENDERER=gl)\n", v / 1000000, v / 1000 % 1000, v % 1000);
+        printf("ttt: window: SDL %d.%d.%d, %s renderer (TTT_RENDERER=%s)\n", v / 1000000, v / 1000 % 1000, v % 1000,
+               sVkMode ? "Vulkan" : "OpenGL", sVkMode ? "vk" : "gl");
         fflush(stdout);
         sApplied[0] = -1; /* the first apply sets and reports v-sync */
         Port_WindowApply();
@@ -1399,8 +1498,12 @@ void Port_WindowDrawableSize(int *w, int *h) {
 }
 
 void Port_WindowSwap(void) {
-    overlay_draw();
-    sdl.GL_SwapWindow(sWindow);
+    if (sVkMode) {
+        gGpuVk.swap();
+    } else {
+        overlay_draw();
+        sdl.GL_SwapWindow(sWindow);
+    }
     sLastPresent = now_ns();
     Overlay_FrameShown(sLastPresent);
     __atomic_add_fetch(&sShown, 1, __ATOMIC_RELAXED);

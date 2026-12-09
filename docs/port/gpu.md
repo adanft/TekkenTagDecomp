@@ -8,6 +8,7 @@ means adding a device; the emulation does not change.
 |---|---|
 | `port/src/gpu.h` | The contract: resources, state, draws, copies, read backs, timers, the window's picture |
 | `port/src/gpu_gl.c` | The OpenGL 3.3 device |
+| `port/src/gpu_vk.c` | The Vulkan 1.1 device (`video.renderer = vk`) |
 | `port/src/gs_hw.c` | The GS on a device: batching, targets, texture cache, CLUT, hazards, the display |
 | `port/src/shaders/` | The GS programs' GLSL, shared by every API |
 | `port/tools/shaders.py` | Writes `build/gen/gs_shaders_inl.h` from them at build time |
@@ -40,6 +41,36 @@ Every call runs on the window thread, which owns the API's context.
 - **The window**: `present(src, ...)` clears the window and puts the picture in its rectangle (top-left origin). The
   platform then draws the overlay and swaps.
 
+## The Vulkan device
+
+`video.renderer = vk` (or `TTT_RENDERER=vk`) opens a Vulkan window. If Vulkan is missing, the game falls back to
+OpenGL and prints the reason (`ttt: window: Vulkan back end: ...: OpenGL`). The device needs Vulkan 1.1 with
+dual-source blending and logic ops. It prefers a discrete GPU; `TTT_VK_DEVICE=<n>` picks one by its index, and
+`TTT_VK_VALIDATE=1` turns on the Khronos validation layer when it is installed. Vulkan is loaded through SDL 3; the
+program never links against the Vulkan loader.
+
+- **Commands** go into one command buffer per frame slot, with two in flight. A slot is submitted at the swap, at a
+  read back (which waits for it), and when its parameter ring or descriptor pool fills.
+- **Targets** are render passes. One begins at the first draw or clear and ends when the images are needed outside
+  it. Images track their layout. Barriers are conservative (all commands to all commands): correct first.
+- **Pipelines** combine a program, the fixed-function state and the render pass class. The device makes one at its
+  first use and keeps it. At exit it writes `vulkan-pipelines.bin` in the data folder: the driver's pipeline cache
+  and the keys of every pipeline it made. The next run makes them all before the first picture. A pipeline made
+  while drawing stalls the window thread, and the game may lose a frame (a 16:9 2x fight: 44 pipelines, 40 ms
+  while drawing; 3 ms at start from the file). `TTT_VK_CACHE=0` keeps no file.
+- **Parameters** go into a uniform ring per slot, bound with a dynamic offset. The samplers and the state records'
+  texel buffer form one descriptor set, written again only when a binding changes. A slot that holds the target
+  being drawn reads a stand-in instead.
+- **Rings** the emulation writes unsynchronised (vertices, state records) are host-visible buffers, two per ring.
+  When a ring wraps, it moves to the other buffer once the GPU is done with it.
+- **The window**: the picture is blitted into the swapchain image, which is queued at the swap. `video.vsync` 0
+  picks the immediate or mailbox mode, otherwise FIFO.
+
+Not on Vulkan yet:
+- the settings overlay (F1);
+- the `TTT_GL_TIMER` timers;
+- `TTT_GS_TEXCHECK`'s samples query.
+
 ## Coordinates
 
 Offscreen, the APIs agree: normalised `y = -1` maps to a texture's first row, and `gl_FragCoord.y` is the row index.
@@ -71,5 +102,10 @@ A device must give the pictures the GL device gives. The ways to compare are:
 - `port/tools/aspect_audit.py` and `odd/issue11/vs.py`;
 - `tests/test_port_gl.py`, `test_port_gpu.py` and `test_gs_snapshot.py`.
 
-When the GL back end moved onto this layer, a fight at 4:3 1x and one at 16:9 2x without the flicker filter gave
-byte-identical pictures to the GL code before it (102 and 73 pictures), and the window thread took the same time.
+When the GL back end moved onto this layer, the GL code before it gave byte-identical pictures (102 and 73) in two
+fights: one at 4:3 1x, one at 16:9 2x without the flicker filter. The window thread took the same time. The Vulkan
+device gives the same bytes as GL in both fights, on an NVIDIA RTX 4060.
+
+Pictures compare only between runs in which the game made the same frames. In real time the game may drop a frame
+when the window thread falls behind, with GL as with Vulkan. Each run's `ttt: real time: <n> vblanks, <m> frames`
+line says how many it made: compare runs with the same `m`.

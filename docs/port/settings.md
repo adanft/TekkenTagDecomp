@@ -78,7 +78,7 @@ know are kept as they are, in place; a changed key's line is replaced, a new key
 
 | Key | Values | Default | Variable |
 |---|---|---|---|
-| `video.renderer` | `gl` / `sw` | `gl` | `TTT_RENDERER` |
+| `video.renderer` | `gl` / `vk` / `sw` (`vk`: Vulkan, falls back to `gl`) | `gl` | `TTT_RENDERER` |
 | `video.vsync` | 0 / 1 | 1 | `TTT_VSYNC` |
 | `video.vsync_adaptive` | 0 / 1 | 1 | `TTT_VSYNC_ADAPTIVE` |
 | `video.scale` | 1-6 (window 640x448 times it) | 2 | `TTT_SCALE` |

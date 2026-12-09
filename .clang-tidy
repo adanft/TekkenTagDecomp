@@ -1,4 +1,7 @@
 # Static checks for new and heavily changed C. Conservative: real bugs, not style.
+# Left out as noise for this code: signed-bitwise (Vulkan's flags are signed enums combined with |),
+# invalid-enum-default-initialization (zeroed Vulkan structs), macro-parentheses (token-pasting loader macros),
+# unchecked-string-to-number-conversion (the port reads its TTT_* switches with atoi).
 Checks: >
   -*,
   bugprone-*,
@@ -8,6 +11,10 @@ Checks: >
   -bugprone-reserved-identifier,
   -bugprone-assignment-in-if-condition,
   -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-signed-bitwise,
+  -bugprone-invalid-enum-default-initialization,
+  -bugprone-macro-parentheses,
+  -bugprone-unchecked-string-to-number-conversion,
   clang-analyzer-*,
   -clang-analyzer-security.insecureAPI.*,
   misc-redundant-expression,
