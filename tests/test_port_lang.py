@@ -134,7 +134,7 @@ class Catalogs(unittest.TestCase):
             text = f.read_text(encoding="utf-8")
             for m in WIDGET.finditer(text):
                 s = c_string(m.group(2))
-                if s.startswith("#") or s in ("OpenGL",):
+                if s.startswith("#") or s in ("OpenGL", "Vulkan", "OpenGL / Vulkan"):  # API names, not translated
                     continue
                 if re.search(r"[A-Za-z]{2,}", CONV.sub("", s.split("##")[0])):
                     bad.append(f"{f.name}:{text.count(chr(10), 0, m.start()) + 1}: {s!r}")
