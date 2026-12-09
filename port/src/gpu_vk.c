@@ -39,37 +39,41 @@
     X(vkDestroyInstance)                                                                                               \
     X(vkEnumeratePhysicalDevices)                                                                                      \
     X(vkGetPhysicalDeviceProperties)                                                                                   \
-    X(vkGetPhysicalDeviceFeatures) X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties)  \
+    X(vkGetPhysicalDeviceFeatures)                                                                                     \
+    X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties)                                 \
             X(vkGetPhysicalDeviceFormatProperties) X(vkGetPhysicalDeviceSurfaceSupportKHR)                             \
                     X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceFormatsKHR)               \
                             X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkCreateDevice) X(vkGetDeviceProcAddr)      \
                                     X(vkDestroySurfaceKHR) X(vkEnumerateDeviceExtensionProperties)
-#define VK_DEVICE(X)                                                                                                   \
-    X(vkDestroyDevice)                                                                                                 \
-    X(vkGetDeviceQueue)                                                                                                \
-    X(vkCreateCommandPool)                                                                                             \
-    X(vkAllocateCommandBuffers) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkResetCommandBuffer) X(               \
-            vkQueueSubmit) X(vkQueueWaitIdle) X(vkDeviceWaitIdle) X(vkCreateFence) X(vkWaitForFences) X(vkResetFences) \
-            X(vkCreateSemaphore) X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(                 \
-                    vkAllocateMemory) X(vkFreeMemory) X(vkBindImageMemory) X(vkCreateImageView) X(vkDestroyImageView)  \
-                    X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(     \
-                            vkMapMemory) X(vkCreateBufferView) X(vkDestroyBufferView) X(vkCreateSampler)               \
-                            X(vkCreateShaderModule) X(vkCreateDescriptorSetLayout) X(vkCreatePipelineLayout) X(        \
-                                    vkCreateDescriptorPool) X(vkResetDescriptorPool) X(vkAllocateDescriptorSets)       \
-                                    X(vkUpdateDescriptorSets) X(vkCreateRenderPass) X(vkCreateFramebuffer) X(          \
-                                            vkDestroyFramebuffer) X(vkCreateGraphicsPipelines)                         \
-                                            X(vkCreatePipelineCache) X(vkGetPipelineCacheData) X(                      \
-                                                    vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdBindPipeline)   \
-                                                    X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers) X(            \
-                                                            vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdDraw)          \
-                                                            X(vkCmdClearAttachments) X(vkCmdClearColorImage) X(        \
-                                                                    vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage)    \
-                                                                    X(vkCmdCopyImageToBuffer) X(vkCmdCopyImage) X(     \
-                                                                            vkCmdBlitImage) X(vkCreateSwapchainKHR)    \
-                                                                            X(vkDestroySwapchainKHR)                   \
-                                                                                    X(vkGetSwapchainImagesKHR) X(      \
-                                                                                            vkAcquireNextImageKHR)     \
-                                                                                            X(vkQueuePresentKHR)
+#define VK_DEVICE(X)                                                                                                       \
+    X(vkDestroyDevice)                                                                                                     \
+    X(vkGetDeviceQueue)                                                                                                    \
+    X(vkCreateCommandPool)                                                                                                 \
+    X(vkAllocateCommandBuffers)                                                                                            \
+    X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkResetCommandBuffer) X(vkQueueSubmit) X(vkQueueWaitIdle) X(           \
+            vkDeviceWaitIdle) X(vkCreateFence) X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore)                    \
+            X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkAllocateMemory) X(vkFreeMemory) X(      \
+                    vkBindImageMemory) X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateBuffer) X(vkDestroyBuffer)     \
+                    X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkMapMemory) X(vkCreateBufferView) X(         \
+                            vkDestroyBufferView) X(vkCreateSampler) X(vkCreateShaderModule) X(vkCreateDescriptorSetLayout) \
+                            X(vkCreatePipelineLayout) X(vkCreateDescriptorPool) X(vkResetDescriptorPool) X(                \
+                                    vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCreateRenderPass)              \
+                                    X(vkCreateFramebuffer) X(vkDestroyFramebuffer) X(vkCreateGraphicsPipelines) X(         \
+                                            vkCreatePipelineCache) X(vkGetPipelineCacheData) X(vkCmdBeginRenderPass)       \
+                                            X(vkCmdEndRenderPass) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(       \
+                                                    vkCmdBindVertexBuffers) X(vkCmdSetViewport) X(vkCmdSetScissor)         \
+                                                    X(vkCmdDraw) X(vkCmdClearAttachments) X(vkCmdClearColorImage) X(       \
+                                                            vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage)                \
+                                                            X(vkCmdCopyImageToBuffer) X(vkCmdCopyImage) X(                 \
+                                                                    vkCmdBlitImage) X(vkCreateSwapchainKHR)                \
+                                                                    X(vkDestroySwapchainKHR) X(                            \
+                                                                            vkGetSwapchainImagesKHR)                       \
+                                                                            X(vkAcquireNextImageKHR) X(                    \
+                                                                                    vkQueuePresentKHR)                     \
+                                                                                    X(vkCreateQueryPool) X(                \
+                                                                                            vkCmdResetQueryPool)           \
+                                                                                            X(vkCmdWriteTimestamp) X(      \
+                                                                                                    vkGetQueryPoolResults)
 
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 #define X(f) static PFN_##f f;
@@ -93,9 +97,9 @@ VK_DEVICE(X)
 #define MAX_SWAP      8
 #define MAX_DEFER     512
 
-        /* ------------------------------------------------------------------------------------------------ state */
+/* ------------------------------------------------------------------------------------------------ state */
 
-        typedef struct {
+typedef struct {
     VkImage img;
     VkImageView view;
     VkDeviceMemory mem;
@@ -1401,21 +1405,109 @@ static void vk_finish(void) {
 
 /* ------------------------------------------------------------------------------------------------ timers */
 
-/* (timer queries are not on this device yet: TTT_GL_TIMER reports nothing with video.renderer vk) */
+/* Timers (TTT_GL_TIMER): each query of a pool is two timestamps, its begin and its end (a stamp uses the begin
+   alone). A query is reset outside a render pass before its next use, once its result was read. The GPU's ticks
+   become ns through the device's timestamp period, read from its float bits. */
+#define MAX_POOLS 4
+static struct {
+    VkQueryPool pool;
+    int n, open;    /* queries; the one begun last (GL's end names none) */
+    uint8_t *stamp; /* per query: 1 a stamp, 0 a span */
+    uint8_t *dirty; /* per query: used since its last reset */
+} sQp[MAX_POOLS];
+static int sNqp;
+static uint32_t sTickM, sTickShift; /* ns = ticks * sTickM >> sTickShift */
+
+static void tick_scale(void) {
+    uint32_t b;
+    int e;
+    memcpy(&b, &sProps.limits.timestampPeriod, 4);
+    e = (int)((b >> 23) & 0xFF);
+    sTickM = (b & 0x7FFFFFu) | 0x800000u;
+    sTickShift = (uint32_t)(150 - e); /* period = m * 2^(e - 150) */
+    if (e == 0 || 150 - e <= 0 || 150 - e > 40) {
+        sTickM = 1; /* (an odd period: ticks taken as ns) */
+        sTickShift = 0;
+    }
+}
+
+static uint64_t ticks_ns(uint64_t t) {
+    uint64_t hi = t >> 32, lo = t & 0xFFFFFFFFu;
+    if (sTickShift == 0) {
+        return t * sTickM;
+    }
+    return (sTickShift <= 32 ? (hi * sTickM) << (32 - sTickShift) : (hi * sTickM) >> (sTickShift - 32)) +
+           ((lo * sTickM) >> sTickShift);
+}
+
 static int vk_query_pool(int n) {
-    (void)n;
-    return 0;
+    VkQueryPoolCreateInfo qi = {VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    int k;
+    if (sNqp == MAX_POOLS || sProps.limits.timestampPeriod == 0) {
+        return 0;
+    }
+    k = sNqp;
+    qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    qi.queryCount = (uint32_t)n * 2;
+    sQp[k].stamp = calloc((size_t)n, 1);
+    sQp[k].dirty = calloc((size_t)n, 1);
+    if (sQp[k].stamp == NULL || sQp[k].dirty == NULL ||
+        vkCreateQueryPool(sDev, &qi, NULL, &sQp[k].pool) != VK_SUCCESS) {
+        free(sQp[k].stamp);
+        free(sQp[k].dirty);
+        return 0;
+    }
+    pass_end();
+    vkCmdResetQueryPool(cmd(), sQp[k].pool, 0, qi.queryCount);
+    sQp[k].n = n;
+    sNqp++;
+    return k + 1;
 }
-static void vk_query_nop(int pool, int q) {
-    (void)pool;
+
+/* Query q of pool p ready to be written: reset first if it was used (outside a render pass). */
+static void query_fresh(int p, int q) {
+    if (sQp[p].dirty[q]) {
+        int active = sPass.active;
+        pass_end();
+        vkCmdResetQueryPool(cmd(), sQp[p].pool, (uint32_t)q * 2, 2);
+        if (active) {
+            pass_begin();
+        }
+    }
+    sQp[p].dirty[q] = 1;
+}
+
+static void vk_query_begin(int pool, int q) {
+    query_fresh(pool - 1, q);
+    sQp[pool - 1].open = q;
+    sQp[pool - 1].stamp[q] = 0;
+    vkCmdWriteTimestamp(cmd(), VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, sQp[pool - 1].pool, (uint32_t)q * 2);
+}
+
+static void vk_query_end(int pool, int q) {
     (void)q;
+    vkCmdWriteTimestamp(cmd(), VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, sQp[pool - 1].pool,
+                        (uint32_t)sQp[pool - 1].open * 2 + 1);
 }
+
+static void vk_query_stamp(int pool, int q) {
+    query_fresh(pool - 1, q);
+    sQp[pool - 1].stamp[q] = 1;
+    vkCmdWriteTimestamp(cmd(), VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, sQp[pool - 1].pool, (uint32_t)q * 2);
+}
+
 static int vk_query_result(int pool, int q, uint64_t *ns) {
-    (void)pool;
-    (void)q;
-    *ns = 0;
-    return 0;
+    uint64_t r[4]; /* value, availability for each of the two */
+    int p = pool - 1, two = !sQp[p].stamp[q];
+    VkResult e = vkGetQueryPoolResults(sDev, sQp[p].pool, (uint32_t)q * 2, two ? 2 : 1, sizeof r, r, 16,
+                                       VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
+    if (e != VK_SUCCESS || r[1] == 0 || (two && r[3] == 0)) {
+        return 0;
+    }
+    *ns = two ? ticks_ns(r[2] - r[0]) : ticks_ns(r[0]);
+    return 1;
 }
+
 static void vk_samples_begin(void) {}
 static uint32_t vk_samples_end(void) {
     return 0;
@@ -1698,6 +1790,7 @@ static int vk_limit(int what) {
     switch (what) {
     case GPU_MAX_TEXTURE_SIZE: return (int)sProps.limits.maxImageDimension2D;
     case GPU_MAX_TEXEL_BUFFER: return (int)sProps.limits.maxTexelBufferElements;
+    case GPU_HAS_TIMER: return sProps.limits.timestampComputeAndGraphics != 0;
     default: return 0;
     }
 }
@@ -1963,6 +2056,12 @@ static int pick_swap_format(void) {
 
 static void reset(void) {
     int k;
+    for (k = 0; k < MAX_POOLS; k++) {
+        free(sQp[k].stamp);
+        free(sQp[k].dirty);
+    }
+    memset(sQp, 0, sizeof sQp);
+    sNqp = 0;
     sPipeCache = VK_NULL_HANDLE;
     memset(&sPipeStat, 0, sizeof sPipeStat);
     for (k = 0; k < MAX_PROG; k++) {
@@ -2052,6 +2151,7 @@ static int vk_init(const GpuInit *in, char *why, int whylen) {
     if (!pick_device(why, whylen) || !make_device(why, whylen)) {
         return 0;
     }
+    tick_scale();
     sUboAlign = (uint32_t)sProps.limits.minUniformBufferOffsetAlignment;
     sUboAlign = sUboAlign < 16 ? 16 : sUboAlign;
     if (!make_layouts(in) || !make_frames() || !make_samplers()) {
@@ -2145,9 +2245,9 @@ const GpuOps gGpuVk = {
         .read = vk_read,
         .finish = vk_finish,
         .queryPool = vk_query_pool,
-        .queryBegin = vk_query_nop,
-        .queryEnd = vk_query_nop,
-        .queryStamp = vk_query_nop,
+        .queryBegin = vk_query_begin,
+        .queryEnd = vk_query_end,
+        .queryStamp = vk_query_stamp,
         .queryResult = vk_query_result,
         .samplesBegin = vk_samples_begin,
         .samplesEnd = vk_samples_end,

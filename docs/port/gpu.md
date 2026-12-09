@@ -71,9 +71,13 @@ program never links against the Vulkan loader.
   (`GpuUiVtx`). The window is the target (`target(0, 0)`), and its rectangles count from the top left on every
   device. OpenGL keeps ImGui's own OpenGL 3 renderer.
 
-Not on Vulkan yet:
-- the `TTT_GL_TIMER` timers;
-- `TTT_GS_TEXCHECK`'s samples query.
+- **Timers** (`TTT_GL_TIMER=1` / `2`) are pairs of timestamps per query, reset outside a render pass before each
+  reuse. Ticks become ns through the device's timestamp period, read from its float bits. A span runs from the top
+  of the pipe to its bottom, so it also holds the barriers around it. On an RTX 4060 a fight measured 2.94 ms of GPU
+  time per picture on Vulkan against 1.93 ms on GL; most of the difference is in draw calls. The conservative
+  barriers (one before each render pass) are the first thing to make finer.
+
+Not on Vulkan yet: `TTT_GS_TEXCHECK`'s samples query.
 
 `TTT_WINDOW_DUMP=<dir>` writes the window's picture as shown (the game and the overlay) every
 `TTT_WINDOW_DUMP_EVERY` swaps (default 60), as `<dir>/window_<swap>.png`. It reads it from the device before the
