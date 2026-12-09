@@ -201,7 +201,7 @@ const char *Port_DataMark(void) { return ""; }
 const char *Tr(const char *key, const char *en) { (void)key; return en; }
 void Settings_GetStr(const char *key, char *v, int n) { (void)key; snprintf(v, n, "4:3"); }
 int Hw_AspectMargin(const char *a) { (void)a; return 0; }
-const GpuOps gGpuGl;
+const GpuOps gGpuGl, gGpuVk;
 int Hw_Init(const GpuOps *dev, const GpuInit *in, char *why, int n) {
     (void)dev; (void)in; inits++; snprintf(why, n, "injected failure"); return mode == 3;
 }

@@ -37,43 +37,45 @@
 #define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceLayerProperties)
 #define VK_INSTANCE(X)                                                                                                 \
     X(vkDestroyInstance)                                                                                               \
-    X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures)                      \
-            X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties)                         \
-                    X(vkGetPhysicalDeviceFormatProperties) X(vkGetPhysicalDeviceSurfaceSupportKHR)                     \
-                            X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceFormatsKHR)       \
-                                    X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkCreateDevice)                     \
-                                            X(vkGetDeviceProcAddr) X(vkDestroySurfaceKHR)                              \
-                                                    X(vkEnumerateDeviceExtensionProperties)
-#define VK_DEVICE(X)                                                                                                     \
-    X(vkDestroyDevice)                                                                                                   \
-    X(vkGetDeviceQueue) X(vkCreateCommandPool) X(vkAllocateCommandBuffers) X(vkBeginCommandBuffer) X(                    \
-            vkEndCommandBuffer) X(vkResetCommandBuffer) X(vkQueueSubmit) X(vkQueueWaitIdle) X(vkDeviceWaitIdle)          \
-            X(vkCreateFence) X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkCreateImage) X(                \
-                    vkDestroyImage) X(vkGetImageMemoryRequirements) X(vkAllocateMemory) X(vkFreeMemory)                  \
-                    X(vkBindImageMemory) X(vkCreateImageView) X(vkDestroyImageView) X(vkCreateBuffer) X(                 \
-                            vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkMapMemory)       \
-                            X(vkCreateBufferView) X(vkDestroyBufferView) X(vkCreateSampler) X(vkCreateShaderModule) X(   \
-                                    vkCreateDescriptorSetLayout) X(vkCreatePipelineLayout) X(vkCreateDescriptorPool)     \
-                                    X(vkResetDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(    \
-                                            vkCreateRenderPass) X(vkCreateFramebuffer) X(vkDestroyFramebuffer)           \
-                                            X(vkCreateGraphicsPipelines) X(vkCreatePipelineCache) X(                     \
-                                                    vkGetPipelineCacheData) X(vkCmdBeginRenderPass)                      \
-                                                    X(vkCmdEndRenderPass) X(vkCmdBindPipeline) X(                        \
-                                                            vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers)           \
-                                                            X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdDraw) X(       \
-                                                                    vkCmdClearAttachments) X(vkCmdClearColorImage)       \
-                                                                    X(vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage) X( \
-                                                                            vkCmdCopyImageToBuffer) X(vkCmdCopyImage)    \
-                                                                            X(vkCmdBlitImage) X(vkCreateSwapchainKHR)    \
-                                                                                    X(vkDestroySwapchainKHR) X(          \
-                                                                                            vkGetSwapchainImagesKHR)     \
-                                                                                            X(vkAcquireNextImageKHR) X(  \
-                                                                                                    vkQueuePresentKHR)
+    X(vkEnumeratePhysicalDevices)                                                                                      \
+    X(vkGetPhysicalDeviceProperties)                                                                                   \
+    X(vkGetPhysicalDeviceFeatures) X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties)  \
+            X(vkGetPhysicalDeviceFormatProperties) X(vkGetPhysicalDeviceSurfaceSupportKHR)                             \
+                    X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceFormatsKHR)               \
+                            X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkCreateDevice) X(vkGetDeviceProcAddr)      \
+                                    X(vkDestroySurfaceKHR) X(vkEnumerateDeviceExtensionProperties)
+#define VK_DEVICE(X)                                                                                                   \
+    X(vkDestroyDevice)                                                                                                 \
+    X(vkGetDeviceQueue)                                                                                                \
+    X(vkCreateCommandPool)                                                                                             \
+    X(vkAllocateCommandBuffers) X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkResetCommandBuffer) X(               \
+            vkQueueSubmit) X(vkQueueWaitIdle) X(vkDeviceWaitIdle) X(vkCreateFence) X(vkWaitForFences) X(vkResetFences) \
+            X(vkCreateSemaphore) X(vkCreateImage) X(vkDestroyImage) X(vkGetImageMemoryRequirements) X(                 \
+                    vkAllocateMemory) X(vkFreeMemory) X(vkBindImageMemory) X(vkCreateImageView) X(vkDestroyImageView)  \
+                    X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(     \
+                            vkMapMemory) X(vkCreateBufferView) X(vkDestroyBufferView) X(vkCreateSampler)               \
+                            X(vkCreateShaderModule) X(vkCreateDescriptorSetLayout) X(vkCreatePipelineLayout) X(        \
+                                    vkCreateDescriptorPool) X(vkResetDescriptorPool) X(vkAllocateDescriptorSets)       \
+                                    X(vkUpdateDescriptorSets) X(vkCreateRenderPass) X(vkCreateFramebuffer) X(          \
+                                            vkDestroyFramebuffer) X(vkCreateGraphicsPipelines)                         \
+                                            X(vkCreatePipelineCache) X(vkGetPipelineCacheData) X(                      \
+                                                    vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdBindPipeline)   \
+                                                    X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers) X(            \
+                                                            vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdDraw)          \
+                                                            X(vkCmdClearAttachments) X(vkCmdClearColorImage) X(        \
+                                                                    vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage)    \
+                                                                    X(vkCmdCopyImageToBuffer) X(vkCmdCopyImage) X(     \
+                                                                            vkCmdBlitImage) X(vkCreateSwapchainKHR)    \
+                                                                            X(vkDestroySwapchainKHR)                   \
+                                                                                    X(vkGetSwapchainImagesKHR) X(      \
+                                                                                            vkAcquireNextImageKHR)     \
+                                                                                            X(vkQueuePresentKHR)
 
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 #define X(f) static PFN_##f f;
 VK_GLOBAL(X)
-VK_INSTANCE(X) VK_DEVICE(X)
+VK_INSTANCE(X)
+VK_DEVICE(X)
 #undef X
 
 /* ------------------------------------------------------------------------------------------------ limits */
@@ -140,7 +142,8 @@ typedef struct {
     VkPipeline pipe;
 } VPipe;
 
-static const GpuInit *sIn;
+static GpuInit sInit; /* a copy: the caller's lives on its stack */
+static const GpuInit *sIn = &sInit;
 static VkInstance sInstance;
 static VkSurfaceKHR sSurface;
 static VkPhysicalDevice sPhys;
@@ -166,7 +169,7 @@ static int sNslots;
 
 /* what the emulation set */
 static GpuTex sBound[MAX_SLOTS];
-static GpuBuf sBoundBuf[MAX_SLOTS], sVerts;
+static GpuBuf sBoundBuf[MAX_SLOTS], sVerts[GPU_LAYOUTS];
 static GpuTex sWantC, sWantZ;
 static int sProgId = -1;
 static const void *sParams;
@@ -200,7 +203,13 @@ static GpuBuf sDummyBuf;
 /* the window */
 static VkSwapchainKHR sSwap;
 static VkImage sSwapImg[MAX_SWAP];
+static VkImageView sSwapView[MAX_SWAP];
+static VkFramebuffer sSwapFb[MAX_SWAP];
+static VkImageLayout sSwapLayout[MAX_SWAP];
+static VkRenderPass sRpWindow;                               /* the window as a target (the overlay), LOAD */
+#define WINDOW_CLASS ((GPU_FORMATS + 1) * (GPU_FORMATS + 1)) /* its render pass class in pipeline keys */
 static uint32_t sSwapN, sSwapIndex, sSwapW, sSwapH;
+static int sSwapAskW, sSwapAskH; /* the window size the swapchain was made for (the driver may give another) */
 static VkFormat sSwapFmt;
 static VkPresentModeKHR sPresentMode;
 static int sSwapStale;
@@ -713,8 +722,10 @@ static void vk_bind_texel_buf(int slot, GpuBuf b) {
     sSetValid = 0;
 }
 
-static void vk_bind_vertices(GpuBuf b) {
-    sVerts = b;
+static void vk_bind_vertices(GpuBuf b, int layout) {
+    if (layout > GPU_LAYOUT_NONE && layout < GPU_LAYOUTS) {
+        sVerts[layout] = b;
+    }
 }
 
 /* ------------------------------------------------------------------------------------------------ render passes */
@@ -814,9 +825,30 @@ static void pass_end(void) {
     }
 }
 
+static int acquire(void);
+static void swap_layout(VkImageLayout to);
+
 static void pass_begin(void) {
     VkRenderPassBeginInfo bi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     int cf = sWantC ? sTex[sWantC].fmt : -1, zf = sWantZ ? sTex[sWantZ].fmt : -1;
+    if (!sWantC && !sWantZ) { /* the window: its swapchain image (acquired now if present() has not) */
+        if (!acquire()) {
+            return;
+        }
+        swap_layout(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        memory_barrier();
+        bi.renderPass = sRpWindow;
+        bi.framebuffer = sSwapFb[sSwapIndex];
+        bi.renderArea.extent.width = sPass.w = sSwapW;
+        bi.renderArea.extent.height = sPass.h = sSwapH;
+        vkCmdBeginRenderPass(cmd(), &bi, VK_SUBPASS_CONTENTS_INLINE);
+        sPass.rp = sRpWindow;
+        sPass.active = 1;
+        sPass.c = sPass.z = 0;
+        sPass.rpClass = WINDOW_CLASS;
+        sBoundPipe = VK_NULL_HANDLE;
+        return;
+    }
     if (sWantC) {
         barrier(&sTex[sWantC], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     }
@@ -916,7 +948,8 @@ static VkPipeline make_pipeline(const uint64_t key[2]) {
     GpuState state;
     const GpuState *s = &state;
     int prog = (int)(key[1] & 0xFF), topology = (int)((key[1] >> 8) & 0xFF), rpClass = (int)((key[1] >> 16) & 0xFFFF);
-    int cf = rpClass / (GPU_FORMATS + 1) - 1, zf = rpClass % (GPU_FORMATS + 1) - 1;
+    int window = rpClass == WINDOW_CLASS;
+    int cf = window ? -1 : rpClass / (GPU_FORMATS + 1) - 1, zf = window ? -1 : rpClass % (GPU_FORMATS + 1) - 1;
     const VProg *p = &sProg[prog];
     uint32_t tail = (uint32_t)(key[1] >> 32);
     VkPipelineShaderStageCreateInfo st[2];
@@ -925,6 +958,9 @@ static VkPipeline make_pipeline(const uint64_t key[2]) {
             {0, 0, VK_FORMAT_R32G32_SINT, offsetof(GpuVtx, x)}, {1, 0, VK_FORMAT_R32_UINT, offsetof(GpuVtx, z)},
             {2, 0, VK_FORMAT_R32_UINT, offsetof(GpuVtx, rgba)}, {3, 0, VK_FORMAT_R32G32B32_UINT, offsetof(GpuVtx, s)},
             {4, 0, VK_FORMAT_R32_UINT, offsetof(GpuVtx, fog)},  {5, 0, VK_FORMAT_R32_UINT, offsetof(GpuVtx, state)}};
+    VkVertexInputAttributeDescription vu[3] = {{0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GpuUiVtx, x)},
+                                               {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GpuUiVtx, u)},
+                                               {2, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(GpuUiVtx, rgba)}};
     VkPipelineVertexInputStateCreateInfo vi = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     VkPipelineInputAssemblyStateCreateInfo ia = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     VkPipelineViewportStateCreateInfo vp = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
@@ -939,7 +975,8 @@ static VkPipeline make_pipeline(const uint64_t key[2]) {
 
     memcpy(&state, &key[0], 8);
     memcpy((char *)&state + 8, &tail, 4);
-    if (prog >= MAX_PROG || p->desc == NULL || topology > 3 || cf >= GPU_FORMATS || zf >= GPU_FORMATS) {
+    if (prog >= MAX_PROG || p->desc == NULL || topology > 3 || rpClass > WINDOW_CLASS ||
+        (window && sRpWindow == VK_NULL_HANDLE)) {
         return VK_NULL_HANDLE; /* (a key from a cache file of another build) */
     }
     memset(st, 0, sizeof st);
@@ -950,11 +987,17 @@ static VkPipeline make_pipeline(const uint64_t key[2]) {
     st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     st[1].module = p->fs;
     st[1].pName = "main";
-    if (p->desc->vertex) {
+    if (p->desc->vertex == GPU_LAYOUT_GS) {
         vi.vertexBindingDescriptionCount = 1;
         vi.pVertexBindingDescriptions = &vb;
         vi.vertexAttributeDescriptionCount = 6;
         vi.pVertexAttributeDescriptions = va;
+    } else if (p->desc->vertex == GPU_LAYOUT_UI) {
+        vb.stride = sizeof(GpuUiVtx);
+        vi.vertexBindingDescriptionCount = 1;
+        vi.pVertexBindingDescriptions = &vb;
+        vi.vertexAttributeDescriptionCount = 3;
+        vi.pVertexAttributeDescriptions = vu;
     }
     ia.topology = kTopo[topology];
     vp.viewportCount = vp.scissorCount = 1;
@@ -977,7 +1020,7 @@ static VkPipeline make_pipeline(const uint64_t key[2]) {
     ba.colorWriteMask = s->cmask & 0xF;
     cb.logicOpEnable = s->logic != GPU_LOGIC_OFF && cf == GPU_RGBA8UI;
     cb.logicOp = s->logic == GPU_LOGIC_AND ? VK_LOGIC_OP_AND : VK_LOGIC_OP_OR;
-    cb.attachmentCount = cf >= 0 ? 1 : 0;
+    cb.attachmentCount = cf >= 0 || window ? 1 : 0;
     cb.pAttachments = &ba;
     dy.dynamicStateCount = 2;
     dy.pDynamicStates = kDyn;
@@ -992,7 +1035,7 @@ static VkPipeline make_pipeline(const uint64_t key[2]) {
     gi.pColorBlendState = &cb;
     gi.pDynamicState = &dy;
     gi.layout = sPipeLayout;
-    gi.renderPass = render_pass(cf, zf);
+    gi.renderPass = window ? sRpWindow : render_pass(cf, zf);
     if (vkCreateGraphicsPipelines(sDev, sPipeCache, 1, &gi, NULL, &pipe) != VK_SUCCESS) {
         fprintf(stderr, "ttt: vk: no pipeline for program %s\n", p->desc->name);
     }
@@ -1263,8 +1306,8 @@ static void vk_draw(int topology, uint32_t first, uint32_t count) {
         sBoundPipe = pipe;
     }
     vkCmdBindDescriptorSets(cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, sPipeLayout, 0, 1, &sSet, 1, &off);
-    if (sProg[sProgId].desc->vertex) {
-        VBuf *b = &sBuf[sVerts];
+    if (sProg[sProgId].desc->vertex != GPU_LAYOUT_NONE) {
+        VBuf *b = &sBuf[sVerts[sProg[sProgId].desc->vertex]];
         VkDeviceSize zero = 0;
         vkCmdBindVertexBuffers(cmd(), 0, 1, &b->buf[b->cur], &zero);
         b->lastUse[b->cur] = sSerial;
@@ -1380,9 +1423,25 @@ static uint32_t vk_samples_end(void) {
 
 /* ------------------------------------------------------------------------------------------------ the window */
 
+/* The swapchain images' views and framebuffers (the window as a target). */
+static void swap_views_destroy(void) {
+    uint32_t i;
+    for (i = 0; i < MAX_SWAP; i++) {
+        if (sSwapFb[i] != VK_NULL_HANDLE) {
+            vkDestroyFramebuffer(sDev, sSwapFb[i], NULL);
+            sSwapFb[i] = VK_NULL_HANDLE;
+        }
+        if (sSwapView[i] != VK_NULL_HANDLE) {
+            vkDestroyImageView(sDev, sSwapView[i], NULL);
+            sSwapView[i] = VK_NULL_HANDLE;
+        }
+    }
+}
+
 static void swap_destroy(void) {
     if (sSwap != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(sDev);
+        swap_views_destroy();
         vkDestroySwapchainKHR(sDev, sSwap, NULL);
         sSwap = VK_NULL_HANDLE;
     }
@@ -1392,6 +1451,8 @@ static int swap_create(int w, int h) {
     VkSurfaceCapabilitiesKHR caps;
     VkSwapchainCreateInfoKHR si = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     VkSwapchainKHR old = sSwap;
+    sSwapAskW = w;
+    sSwapAskH = h;
     vkGetPhysicalDeviceSurfaceCapabilitiesKHR(sPhys, sSurface, &caps);
     if (caps.currentExtent.width != UINT32_MAX) {
         w = (int)caps.currentExtent.width;
@@ -1410,7 +1471,8 @@ static int swap_create(int w, int h) {
     si.imageExtent.width = (uint32_t)w;
     si.imageExtent.height = (uint32_t)h;
     si.imageArrayLayers = 1;
-    si.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    si.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                    (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT); /* (readWindow) */
     si.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     si.preTransform = caps.currentTransform;
     si.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -1418,6 +1480,7 @@ static int swap_create(int w, int h) {
     si.clipped = VK_TRUE;
     si.oldSwapchain = old;
     vkDeviceWaitIdle(sDev);
+    swap_views_destroy();
     if (vkCreateSwapchainKHR(sDev, &si, NULL, &sSwap) != VK_SUCCESS) {
         sSwap = VK_NULL_HANDLE;
         return 0;
@@ -1429,6 +1492,28 @@ static int swap_create(int w, int h) {
     vkGetSwapchainImagesKHR(sDev, sSwap, &sSwapN, sSwapImg);
     sSwapW = (uint32_t)w;
     sSwapH = (uint32_t)h;
+    {
+        uint32_t i;
+        for (i = 0; i < sSwapN; i++) {
+            VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            VkFramebufferCreateInfo fi = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+            vi.image = sSwapImg[i];
+            vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            vi.format = sSwapFmt;
+            vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            vi.subresourceRange.levelCount = 1;
+            vi.subresourceRange.layerCount = 1;
+            vkCreateImageView(sDev, &vi, NULL, &sSwapView[i]);
+            fi.renderPass = sRpWindow;
+            fi.attachmentCount = 1;
+            fi.pAttachments = &sSwapView[i];
+            fi.width = sSwapW;
+            fi.height = sSwapH;
+            fi.layers = 1;
+            vkCreateFramebuffer(sDev, &fi, NULL, &sSwapFb[i]);
+            sSwapLayout[i] = VK_IMAGE_LAYOUT_UNDEFINED;
+        }
+    }
     sSwapStale = 0;
     return 1;
 }
@@ -1448,30 +1533,55 @@ static void swap_image_barrier(VkImage img, VkImageLayout from, VkImageLayout to
                          NULL, 1, &b);
 }
 
-static void vk_present(GpuTex src, int sw, int sh, int ww, int wh, const int dst[4], int linear) {
-    VFrame *f;
+/* This frame's swapchain image, acquired once (the swapchain made again for a new window size). 0: none now
+   (minimised, or out of date until the next picture). */
+static int acquire(void) {
+    VFrame *f = &sFrame[sSlot];
     VkResult r;
-    VkClearColorValue black;
-    VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    VkImageBlit b;
-    if (sSwap == VK_NULL_HANDLE || sSwapStale || (uint32_t)ww != sSwapW || (uint32_t)wh != sSwapH) {
+    int ww = 0, wh = 0;
+    if (f->presenting) {
+        return 1;
+    }
+    if (sIn->windowSize != NULL) {
+        sIn->windowSize(&ww, &wh);
+    }
+    if (sSwap == VK_NULL_HANDLE || sSwapStale || ww != sSwapAskW || wh != sSwapAskH) {
         if (!swap_create(ww, wh)) {
-            return;
+            return 0;
         }
     }
-    pass_end();
-    f = &sFrame[sSlot];
     r = vkAcquireNextImageKHR(sDev, sSwap, UINT64_MAX, f->acquired, VK_NULL_HANDLE, &sSwapIndex);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
         sSwapStale = 1;
-        return;
+        return 0;
     }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
-        return;
+        return 0;
     }
     sSwapStale = r == VK_SUBOPTIMAL_KHR;
     f->presenting = 1;
-    swap_image_barrier(sSwapImg[sSwapIndex], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    sSwapLayout[sSwapIndex] = VK_IMAGE_LAYOUT_UNDEFINED;
+    return 1;
+}
+
+static void swap_layout(VkImageLayout to) {
+    if (sSwapLayout[sSwapIndex] != to) {
+        swap_image_barrier(sSwapImg[sSwapIndex], sSwapLayout[sSwapIndex], to);
+        sSwapLayout[sSwapIndex] = to;
+    }
+}
+
+static void vk_present(GpuTex src, int sw, int sh, int ww, int wh, const int dst[4], int linear) {
+    VkClearColorValue black;
+    VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    VkImageBlit b;
+    (void)ww;
+    (void)wh;
+    pass_end();
+    if (!acquire()) {
+        return;
+    }
+    swap_layout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     memset(&black, 0, sizeof black);
     vkCmdClearColorImage(cmd(), sSwapImg[sSwapIndex], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
     barrier(&sTex[src], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -1490,7 +1600,47 @@ static void vk_present(GpuTex src, int sw, int sh, int ww, int wh, const int dst
         vkCmdBlitImage(cmd(), sTex[src].img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sSwapImg[sSwapIndex],
                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
     }
-    swap_image_barrier(sSwapImg[sSwapIndex], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+}
+
+/* readWindow: the swapchain image copied into the read back buffer at the swap, then into this. */
+static uint8_t *sWindowOut;
+static int sWindowW, sWindowH, sWindowStride;
+
+static int vk_read_window(uint8_t *rgba, int w, int h) {
+    size_t bytes = (size_t)w * h * 4;
+    VkBufferImageCopy r;
+    pass_end();
+    if (!sFrame[sSlot].presenting) {
+        return 0;
+    }
+    sWindowStride = w;
+    memset(rgba, 0, bytes);
+    w = w < (int)sSwapW ? w : (int)sSwapW; /* (the swapchain's size wins; the rest of rgba stays as it was) */
+    h = h < (int)sSwapH ? h : (int)sSwapH;
+    if (bytes > sReadBytes) {
+        if (sReadBuf != VK_NULL_HANDLE) {
+            vkDeviceWaitIdle(sDev);
+            vkDestroyBuffer(sDev, sReadBuf, NULL);
+            vkFreeMemory(sDev, sReadMem, NULL);
+        }
+        sReadBytes = bytes;
+        if (!buffer(sReadBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, 1, &sReadBuf, &sReadMem, &sReadMap)) {
+            sReadBytes = 0;
+            return 0;
+        }
+    }
+    memset(&r, 0, sizeof r);
+    r.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    r.imageSubresource.layerCount = 1;
+    r.imageExtent.width = (uint32_t)w;
+    r.imageExtent.height = (uint32_t)h;
+    r.imageExtent.depth = 1;
+    swap_layout(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    vkCmdCopyImageToBuffer(cmd(), sSwapImg[sSwapIndex], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sReadBuf, 1, &r);
+    sWindowOut = rgba;
+    sWindowW = w;
+    sWindowH = h;
+    return 1;
 }
 
 /* The picture present() recorded, on the screen (plat_window.c, after the overlay). */
@@ -1501,7 +1651,25 @@ static void vk_swap(void) {
     int presenting = f->presenting;
     uint32_t index = sSwapIndex;
     VkResult r;
-    submit(0);
+    pass_end();
+    if (presenting) {
+        swap_layout(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    }
+    submit(sWindowOut != NULL);
+    if (sWindowOut != NULL) { /* readWindow: the swapchain's B G R A (or R G B A) as R G B A */
+        int x, y, bgra = sSwapFmt == VK_FORMAT_B8G8R8A8_UNORM;
+        for (y = 0; y < sWindowH; y++) {
+            for (x = 0; x < sWindowW; x++) {
+                const uint8_t *s = sReadMap + ((size_t)y * sWindowW + x) * 4;
+                uint8_t *d = sWindowOut + ((size_t)y * sWindowStride + x) * 4;
+                d[0] = bgra ? s[2] : s[0];
+                d[1] = s[1];
+                d[2] = bgra ? s[0] : s[2];
+                d[3] = 255;
+            }
+        }
+        sWindowOut = NULL;
+    }
     f->presenting = 0;
     if (!presenting) {
         return;
@@ -1755,6 +1923,31 @@ static int pick_swap_format(void) {
     if (sSwapFmt == VK_FORMAT_UNDEFINED) {
         return 0;
     }
+    {
+        VkAttachmentDescription a;
+        VkAttachmentReference cr = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+        VkSubpassDescription sp;
+        VkRenderPassCreateInfo ri = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+        memset(&a, 0, sizeof a);
+        memset(&sp, 0, sizeof sp);
+        a.format = sSwapFmt;
+        a.samples = VK_SAMPLE_COUNT_1_BIT;
+        a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        a.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        a.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        a.initialLayout = a.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        sp.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+        sp.colorAttachmentCount = 1;
+        sp.pColorAttachments = &cr;
+        ri.attachmentCount = 1;
+        ri.pAttachments = &a;
+        ri.subpassCount = 1;
+        ri.pSubpasses = &sp;
+        if (vkCreateRenderPass(sDev, &ri, NULL, &sRpWindow) != VK_SUCCESS) {
+            return 0;
+        }
+    }
     vkGetPhysicalDeviceSurfacePresentModesKHR(sPhys, sSurface, &nm, m);
     sPresentMode = VK_PRESENT_MODE_FIFO_KHR; /* always there */
     if (sIn->vsync == 0) {
@@ -1781,6 +1974,10 @@ static void reset(void) {
     memset(sPipe, 0, sizeof sPipe);
     memset(sFb, 0, sizeof sFb);
     memset(sRp, 0, sizeof sRp);
+    memset(sVerts, 0, sizeof sVerts);
+    memset(sSwapView, 0, sizeof sSwapView);
+    memset(sSwapFb, 0, sizeof sSwapFb);
+    sRpWindow = VK_NULL_HANDLE;
     memset(sFrame, 0, sizeof sFrame);
     memset(sBound, 0, sizeof sBound);
     memset(sBoundBuf, 0, sizeof sBoundBuf);
@@ -1809,7 +2006,7 @@ static int vk_init(const GpuInit *in, char *why, int whylen) {
     int k;
 
     reset();
-    sIn = in;
+    sInit = *in;
     sNslots = in->nslots < MAX_SLOTS ? in->nslots : MAX_SLOTS;
     for (k = 0; k < sNslots; k++) {
         sSlotKind[k] = in->slotKinds != NULL ? in->slotKinds[k] : 0;
@@ -1864,16 +2061,16 @@ static int vk_init(const GpuInit *in, char *why, int whylen) {
     if (!make_programs(in, why, whylen)) {
         return 0;
     }
-    snprintf(sCacheFile, sizeof sCacheFile, "%s", in->cacheFile != NULL ? in->cacheFile : "");
-    cache_start();
     if (!buffer(STAGING_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, 1, &sStage, &sStageMem, &sStageMap)) {
         snprintf(why, (size_t)whylen, "no staging memory");
         return 0;
     }
-    if (!pick_swap_format()) {
+    if (!pick_swap_format()) { /* (before the cache: its pipelines may draw into the window) */
         snprintf(why, (size_t)whylen, "no 8-bit swapchain format");
         return 0;
     }
+    snprintf(sCacheFile, sizeof sCacheFile, "%s", in->cacheFile != NULL ? in->cacheFile : "");
+    cache_start();
     sSlot = 0;
     frame_begin();
     {
@@ -1956,4 +2153,5 @@ const GpuOps gGpuVk = {
         .samplesEnd = vk_samples_end,
         .present = vk_present,
         .swap = vk_swap,
+        .readWindow = vk_read_window,
 };

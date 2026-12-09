@@ -68,9 +68,10 @@ typedef struct GpuParam {
 } GpuParam;
 
 /* A program (port/tools/shaders.py writes them): its GL sources, its SPIR-V, its parameter block (std140; GL sets
-   the members as uniforms, Vulkan reads the block at binding 0, samplers at binding 1 + slot). vertex: 1 when it
-   reads GpuVtx below, 0 when it makes its own vertices (a rectangle from the vertex index). dual: its fragment shader
-   has the second output that dual-source blending reads. */
+   the members as uniforms, Vulkan reads the block at binding 0, samplers at binding 1 + slot). vertex: the vertex
+   layout it reads (GPU_LAYOUT_*: none when it makes its own vertices, a rectangle from the vertex index). dual: its
+   fragment shader has the second output that dual-source blending reads. */
+enum { GPU_LAYOUT_NONE, GPU_LAYOUT_GS, GPU_LAYOUT_UI, GPU_LAYOUTS };
 typedef struct GpuProgram {
     const char *name;
     const char *glVs, *glFs;
@@ -92,6 +93,13 @@ typedef struct GpuVtx {
     uint32_t z, rgba, s, t, q, fog, state;
 } GpuVtx;
 
+/* The vertex of the settings overlay's program (GPU_LAYOUT_UI, ImGui's): position in window pixels and texture
+   coordinate as float bits (the overlay computes them; the devices only move the bytes), colour RGBA8. */
+typedef struct GpuUiVtx {
+    uint32_t x, y, u, v;
+    uint32_t rgba;
+} GpuUiVtx;
+
 /* What a device needs at start: the window, the programs to build and the slots' names (GL binds samplers by name). */
 typedef struct GpuInit {
     void *(*glGetProc)(const char *name); /* GL: the context's loader */
@@ -105,12 +113,13 @@ typedef struct GpuInit {
     const char *const *slotNames; /* sampler names by slot */
     const uint8_t *slotKinds;     /* by slot: 0 float sampler, 1 integer sampler, 2 texel buffer */
     int nslots;
-    int vsync; /* 0 off, 1 on, -1 adaptive where the device has it */
+    int vsync;             /* 0 off, 1 on, -1 adaptive where the device has it */
     const char *cacheFile; /* where a device may keep what it compiled (Vulkan pipelines); NULL: nowhere */
 } GpuInit;
 
 /* Limits a device reports (limit()). */
-enum { GPU_MAX_TEXTURE_SIZE, GPU_MAX_TEXEL_BUFFER, GPU_HAS_TIMER, GPU_HAS_SAMPLES_QUERY };
+/* GPU_WINDOW_Y_UP: the window's normalised y = -1 is its bottom row (GL), else its top row (Vulkan). */
+enum { GPU_MAX_TEXTURE_SIZE, GPU_MAX_TEXEL_BUFFER, GPU_HAS_TIMER, GPU_HAS_SAMPLES_QUERY, GPU_WINDOW_Y_UP };
 
 typedef struct GpuOps {
     const char *name;                                      /* "gl", "vk" */
@@ -136,8 +145,9 @@ typedef struct GpuOps {
 
     void (*bindTex)(int slot, GpuTex t);
     void (*bindTexelBuf)(int slot, GpuBuf b);
-    void (*bindVertices)(GpuBuf b);
-    /* Draw into colour texture c and depth texture z (either 0); both 0 with window 1: the window. */
+    void (*bindVertices)(GpuBuf b, int layout); /* the buffer the programs of that layout read */
+    /* Draw into colour texture c and depth texture z; both 0: the window (after present(), or cleared by the first
+       clear), whose viewport and scissor rectangles count from the top left. */
     void (*target)(GpuTex c, GpuTex z);
     void (*viewport)(int x, int y, int w, int h);
     void (*scissor)(int on, int x, int y, int w, int h);
@@ -168,6 +178,9 @@ typedef struct GpuOps {
     void (*present)(GpuTex src, int sw, int sh, int ww, int wh, const int dst[4], int linear);
     /* The picture present() recorded, on the screen (Vulkan: submit and queue it; GL: nothing, SDL swaps). */
     void (*swap)(void);
+    /* The window's picture as it will be shown (asked before the swap): w x h RGBA8, top row first, in rgba once
+       the swap is done (GL: at once). 1 when it will be there. For tests and comparisons (TTT_WINDOW_DUMP). */
+    int (*readWindow)(uint8_t *rgba, int w, int h);
 } GpuOps;
 
 extern const GpuOps gGpuGl;

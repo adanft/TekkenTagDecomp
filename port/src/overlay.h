@@ -26,6 +26,8 @@ typedef struct {
 
 int Overlay_InitGl(void *(*getproc)(const char *name)); /* with the window's GL context current; 1 when ready */
 int Overlay_InitSw(const OverlaySdlRenderer *r);       /* 1 when ready */
+struct GpuOps;
+int Overlay_InitGpu(const struct GpuOps *dev);          /* the window's GPU device (Vulkan); 1 when ready */
 void Overlay_Shutdown(void);                            /* before the context / renderer goes */
 int Overlay_Ready(void);
 

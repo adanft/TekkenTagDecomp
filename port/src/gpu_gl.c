@@ -151,6 +151,7 @@ static struct {
     void (*BindVertexArray)(GLuint);
     void (*EnableVertexAttribArray)(GLuint);
     void (*VertexAttribIPointer)(GLuint, GLint, GLenum, GLsizei, const void *);
+    void (*VertexAttribPointer)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void *);
     GLuint (*CreateShader)(GLenum);
     void (*ShaderSource)(GLuint, GLsizei, const GLchar *const *, const GLint *);
     void (*CompileShader)(GLuint);
@@ -226,6 +227,7 @@ static const struct {
         F(BindVertexArray),
         F(EnableVertexAttribArray),
         F(VertexAttribIPointer),
+        F(VertexAttribPointer),
         F(CreateShader),
         F(ShaderSource),
         F(CompileShader),
@@ -306,7 +308,8 @@ static struct {
     GLuint fbo;
 } sFbo[MAX_FBO];
 static GLuint sDrawFbo = (GLuint)-1, sReadFbo = (GLuint)-1; /* what GL has bound (-1: not known) */
-static GLuint sVao, sEmptyVao, sBoundVao = (GLuint)-1;
+static GLuint sVao[GPU_LAYOUTS], sBoundVao = (GLuint)-1;    /* per vertex layout ([0]: none, an empty one) */
+static void (*sWindowSize)(int *w, int *h);                 /* the window's height turns its rectangles over */
 static GpuTex sSlot[32]; /* the texture bound to each slot (texel buffers: 0x80000000 | buffer) */
 static int sActiveUnit = -1;
 static GpuState sCur; /* the fixed-function state GL holds */
@@ -603,26 +606,34 @@ static void gl_bind_texel_buf(int slot, GpuBuf b) {
     sSlot[slot] = mark;
 }
 
-static void gl_bind_vertices(GpuBuf b) {
-    if (sVao != 0) {
+static void gl_bind_vertices(GpuBuf b, int layout) {
+    if (layout <= GPU_LAYOUT_NONE || layout >= GPU_LAYOUTS || sVao[layout] != 0) {
         return;
     }
-    gl.GenVertexArrays(1, &sVao);
-    gl.BindVertexArray(sVao);
-    sBoundVao = sVao;
+    gl.GenVertexArrays(1, &sVao[layout]);
+    gl.BindVertexArray(sVao[layout]);
+    sBoundVao = sVao[layout];
     gl.BindBuffer(GL_ARRAY_BUFFER, sBuf[b].name);
-    {
+    if (layout == GPU_LAYOUT_GS) {
         int k;
         for (k = 0; k < 6; k++) {
             gl.EnableVertexAttribArray((GLuint)k);
         }
+        gl.VertexAttribIPointer(0, 2, GL_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, x));
+        gl.VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, z));
+        gl.VertexAttribIPointer(2, 1, GL_UNSIGNED_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, rgba));
+        gl.VertexAttribIPointer(3, 3, GL_UNSIGNED_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, s));
+        gl.VertexAttribIPointer(4, 1, GL_UNSIGNED_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, fog));
+        gl.VertexAttribIPointer(5, 1, GL_UNSIGNED_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, state));
+    } else { /* GPU_LAYOUT_UI: float position and texture coordinate, normalised colour */
+        int k;
+        for (k = 0; k < 3; k++) {
+            gl.EnableVertexAttribArray((GLuint)k);
+        }
+        gl.VertexAttribPointer(0, 2, GL_FLOAT, 0, sizeof(GpuUiVtx), (const void *)offsetof(GpuUiVtx, x));
+        gl.VertexAttribPointer(1, 2, GL_FLOAT, 0, sizeof(GpuUiVtx), (const void *)offsetof(GpuUiVtx, u));
+        gl.VertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, 1, sizeof(GpuUiVtx), (const void *)offsetof(GpuUiVtx, rgba));
     }
-    gl.VertexAttribIPointer(0, 2, GL_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, x));
-    gl.VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, z));
-    gl.VertexAttribIPointer(2, 1, GL_UNSIGNED_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, rgba));
-    gl.VertexAttribIPointer(3, 3, GL_UNSIGNED_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, s));
-    gl.VertexAttribIPointer(4, 1, GL_UNSIGNED_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, fog));
-    gl.VertexAttribIPointer(5, 1, GL_UNSIGNED_INT, sizeof(GpuVtx), (const void *)offsetof(GpuVtx, state));
 }
 
 /* ------------------------------------------------------------------------------------------------ targets */
@@ -691,8 +702,18 @@ static void gl_target(GpuTex c, GpuTex z) {
     bind_draw(c == 0 && z == 0 ? 0 : fbo_of(c, z));
 }
 
+/* A rectangle of the window counted from its top (gpu.h), as GL counts it: from the bottom. */
+static int window_y(int y, int h) {
+    int ww = 0, wh = 0;
+    if (sDrawFbo != 0 || sWindowSize == NULL) {
+        return y;
+    }
+    sWindowSize(&ww, &wh);
+    return wh - y - h;
+}
+
 static void gl_viewport(int x, int y, int w, int h) {
-    gl.Viewport(x, y, w, h);
+    gl.Viewport(x, window_y(y, h), w, h);
 }
 
 static void gl_scissor(int on, int x, int y, int w, int h) {
@@ -705,7 +726,7 @@ static void gl_scissor(int on, int x, int y, int w, int h) {
         sScissorOn = on;
     }
     if (on) {
-        gl.Scissor(x, y, w, h);
+        gl.Scissor(x, window_y(y, h), w, h);
     }
 }
 
@@ -773,7 +794,7 @@ static void gl_state(const GpuState *s) {
 
 static void gl_draw(int topology, uint32_t first, uint32_t count) {
     static const GLenum kMode[4] = {GL_POINTS, GL_LINES, GL_TRIANGLES, GL_TRIANGLE_STRIP};
-    GLuint vao = sProg[sCurProg].desc->vertex ? sVao : sEmptyVao;
+    GLuint vao = sVao[sProg[sCurProg].desc->vertex];
     if (vao != sBoundVao) {
         gl.BindVertexArray(vao);
         sBoundVao = vao;
@@ -873,6 +894,23 @@ static void gl_present(GpuTex src, int sw, int sh, int ww, int wh, const int dst
 
 static void gl_swap(void) {} /* (plat_window.c swaps through SDL) */
 
+static int gl_read_window(uint8_t *rgba, int w, int h) {
+    int y;
+    uint8_t *row = malloc((size_t)w * 4);
+    if (row == NULL) {
+        return 0;
+    }
+    bind_read(0);
+    gl.ReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    for (y = 0; y < h / 2; y++) { /* GL's rows count from the bottom */
+        memcpy(row, rgba + (size_t)y * w * 4, (size_t)w * 4);
+        memcpy(rgba + (size_t)y * w * 4, rgba + (size_t)(h - 1 - y) * w * 4, (size_t)w * 4);
+        memcpy(rgba + (size_t)(h - 1 - y) * w * 4, row, (size_t)w * 4);
+    }
+    free(row);
+    return 1;
+}
+
 static const char *gl_describe(void) {
     return sDescribe;
 }
@@ -886,6 +924,7 @@ static int gl_limit(int what) {
     case GPU_MAX_TEXEL_BUFFER: return sMaxTexelBuffer;
     case GPU_HAS_TIMER: return gl.QueryCounter != NULL;
     case GPU_HAS_SAMPLES_QUERY: return 1;
+    case GPU_WINDOW_Y_UP: return 1;
     default: return 0;
     }
 }
@@ -924,7 +963,8 @@ static void reset(void) {
     sNpool = 0;
     sCurProg = sActiveUnit = -1;
     sDrawFbo = sReadFbo = sBoundVao = (GLuint)-1;
-    sVao = sEmptyVao = sPbo = sSamplesQuery = 0;
+    memset(sVao, 0, sizeof sVao);
+    sPbo = sSamplesQuery = 0;
     sScissorOn = 0;
     sPboAt = 0;
     sUploads[0] = sUploads[1] = 0;
@@ -969,9 +1009,10 @@ static int gl_init(const GpuInit *in, char *why, int whylen) {
             gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
         }
     }
-    gl.GenVertexArrays(1, &sEmptyVao);
-    gl.BindVertexArray(sEmptyVao);
-    sBoundVao = sEmptyVao;
+    gl.GenVertexArrays(1, &sVao[GPU_LAYOUT_NONE]);
+    gl.BindVertexArray(sVao[GPU_LAYOUT_NONE]);
+    sBoundVao = sVao[GPU_LAYOUT_NONE];
+    sWindowSize = in->windowSize;
     gl.Disable(GL_CULL_FACE);
     gl.Disable(GL_DITHER);
     gl.Disable(GL_SCISSOR_TEST);
@@ -1001,42 +1042,43 @@ static void gl_shutdown(void) {
 }
 
 const GpuOps gGpuGl = {
-    .name = "gl",
-    .init = gl_init,
-    .shutdown = gl_shutdown,
-    .describe = gl_describe,
-    .gpuInfo = gl_gpu_info,
-    .limit = gl_limit,
-    .stats = gl_stats,
-    .texCreate = gl_tex_create,
-    .texDestroy = gl_tex_destroy,
-    .texSampling = gl_tex_sampling,
-    .texUpload = gl_tex_upload,
-    .texMipmaps = gl_tex_mipmaps,
-    .bufCreate = gl_buf_create,
-    .bufMap = gl_buf_map,
-    .bufUnmap = gl_buf_unmap,
-    .bindTex = gl_bind_tex,
-    .bindTexelBuf = gl_bind_texel_buf,
-    .bindVertices = gl_bind_vertices,
-    .target = gl_target,
-    .viewport = gl_viewport,
-    .scissor = gl_scissor,
-    .program = gl_program,
-    .params = gl_params,
-    .state = gl_state,
-    .draw = gl_draw,
-    .clear = gl_clear,
-    .copy = gl_copy,
-    .read = gl_read,
-    .finish = gl_finish,
-    .queryPool = gl_query_pool,
-    .queryBegin = gl_query_begin,
-    .queryEnd = gl_query_end,
-    .queryStamp = gl_query_stamp,
-    .queryResult = gl_query_result,
-    .samplesBegin = gl_samples_begin,
-    .samplesEnd = gl_samples_end,
-    .present = gl_present,
-    .swap = gl_swap,
+        .name = "gl",
+        .init = gl_init,
+        .shutdown = gl_shutdown,
+        .describe = gl_describe,
+        .gpuInfo = gl_gpu_info,
+        .limit = gl_limit,
+        .stats = gl_stats,
+        .texCreate = gl_tex_create,
+        .texDestroy = gl_tex_destroy,
+        .texSampling = gl_tex_sampling,
+        .texUpload = gl_tex_upload,
+        .texMipmaps = gl_tex_mipmaps,
+        .bufCreate = gl_buf_create,
+        .bufMap = gl_buf_map,
+        .bufUnmap = gl_buf_unmap,
+        .bindTex = gl_bind_tex,
+        .bindTexelBuf = gl_bind_texel_buf,
+        .bindVertices = gl_bind_vertices,
+        .target = gl_target,
+        .viewport = gl_viewport,
+        .scissor = gl_scissor,
+        .program = gl_program,
+        .params = gl_params,
+        .state = gl_state,
+        .draw = gl_draw,
+        .clear = gl_clear,
+        .copy = gl_copy,
+        .read = gl_read,
+        .finish = gl_finish,
+        .queryPool = gl_query_pool,
+        .queryBegin = gl_query_begin,
+        .queryEnd = gl_query_end,
+        .queryStamp = gl_query_stamp,
+        .queryResult = gl_query_result,
+        .samplesBegin = gl_samples_begin,
+        .samplesEnd = gl_samples_end,
+        .present = gl_present,
+        .swap = gl_swap,
+        .readWindow = gl_read_window,
 };

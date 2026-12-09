@@ -97,7 +97,7 @@ IMGUI_SOURCES = ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widge
                  "backends/imgui_impl_opengl3.cpp")
 OVERLAY_CXXFLAGS = ["-m32", "-std=c++17", "-O2", "-g", "-fno-pic", "-fno-plt", "-fno-exceptions", "-fno-rtti",
                     "-fno-threadsafe-statics", "-fno-stack-protector", "-fno-strict-aliasing", "-msse2", "-mfpmath=sse",
-                    "-fno-math-errno", "-w", '-DIMGUI_USER_CONFIG="imconfig_ttt.h"', "-Iport/src", f"-I{IMGUI}",
+                    "-fno-math-errno", "-w", '-DIMGUI_USER_CONFIG="imconfig_ttt.h"', "-Iport/src", "-Ibuild/gen", f"-I{IMGUI}",
                     f"-fmacro-prefix-map={ROOT}/="]  # IM_ASSERT's __FILE__ without the checkout's path (T44)
 # ImGui's libGL loader registers a handler with atexit (a new PLT entry through libc_nonshared); the port loads GL
 # through SDL instead, so after compiling, that call is sent to a no-op in overlay.cpp (objcopy arguments).

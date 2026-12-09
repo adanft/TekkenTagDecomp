@@ -24,6 +24,7 @@
 #include "imgui.h"
 #include "imgui_internal.h" /* the focused item for the screen reader (ImGui's test engine hooks) */
 #include "backends/imgui_impl_opengl3.h"
+#include "overlay_gpu.h"
 #include "backends/imgui_impl_opengl3_loader.h"
 #ifdef _WIN32 /* (the loader's windows.h: scroll-bar codes of the names plat_settings.h gives the pad buttons) */
 #undef SB_LEFT
@@ -69,7 +70,7 @@ static const int kWheelXAt = 24, kWheelYAt = 28, kWheelDirAt = 32;
 static const int kPadCodeAt = 20, kPadDownAt = 21, kPadAxisValueAt = 24; /* SDL_Gamepad{Button,Axis}Event */
 static const int kTextAt = sizeof(const char *) == 8 ? 24 : 20; /* SDL_TextInputEvent.text: native pointer alignment */
 
-static int sMode; /* 0 none, 1 GL, 2 SDL renderer */
+static int sMode; /* 0 none, 1 GL, 2 SDL renderer, 3 a GPU device (overlay_gpu.cpp: Vulkan) */
 static OverlaySdlRenderer sSw;
 static bool sSettings, sQuitAsk, sQuitYes;
 static int sCapturePad = -1, sCaptureButton = -1;
@@ -149,6 +150,20 @@ extern "C" int Overlay_InitSw(const OverlaySdlRenderer *r) {
     io.BackendRendererName = "ttt_sdlrenderer3_raw";
     io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
     sMode = 2;
+    return 1;
+}
+
+extern "C" int Overlay_InitGpu(const struct GpuOps *dev) {
+    if (sMode != 0) {
+        return 1;
+    }
+    init_common();
+    if (!OverlayGpu_Init(dev)) {
+        ImGui::DestroyContext();
+        fprintf(stderr, "ttt: overlay: no vertex buffer on the GPU device\n");
+        return 0;
+    }
+    sMode = 3;
     return 1;
 }
 
@@ -254,6 +269,8 @@ extern "C" void Overlay_Shutdown(void) {
     }
     if (sMode == 1) {
         ImGui_ImplOpenGL3_Shutdown();
+    } else if (sMode == 3) {
+        OverlayGpu_Shutdown();
     } else {
         for (ImTextureData *t : ImGui::GetPlatformIO().Textures) {
             if (t->RefCount == 1 && t->TexID != ImTextureID_Invalid) {
@@ -716,11 +733,15 @@ static const char *data_mark(void) { return Tr("data.mark", "[modified game data
 static void page_video(void) {
     char r[16];
     Settings_GetStr("video.renderer", r, sizeof r);
-    int gl = strcmp(r, "sw") != 0;
+    int vk = strcmp(r, "vk") == 0, gl = strcmp(r, "sw") != 0; /* gl: a GPU renderer (OpenGL or Vulkan) */
     ImGui::Text(TrFmt("overlay.video.renderer_now", "Renderer now: %s"), Port_WindowRendererName());
     ImGui::BeginDisabled(Settings_FromEnv("video.renderer") != 0);
-    if (ImGui::RadioButton(L("OpenGL", "r_gl"), gl)) {
+    if (ImGui::RadioButton(L("OpenGL", "r_gl"), gl && !vk)) {
         Settings_SetStr("video.renderer", "gl");
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton(L("Vulkan", "r_vk"), vk)) {
+        Settings_SetStr("video.renderer", "vk");
     }
     ImGui::SameLine();
     if (ImGui::RadioButton(L(Tr("overlay.video.software", "Software"), "r_sw"), !gl)) {
@@ -735,8 +756,8 @@ static void page_video(void) {
     slider(Tr("overlay.video.scale", "Window scale"), "video.scale", 1, 6, TrFmt("overlay.video.scale_fmt", "%dx (640x448 each)"));
     check(Tr("overlay.video.fullscreen", "Fullscreen"), "video.fullscreen");
     check(Tr("overlay.video.fps_meter", "Frame-time meter"), "video.fps_meter");
-    /* T37: the GL back end's options (gs_hw.c reads them at each picture; docs/port/video.md) */
-    ImGui::SeparatorText("OpenGL");
+    /* T37: the GPU back end's options (gs_hw.c reads them at each picture; docs/port/video.md) */
+    ImGui::SeparatorText("OpenGL / Vulkan");
     ImGui::BeginDisabled(!gl);
     slider(Tr("overlay.video.resolution", "Internal resolution"), "video.resolution", 1, 8, "%dx");
     {
@@ -1593,6 +1614,8 @@ extern "C" void Overlay_Render(int win_w, int win_h, int pix_w, int pix_h, int64
     sr_frame_end();
     if (sMode == 1) {
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    } else if (sMode == 3) {
+        OverlayGpu_Render(ImGui::GetDrawData(), pix_w, pix_h, Port_SetupActive());
     } else {
         sw_render(ImGui::GetDrawData());
     }
@@ -1699,7 +1722,10 @@ extern "C" void Overlay_Report(void) {
         Port_WindowGetBindings(b);
         Settings_KeyName(b[0][SB_SQUARE], name, sizeof name);
         printf("ttt: overlay: %d frames drawn (%s), pages %d/%d, key capture %d (pad 1 square: %s)\n", sTestFrames,
-               sMode == 1 ? "gl" : "sw", pages(), TEST_PAGES, sTestCapture, name);
+               sMode == 1   ? "gl"
+               : sMode == 3 ? "gpu"
+                            : "sw",
+               pages(), TEST_PAGES, sTestCapture, name);
         printf("ttt: overlay: data mark drawn %u times\n", sMarkDrawn);
         printf("ttt: overlay: text input %d/2, null ignored %d\n", sTestText, sTestNullText);
         uint8_t g[SETTINGS_PADS][SB_GAMEPAD_COUNT];

@@ -980,7 +980,7 @@ static int vk_surface(void *window, void *instance, void *surface) {
 }
 
 /* A Vulkan window with the GS's back end on the Vulkan device (video.renderer vk); 0 (and nothing left open) when any
-   part is missing: the caller then tries OpenGL. No settings overlay on Vulkan yet. */
+   part is missing: the caller then tries OpenGL. The settings overlay draws through the device (overlay_gpu.cpp). */
 static int vk_open(uint64_t flags, int vsync, int scale) {
     char why[1024];
     GpuInit in;
@@ -1017,7 +1017,9 @@ static int vk_open(uint64_t flags, int vsync, int scale) {
     }
     if (Hw_Init(&gGpuVk, &in, why, (int)sizeof why)) {
         sVkMode = 1;
-        printf("ttt: window: no settings overlay (F1) on Vulkan yet\n");
+        if (!sHaveOverlayFuncs || !Overlay_InitGpu(&gGpuVk)) {
+            printf("ttt: window: no settings overlay (F1)\n");
+        }
         return 1;
     }
     printf("ttt: window: Vulkan back end: %s: OpenGL\n", why);
@@ -1497,13 +1499,62 @@ void Port_WindowDrawableSize(int *w, int *h) {
     }
 }
 
+/* TTT_WINDOW_DUMP=<dir>: the window's picture as shown (the game and the overlay) every TTT_WINDOW_DUMP_EVERY swaps
+   (default 60) as <dir>/window_<swap>.png, read from the device before the swap: comparisons of the APIs' windows. */
+static uint8_t *window_dump_begin(int *w, int *h, uint32_t *n) {
+    static int every = -1;
+    static uint32_t swaps;
+    const char *dir = getenv("TTT_WINDOW_DUMP");
+    uint8_t *px;
+    if (dir == NULL || *dir == 0 || !sGlMode) {
+        return NULL;
+    }
+    if (every < 0) {
+        const char *e = getenv("TTT_WINDOW_DUMP_EVERY");
+        every = e != NULL && atoi(e) > 0 ? atoi(e) : 60;
+    }
+    *n = swaps++;
+    if (*n % (uint32_t)every != 0) {
+        return NULL;
+    }
+    Port_WindowDrawableSize(w, h);
+    px = *w > 0 && *h > 0 ? malloc((size_t)*w * (size_t)*h * 4) : NULL;
+    if (px != NULL && !(sVkMode ? gGpuVk.readWindow : gGpuGl.readWindow)(px, *w, *h)) {
+        free(px);
+        px = NULL;
+    }
+    return px;
+}
+
+static void window_dump_end(uint8_t *px, int w, int h, uint32_t n) {
+    char path[1200];
+    size_t i, count = (size_t)w * (size_t)h;
+    if (px == NULL) {
+        return;
+    }
+    for (i = 0; i < count; i++) { /* RGBA to RGB in place */
+        px[i * 3] = px[i * 4];
+        px[i * 3 + 1] = px[i * 4 + 1];
+        px[i * 3 + 2] = px[i * 4 + 2];
+    }
+    snprintf(path, sizeof path, "%s/window_%05u.png", getenv("TTT_WINDOW_DUMP"), n);
+    Port_MakeDirs(path);
+    Gs_WritePng(path, (uint32_t)w, (uint32_t)h, px);
+    free(px);
+}
+
 void Port_WindowSwap(void) {
+    int dw = 0, dh = 0;
+    uint32_t dn = 0;
+    uint8_t *shot;
+    overlay_draw();
+    shot = window_dump_begin(&dw, &dh, &dn);
     if (sVkMode) {
         gGpuVk.swap();
     } else {
-        overlay_draw();
         sdl.GL_SwapWindow(sWindow);
     }
+    window_dump_end(shot, dw, dh, dn);
     sLastPresent = now_ns();
     Overlay_FrameShown(sLastPresent);
     __atomic_add_fetch(&sShown, 1, __ATOMIC_RELAXED);

@@ -4546,7 +4546,7 @@ int Hw_Init(const GpuOps *dev, const GpuInit *base, char *why, int whylen) {
         snprintf(why, (size_t)whylen, "the GPU's textures or buffers could not be made");
         goto fail;
     }
-    gpu->bindVertices(sVbo);
+    gpu->bindVertices(sVbo, GPU_LAYOUT_GS);
     /* the slots that keep their texture (the passes bind U_SRC, U_SNAP, U_REPL, U_DSP0 / 1 and U_CLUT themselves) */
     gpu->bindTex(U_VRAM, sVramTex);
     gpu->bindTex(U_TAB, sTabTex);

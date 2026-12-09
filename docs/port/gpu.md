@@ -66,10 +66,19 @@ program never links against the Vulkan loader.
 - **The window**: the picture is blitted into the swapchain image, which is queued at the swap. `video.vsync` 0
   picks the immediate or mailbox mode, otherwise FIFO.
 
+- **The settings overlay (F1)** draws through the device (`port/src/overlay_gpu.cpp`). It uses one program
+  (`shaders/ui.*`, `HWP_UI`), ImGui's textures as RGBA8 device textures, and a vertex layout of its own
+  (`GpuUiVtx`). The window is the target (`target(0, 0)`), and its rectangles count from the top left on every
+  device. OpenGL keeps ImGui's own OpenGL 3 renderer.
+
 Not on Vulkan yet:
-- the settings overlay (F1);
 - the `TTT_GL_TIMER` timers;
 - `TTT_GS_TEXCHECK`'s samples query.
+
+`TTT_WINDOW_DUMP=<dir>` writes the window's picture as shown (the game and the overlay) every
+`TTT_WINDOW_DUMP_EVERY` swaps (default 60), as `<dir>/window_<swap>.png`. It reads it from the device before the
+swap (`readWindow`), so the windows of the APIs can be compared. A swap shows whatever game frame the timing gave
+it: compare game pictures with `TTT_DUMP` and use window dumps for what only the window has.
 
 ## Coordinates
 
