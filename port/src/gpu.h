@@ -84,6 +84,7 @@ typedef struct GpuProgram {
     int nparams;
     int vertex;
     int dual;
+    uint32_t slots; /* bit n: its shaders read slot n (a device need not keep the other slots ready) */
 } GpuProgram;
 
 /* The vertex the draw programs read (integer attributes): 12.4 position, Z, colour, S / T / Q (float bits) or U / V,

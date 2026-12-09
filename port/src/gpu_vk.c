@@ -41,19 +41,20 @@
     X(vkGetPhysicalDeviceProperties)                                                                                   \
     X(vkGetPhysicalDeviceFeatures)                                                                                     \
     X(vkGetPhysicalDeviceQueueFamilyProperties)                                                                        \
-    X(vkGetPhysicalDeviceMemoryProperties) X(vkGetPhysicalDeviceFormatProperties)                                      \
-            X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)                       \
-                    X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR)               \
-                            X(vkCreateDevice) X(vkGetDeviceProcAddr) X(vkDestroySurfaceKHR)                            \
-                                    X(vkEnumerateDeviceExtensionProperties)
+    X(vkGetPhysicalDeviceMemoryProperties)                                                                             \
+    X(vkGetPhysicalDeviceFormatProperties) X(vkGetPhysicalDeviceSurfaceSupportKHR)                                     \
+            X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceFormatsKHR)                       \
+                    X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkCreateDevice) X(vkGetDeviceProcAddr)              \
+                            X(vkDestroySurfaceKHR) X(vkEnumerateDeviceExtensionProperties)
 #define VK_DEVICE(X)                                                                                                       \
     X(vkDestroyDevice)                                                                                                     \
     X(vkGetDeviceQueue)                                                                                                    \
     X(vkCreateCommandPool)                                                                                                 \
     X(vkAllocateCommandBuffers)                                                                                            \
     X(vkBeginCommandBuffer)                                                                                                \
-    X(vkEndCommandBuffer) X(vkResetCommandBuffer) X(vkQueueSubmit) X(vkQueueWaitIdle) X(vkDeviceWaitIdle) X(               \
-            vkCreateFence) X(vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkCreateImage) X(vkDestroyImage)     \
+    X(vkEndCommandBuffer)                                                                                                  \
+    X(vkResetCommandBuffer) X(vkQueueSubmit) X(vkQueueWaitIdle) X(vkDeviceWaitIdle) X(vkCreateFence) X(                    \
+            vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkCreateImage) X(vkDestroyImage)                      \
             X(vkGetImageMemoryRequirements) X(vkAllocateMemory) X(vkFreeMemory) X(vkBindImageMemory) X(                    \
                     vkCreateImageView) X(vkDestroyImageView) X(vkCreateBuffer) X(vkDestroyBuffer)                          \
                     X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkMapMemory) X(vkCreateBufferView) X(         \
@@ -234,6 +235,9 @@ static struct {
 static int sNdefer;
 
 static uint32_t sUploads[2];
+static struct {
+    uint64_t passes, barriers, submits, sets;
+} sCount; /* the shutdown's report */
 static char sDescribe[256], sGpuInfo[192];
 static uint32_t sUboAlign;
 
@@ -345,6 +349,7 @@ static void run_deferred(void) {
 /* ------------------------------------------------------------------------------------------------ submissions */
 
 static void pass_end(void);
+static void queries_reset(void);
 
 static void frame_begin(void) {
     VFrame *f = &sFrame[sSlot];
@@ -364,6 +369,7 @@ static void frame_begin(void) {
     sBoundPipe = VK_NULL_HANDLE;
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(f->cmd, &bi);
+    queries_reset();
 }
 
 /* Submits the slot's commands (waiting for the acquired swapchain image and signalling `done` when presenting) and
@@ -384,6 +390,7 @@ static void submit(int wait) {
         si.pSignalSemaphores = &f->done;
     }
     vkQueueSubmit(sQueue, 1, &si, f->fence);
+    sCount.submits++;
     if (wait) {
         vkWaitForFences(sDev, 1, &f->fence, VK_TRUE, UINT64_MAX);
         sDone = f->serial;
@@ -455,6 +462,7 @@ static void barrier(VTex *t, VkImageLayout to) {
     }
     layout_barrier(t->img, aspect(t->fmt), t->layout, to);
     t->layout = to;
+    sCount.barriers++;
 }
 
 static void free_image(uint64_t a, uint64_t b) {
@@ -910,6 +918,7 @@ static void pass_begin(void) {
     bi.renderArea.extent.width = sPass.w;
     bi.renderArea.extent.height = sPass.h;
     vkCmdBeginRenderPass(cmd(), &bi, VK_SUBPASS_CONTENTS_INLINE);
+    sCount.passes++;
     sPass.active = 1;
     sPass.c = sWantC;
     sPass.z = sWantZ;
@@ -1220,10 +1229,11 @@ static void cache_start(void) {
 
 /* ------------------------------------------------------------------------------------------------ draws */
 
-/* The texture a slot reads now: the bound one, or a stand-in (none bound, or it is the target being drawn). */
+/* The texture a slot reads now: the bound one, or a stand-in (none bound, the program does not read the slot, or it
+   is the target being drawn), so that a slot the program ignores never costs a layout change. */
 static GpuTex slot_tex(int k) {
     GpuTex t = sBound[k];
-    if (t == 0 || !sTex[t].used || t == sWantC || t == sWantZ) {
+    if (t == 0 || !sTex[t].used || t == sWantC || t == sWantZ || !(sProg[sProgId].desc->slots >> k & 1)) {
         return sSlotKind[k] == 1 ? sDummyU : sDummyF;
     }
     return t;
@@ -1277,6 +1287,7 @@ static void bindings_ready(void) {
         ai.descriptorSetCount = 1;
         ai.pSetLayouts = &sSetLayout;
         vkAllocateDescriptorSets(sDev, &ai, &sSet);
+        sCount.sets++;
         sFrame[sSlot].sets++;
         memset(w, 0, sizeof w);
         bi.buffer = sFrame[sSlot].ubo;
@@ -1457,7 +1468,7 @@ static struct {
     VkQueryPool pool;
     int n, open;    /* queries; the one begun last (GL's end names none) */
     uint8_t *stamp; /* per query: 1 a stamp, 0 a span */
-    uint8_t *dirty; /* per query: used since its last reset */
+    uint8_t *dirty; /* per query: 0 reset, 1 written, 2 its result read (reset at the next command buffer) */
 } sQp[MAX_POOLS];
 static int sNqp;
 static uint32_t sTickM, sTickShift; /* ns = ticks * sTickM >> sTickShift */
@@ -1510,7 +1521,7 @@ static int vk_query_pool(int n) {
 
 /* Query q of pool p ready to be written: reset first if it was used (outside a render pass). */
 static void query_fresh(int p, int q) {
-    if (sQp[p].dirty[q]) {
+    if (sQp[p].dirty[q]) { /* (rare: a query used again before the next command buffer reset it) */
         int active = sPass.active;
         pass_end();
         vkCmdResetQueryPool(cmd(), sQp[p].pool, (uint32_t)q * 2, 2);
@@ -1519,6 +1530,26 @@ static void query_fresh(int p, int q) {
         }
     }
     sQp[p].dirty[q] = 1;
+}
+
+/* The queries whose results were read, reset at the start of a command buffer (outside any render pass), in runs. A
+   reset inside the drawing would end the render pass at every timer span. */
+static void queries_reset(void) {
+    int p, q;
+    for (p = 0; p < sNqp; p++) {
+        for (q = 0; q < sQp[p].n;) {
+            int e;
+            if (sQp[p].dirty[q] != 2) {
+                q++;
+                continue;
+            }
+            for (e = q; e < sQp[p].n && sQp[p].dirty[e] == 2; e++) {
+                sQp[p].dirty[e] = 0;
+            }
+            vkCmdResetQueryPool(cmd(), sQp[p].pool, (uint32_t)q * 2, (uint32_t)(e - q) * 2);
+            q = e;
+        }
+    }
 }
 
 static void vk_query_begin(int pool, int q) {
@@ -1549,6 +1580,7 @@ static int vk_query_result(int pool, int q, uint64_t *ns) {
         return 0;
     }
     *ns = two ? ticks_ns(r[2] - r[0]) : ticks_ns(r[0]);
+    sQp[p].dirty[q] = 2;
     return 1;
 }
 
@@ -2111,6 +2143,7 @@ static void reset(void) {
     sNqp = 0;
     sPipeCache = VK_NULL_HANDLE;
     memset(&sPipeStat, 0, sizeof sPipeStat);
+    memset(&sCount, 0, sizeof sCount);
     for (k = 0; k < MAX_PROG; k++) {
         free(sProg[k].last);
     }
@@ -2242,6 +2275,9 @@ static void vk_shutdown(void) {
     if (sDev != VK_NULL_HANDLE) {
         vkDeviceWaitIdle(sDev);
         if (sPipeStat.made + sPipeStat.warm > 0) {
+            printf("ttt: vk: %llu render passes, %llu layout changes, %llu submissions, %llu descriptor sets\n",
+                   (unsigned long long)sCount.passes, (unsigned long long)sCount.barriers,
+                   (unsigned long long)sCount.submits, (unsigned long long)sCount.sets);
             printf("ttt: vk: pipelines: %u made at start from the cache file (%u ms), %u made while drawing (%u ms)\n",
                    sPipeStat.warm, (unsigned)(sPipeStat.warmNs / 1000000), sPipeStat.made,
                    (unsigned)(sPipeStat.ns / 1000000));

@@ -72,11 +72,14 @@ program never links against the Vulkan loader.
   (`GpuUiVtx`). The window is the target (`target(0, 0)`), and its rectangles count from the top left on every
   device. OpenGL keeps ImGui's own OpenGL 3 renderer.
 
-- **Timers** (`TTT_GL_TIMER=1` / `2`) are pairs of timestamps per query, reset outside a render pass before each
-  reuse. Ticks become ns through the device's timestamp period, read from its float bits. A span runs from the top
-  of the pipe to its bottom, so it also holds the barriers around it. On an RTX 4060 a fight measured 2.31 ms of GPU
-  time per picture on Vulkan against 1.93 ms on GL (2.94 ms with the first, conservative barriers); the rest is
-  mostly in draw calls.
+- **Timers** (`TTT_GL_TIMER=1` / `2`) are pairs of timestamps per query. A query whose result was read is reset at
+  the start of the next command buffer, outside any render pass; resetting inside the drawing would end the render
+  pass at every span and measure that. Ticks become ns through the device's timestamp period, read from its float
+  bits. On an RTX 4060 a fight measured 1.96 ms of GPU time per picture on Vulkan against 1.93 ms on GL.
+- **Slots**: a program's slot mask (`GpuProgram.slots`, from the samplers its shaders declare) says which slots it
+  reads; the others get a stand-in, so a stale binding never costs a layout change. The exit report counts render
+  passes, layout changes, submissions and descriptor sets (`ttt: vk: ...`): a fight has about 70 render passes per
+  picture, half ended by texture uploads (copies happen outside render passes), half by target changes.
 
 Not on Vulkan yet: `TTT_GS_TEXCHECK`'s samples query.
 

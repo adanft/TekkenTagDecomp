@@ -13,6 +13,7 @@ Usage: python3 port/tools/shaders.py           writes the header when a source c
 """
 
 import hashlib
+import re
 import shutil
 import subprocess
 import sys
@@ -255,6 +256,15 @@ def c_words(words):
     return "\n".join(rows)
 
 
+def slot_mask(prog):
+    """The slots a program's shaders read (their SLOT(U_X) samplers)."""
+    _, _, vs, fs, _, _, _ = prog
+    names = set()
+    for part in [vs, *fs]:
+        names |= set(re.findall(r"SLOT\((U_\w+)\)", (SRC / part).read_text()))
+    return sum(1 << SLOTS.index(n) for n in names)
+
+
 def inputs_hash():
     h = hashlib.sha256(GENERATOR.read_bytes())
     for p in sorted(SRC.iterdir()):
@@ -331,7 +341,8 @@ def generate():
         out.append(
             f'    {{"{pid[4:].lower()}", k_{p}_gl_vert, k_{p}_gl_frag, k_{p}_vk_vert, '
             f"sizeof k_{p}_vk_vert / 4, k_{p}_vk_frag, sizeof k_{p}_vk_frag / 4, sizeof(Hw{params}P), "
-            f"kHw{params}Members, sizeof kHw{params}Members / sizeof kHw{params}Members[0], {vertex}, {int(dual)}}},"
+            f"kHw{params}Members, sizeof kHw{params}Members / sizeof kHw{params}Members[0], {vertex}, {int(dual)}, "
+            f"0x{slot_mask(prog):X}u}},"
         )
     out.append("};")
     out.append("")
