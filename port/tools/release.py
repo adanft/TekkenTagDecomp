@@ -65,7 +65,8 @@ DOCS = ("install.md", "settings.md", "input.md", "video.md", "sound.md", "netpla
 # The vendored code's licences (port/release/LICENSES.txt lists what each is used for).
 LICENSES = {"imgui.txt": "third_party/imgui/LICENSE.txt", "pl_mpeg2.txt": "third_party/pl_mpeg2/LICENSE",
             "stb.txt": "third_party/stb/LICENSE", "xxhash.txt": "third_party/xxhash/LICENSE",
-            "tweetnacl.txt": "third_party/tweetnacl/LICENSE", "newlib.txt": "third_party/newlib_libm/COPYING.NEWLIB"}
+            "tweetnacl.txt": "third_party/tweetnacl/LICENSE", "newlib.txt": "third_party/newlib_libm/COPYING.NEWLIB",
+            "vulkan-headers.txt": "third_party/vulkan-headers/LICENSE.md"}
 # The port's own code (the repository's LICENSE), bundled beside the vendored code's licences.
 PORT_LICENSE = "ttt.txt"
 PORT_LICENSE_NOTE = ("\nThe port's own code (the programs' platform layer, the matchmaking server and\n"

@@ -10,6 +10,7 @@ The programs include code from these projects. Each licence is in this folder.
   xxHash                          BSD 2-clause                xxhash.txt                  ttt (state hashes)
   TweetNaCl (Ed25519)             public domain               tweetnacl.txt               ttt, ttt-sign
   newlib libm (fdlibm)            BSD-style (see file)        newlib.txt                  ttt (the PS2's maths library)
+  Vulkan-Headers                  Apache-2.0 or MIT           vulkan-headers.txt          ttt (the Vulkan renderer)
 {windows_rows}
 SDL 3 is not part of this release: the program loads the SDL 3 library
 installed on the system ({sdl}) when it opens its window.

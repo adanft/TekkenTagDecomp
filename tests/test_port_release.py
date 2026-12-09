@@ -38,6 +38,7 @@ WINDOWS_ALLOWED = re.compile(r"(ttt\.exe|SDL3\.dll|ttt\.exe\.syms|ttt-server\.ex
 LINUX_REQUIRED = {"ttt", "ttt.syms", "ttt-server", "ttt-sign", "README.txt", "VERSION.txt", "CHANGELOG.txt",
                   "lang/en.json", "lang/es.json", "LICENSES/README.txt", "LICENSES/imgui.txt", "LICENSES/pl_mpeg2.txt",
                   "LICENSES/stb.txt", "LICENSES/xxhash.txt", "LICENSES/tweetnacl.txt", "LICENSES/newlib.txt",
+                  "LICENSES/vulkan-headers.txt",
                   "docs/install.md", "docs/netplay.md", "docs/matchmaking.md"}
 WINDOWS_REQUIRED = ({n for n in LINUX_REQUIRED if n not in ("ttt", "ttt.syms", "ttt-server", "ttt-sign")} |
                     {"ttt.exe", "ttt.exe.syms", "ttt-server.exe", "ttt-sign.exe", "LICENSES/mingw-w64-runtime.txt"})
