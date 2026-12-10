@@ -133,7 +133,7 @@ VK_DEVICE(X)
 
 /* ------------------------------------------------------------------------------------------------ limits */
 
-#define FRAMES        2 /* command buffers in flight */
+#define FRAMES        3 /* command buffers in flight (a picture is two: its GS work, then the window's) */
 #define MAX_TEX       4096
 #define MAX_BUF       16
 #define MAX_FB        64
@@ -145,6 +145,11 @@ VK_DEVICE(X)
 #define STAGING_BYTES (32u << 20)
 #define MAX_SWAP      8
 #define MAX_DEFER     512
+
+/* The stages that touch a swapchain image (the picture's blit and clear, the overlay): those wait for its
+   acquisition. Only the window's commands are in that submission (acquire() submits the GS work before), so the
+   GPU runs a picture's targets without waiting for the display to free an image. */
+#define SWAP_STAGES (VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT)
 
 /* ------------------------------------------------------------------------------------------------ state */
 
@@ -306,9 +311,19 @@ static struct {
 static int sNdefer;
 
 static uint32_t sUploads[2];
+/* The shutdown's report; the window thread's waits (ns): for a frame slot, a read back, a swapchain image, the
+   queue's present. */
 static struct {
     uint64_t passes, barriers, submits, sets;
-} sCount; /* the shutdown's report */
+    uint64_t slotNs, readNs, acquireNs, presentNs;
+} sCount;
+
+static uint64_t now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
 static char sDescribe[256], sGpuInfo[192];
 static uint32_t sUboAlign;
 
@@ -425,7 +440,9 @@ static void queries_reset(void);
 static void frame_begin(void) {
     VFrame *f = &sFrame[sSlot];
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    uint64_t t0 = now_ns();
     vkWaitForFences(sDev, 1, &f->fence, VK_TRUE, UINT64_MAX);
+    sCount.slotNs += now_ns() - t0;
     if (f->serial > sDone) {
         sDone = f->serial;
     }
@@ -448,7 +465,7 @@ static void frame_begin(void) {
 static void submit(int wait) {
     VFrame *f = &sFrame[sSlot];
     VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
-    VkPipelineStageFlags stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    VkPipelineStageFlags stage = SWAP_STAGES;
     pass_end();
     vkEndCommandBuffer(f->cmd);
     si.commandBufferCount = 1;
@@ -463,7 +480,9 @@ static void submit(int wait) {
     vkQueueSubmit(sQueue, 1, &si, f->fence);
     sCount.submits++;
     if (wait) {
+        uint64_t t0 = now_ns();
         vkWaitForFences(sDev, 1, &f->fence, VK_TRUE, UINT64_MAX);
+        sCount.readNs += now_ns() - t0;
         sDone = f->serial;
     }
     sSerial++;
@@ -512,11 +531,15 @@ static void layout_use(VkImageLayout l, VkPipelineStageFlags *stage, VkAccessFla
     }
 }
 
-static void layout_barrier(VkImage img, VkImageAspectFlags asp, VkImageLayout from, VkImageLayout to) {
+/* A change of an image's layout: from -> to; swap: a swapchain image (from UNDEFINED: just acquired). */
+static void layout_barrier(VkImage img, VkImageAspectFlags asp, VkImageLayout from, VkImageLayout to, int swap) {
     VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     VkPipelineStageFlags src, dst;
     layout_use(from, &src, &b.srcAccessMask);
     layout_use(to, &dst, &b.dstAccessMask);
+    if (swap && from == VK_IMAGE_LAYOUT_UNDEFINED) {
+        src = SWAP_STAGES; /* a swapchain image just acquired: after the semaphore's wait at those stages */
+    }
     b.oldLayout = from;
     b.newLayout = to;
     b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -546,7 +569,7 @@ static void barrier(VTex *t, VkImageLayout to) {
         }
         return;
     }
-    layout_barrier(t->img, aspect(t->fmt), t->layout, to);
+    layout_barrier(t->img, aspect(t->fmt), t->layout, to, 0);
     t->layout = to;
     sCount.barriers++;
 }
@@ -1085,12 +1108,6 @@ static void pipe_key(uint64_t key[2], int prog, int topology, int rpClass, const
              (uint64_t)tail << 32;
 }
 
-static uint64_t now_ns(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
-}
-
 static struct {
     uint32_t made, warm;
     uint64_t ns, warmNs;
@@ -1453,14 +1470,34 @@ static uint32_t params_ready(void) {
     return at;
 }
 
+/* Drawing into the window needs its swapchain image, acquired before anything is recorded for the draw (acquiring
+   submits what was recorded and starts a new slot: parameters and descriptor sets of the old one are gone). 0: no
+   image now (minimised): the draw is skipped. */
+static int window_ready(void) {
+    return sWantC || sWantZ || sFrame[sSlot].presenting || acquire();
+}
+
 static void vk_draw(int topology, uint32_t first, uint32_t count) {
     VkPipeline pipe;
     uint32_t off;
     VkRect2D sc;
-    off = params_ready();
-    bindings_ready();
+    if (!window_ready()) {
+        return;
+    }
+    {
+        uint64_t serial = sSerial;
+        off = params_ready();
+        bindings_ready();
+        if (sSerial != serial) { /* a slot filled up and was submitted: the parameters again, in the new one */
+            off = params_ready();
+            bindings_ready();
+        }
+    }
     if (!sPass.active) {
         pass_begin();
+        if (!sPass.active) {
+            return;
+        }
     }
     pipe = pipeline(topology);
     if (pipe == VK_NULL_HANDLE) {
@@ -1521,6 +1558,9 @@ static void vk_draw(int topology, uint32_t first, uint32_t count) {
 static void vk_clear(const uint32_t rgbaBits[4]) {
     VkClearAttachment a;
     VkClearRect r;
+    if (!window_ready()) {
+        return;
+    }
     if (!sPass.active) {
         pass_begin();
     }
@@ -1822,7 +1862,7 @@ static int swap_create(int w, int h) {
 }
 
 static void swap_image_barrier(VkImage img, VkImageLayout from, VkImageLayout to) {
-    layout_barrier(img, VK_IMAGE_ASPECT_COLOR_BIT, from, to);
+    layout_barrier(img, VK_IMAGE_ASPECT_COLOR_BIT, from, to, 1);
 }
 
 /* This frame's swapchain image, acquired once (the swapchain made again for a new window size). 0: none now
@@ -1830,6 +1870,7 @@ static void swap_image_barrier(VkImage img, VkImageLayout from, VkImageLayout to
 static int acquire(void) {
     VFrame *f = &sFrame[sSlot];
     VkResult r;
+    uint64_t t0;
     int ww = 0, wh = 0;
     if (f->presenting) {
         return 1;
@@ -1842,7 +1883,11 @@ static int acquire(void) {
             return 0;
         }
     }
+    submit(0); /* the picture's GS work, which does not wait for the image */
+    f = &sFrame[sSlot];
+    t0 = now_ns();
     r = vkAcquireNextImageKHR(sDev, sSwap, UINT64_MAX, f->acquired, VK_NULL_HANDLE, &sSwapIndex);
+    sCount.acquireNs += now_ns() - t0;
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
         sSwapStale = 1;
         return 0;
@@ -1971,7 +2016,11 @@ static void vk_swap(void) {
     pi.swapchainCount = 1;
     pi.pSwapchains = &sSwap;
     pi.pImageIndices = &index;
-    r = vkQueuePresentKHR(sQueue, &pi);
+    {
+        uint64_t t0 = now_ns();
+        r = vkQueuePresentKHR(sQueue, &pi);
+        sCount.presentNs += now_ns() - t0;
+    }
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) {
         sSwapStale = 1;
     }
@@ -2495,6 +2544,10 @@ static void vk_shutdown(void) {
             printf("ttt: vk: %llu render passes, %llu layout changes, %llu submissions, %llu descriptor sets\n",
                    (unsigned long long)sCount.passes, (unsigned long long)sCount.barriers,
                    (unsigned long long)sCount.submits, (unsigned long long)sCount.sets);
+            printf("ttt: vk: the window thread waited %u ms for frame slots (the GPU behind), %u ms for read backs, %u "
+                   "ms for swapchain images, %u ms in presents\n",
+                   (unsigned)(sCount.slotNs / 1000000), (unsigned)(sCount.readNs / 1000000),
+                   (unsigned)(sCount.acquireNs / 1000000), (unsigned)(sCount.presentNs / 1000000));
             printf("ttt: vk: pipelines: %u made at start from the cache file (%u ms), %u made while drawing (%u ms)\n",
                    sPipeStat.warm, (unsigned)(sPipeStat.warmNs / 1000000), sPipeStat.made,
                    (unsigned)(sPipeStat.ns / 1000000));

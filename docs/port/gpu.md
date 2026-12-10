@@ -49,9 +49,12 @@ dual-source blending and logic ops. It prefers a discrete GPU; `TTT_VK_DEVICE=<n
 `TTT_VK_VALIDATE=1` turns on the Khronos validation layer when it is installed. Vulkan is loaded through SDL 3; the
 program never links against the Vulkan loader.
 
-- **Commands** go into one command buffer per frame slot, with two in flight. A slot is submitted at the swap, at a
-  read back (which waits for it), and when its parameter ring or descriptor pool fills. The command buffer's bindings
-  (pipeline, descriptor set, vertex buffer, viewport, scissor, depth state) are recorded only when they change.
+- **Commands** go into one command buffer per frame slot, with three in flight. A picture is two submissions: its GS
+  work, submitted when the window's swapchain image is acquired, then the window's commands (the blit, the overlay),
+  the only ones that wait for that image. So the GPU runs a picture's targets without waiting for the display, and
+  the window thread does not block in the swap. A slot is also submitted at a read back (which waits for it) and when
+  its parameter ring or descriptor pool fills. The command buffer's bindings (pipeline, descriptor set, vertex buffer,
+  viewport, scissor, depth state) are recorded only when they change.
 - **Targets** are render passes. One begins at the first draw or clear and ends when the images are needed outside
   it. Images track their layout; a layout change waits only for the stages and accesses of the old layout and holds
   back only those of the new one, and each render pass depends on the attachment writes of earlier passes.
@@ -89,7 +92,8 @@ program never links against the Vulkan loader.
   reads; the others get a stand-in, so a stale binding never costs a layout change. The exit report counts render
   passes, layout changes, submissions and descriptor sets (`ttt: vk: ...`): a fight has about 70 render passes per
   picture, half ended by texture uploads (copies happen outside render passes), half by target changes. An upload
-  leaves its image ready for more uploads; the next use changes the layout.
+  leaves its image ready for more uploads; the next use changes the layout. It also says how long the window thread
+  waited: for a frame slot (the GPU behind), a read back, a swapchain image and in presents.
 
 Not on Vulkan yet: `TTT_GS_TEXCHECK`'s samples query.
 
