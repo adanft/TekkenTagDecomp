@@ -57,6 +57,7 @@ GAME_CFLAGS = ["-m32", "-std=gnu89", "-O2", "-g", "-fno-strict-aliasing", "-ffp-
 # and results would travel in other registers (x87 st0 against eax) between the two. No stack protector: a state
 # (plat_state.c) keeps the port's frames on the EE stack, and a fresh process has another canary.
 PORT_CFLAGS = ["-m32", "-std=gnu99", "-O2", "-g", "-fno-pic", "-fno-strict-aliasing", "-ffp-contract=off", "-w",
+               "-Werror=implicit-function-declaration",  # (else a missing declaration links to a run-time stub)
                "-fno-stack-protector", "-fno-builtin", "-msoft-float", "-mno-sse", "-mno-mmx", "-malign-double", "-Iinclude", "-Iport/include",
                "-Iport/src", "-Ibuild/gen", "-Ithird_party/vulkan-headers/include"]  # build/gen: shaders.py
 
