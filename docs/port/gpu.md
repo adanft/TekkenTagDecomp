@@ -53,8 +53,12 @@ program never links against the Vulkan loader.
   work, submitted when the window's swapchain image is acquired, then the window's commands (the blit, the overlay),
   the only ones that wait for that image. So the GPU runs a picture's targets without waiting for the display, and
   the window thread does not block in the swap. A slot is also submitted at a read back (which waits for it) and when
-  its parameter ring or descriptor pool fills. The command buffer's bindings (pipeline, descriptor set, vertex buffer,
-  viewport, scissor, depth state) are recorded only when they change.
+  its parameter ring or descriptor pool fills. The submissions and presents themselves happen on a thread of their
+  own, in order: `vkQueueSubmit` took about 5 ms a call on Intel's Windows driver (6 s of a fight), time in which the
+  window thread carried out no GS command, and GL's drivers submit on a thread of their own too. On an Intel UHD 770
+  that took the fight from 1465-1476 game frames of 1504 to 1497-1501 (GL: 1503). `TTT_VK_THREAD=0` submits on the
+  window thread. The command buffer's bindings (pipeline, descriptor set, vertex buffer, viewport, scissor, depth
+  state) are recorded only when they change.
 - **Targets** are render passes. One begins at the first draw or clear and ends when the images are needed outside
   it. Images track their layout; a layout change waits only for the stages and accesses of the old layout and holds
   back only those of the new one, and each render pass depends on the attachment writes of earlier passes.

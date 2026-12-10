@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <pthread.h>
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan_core.h>
 #include "gpu.h"
@@ -315,7 +316,7 @@ static uint32_t sUploads[2];
    queue's present. */
 static struct {
     uint64_t passes, barriers, submits, sets;
-    uint64_t slotNs, readNs, acquireNs, presentNs;
+    uint64_t slotNs, readNs, acquireNs, presentNs, submitNs, submitWinNs;
 } sCount;
 
 static uint64_t now_ns(void) {
@@ -404,10 +405,12 @@ static VkCommandBuffer cmd(void) {
     return sFrame[sSlot].cmd;
 }
 
+static void device_idle(void);
+
 /* Done with a resource once the GPU finishes the current submission. */
 static void defer(void (*fn)(uint64_t, uint64_t), uint64_t a, uint64_t b) {
     if (sNdefer == MAX_DEFER) {
-        vkDeviceWaitIdle(sDev);
+        device_idle();
         while (sNdefer > 0) {
             sNdefer--;
             sDefer[sNdefer].fn(sDefer[sNdefer].a, sDefer[sNdefer].b);
@@ -460,24 +463,142 @@ static void frame_begin(void) {
     queries_reset();
 }
 
-/* Submits the slot's commands (waiting for the acquired swapchain image and signalling `done` when presenting) and
-   moves to the next slot. wait: until the GPU has run them. */
-static void submit(int wait) {
-    VFrame *f = &sFrame[sSlot];
+/* ------------------------------------------------------------------------------------------------ the submission
+   thread. vkQueueSubmit can take milliseconds in a driver (about 5 ms a call on Intel's Windows driver, 6 s of a
+   fight), during which the window thread would carry out no GS command; GL's drivers submit on a thread of their
+   own. So the window thread records and hands each submission (and the present that follows it) to this thread,
+   which makes them in order. The window thread still waits for a frame slot's fence before reusing the slot
+   (a fence not submitted yet is waited for until it is). TTT_VK_THREAD=0: the window thread submits itself. The
+   queue and the swapchain are used under sSubLock / sSwapLock; vkDeviceWaitIdle only once the thread is idle
+   (device_idle). */
+typedef struct {
+    VkCommandBuffer cmd;
+    VkFence fence;
+    VkSemaphore wait, signal; /* writing a swapchain image: its acquisition, the commands' end (else null) */
+    int present;              /* then present the image */
+    uint32_t image;
+} SubJob;
+#define SUB_JOBS 8 /* (at most FRAMES are ever queued: a slot is reused only once its fence is signalled) */
+static SubJob sJob[SUB_JOBS];
+static int sJobHead, sJobTail, sJobBusy, sSubOn, sSubStop;
+static pthread_t sSubThread;
+static pthread_mutex_t sSubLock = PTHREAD_MUTEX_INITIALIZER, sSwapLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t sSubWake = PTHREAD_COND_INITIALIZER, sSubIdle = PTHREAD_COND_INITIALIZER;
+
+static void run_job(const SubJob *j) {
     VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
     VkPipelineStageFlags stage = SWAP_STAGES;
-    pass_end();
-    vkEndCommandBuffer(f->cmd);
+    uint64_t t0 = now_ns();
     si.commandBufferCount = 1;
-    si.pCommandBuffers = &f->cmd;
-    if (f->presenting) {
+    si.pCommandBuffers = &j->cmd;
+    if (j->wait != VK_NULL_HANDLE) {
         si.waitSemaphoreCount = 1;
-        si.pWaitSemaphores = &f->acquired;
+        si.pWaitSemaphores = &j->wait;
         si.pWaitDstStageMask = &stage;
         si.signalSemaphoreCount = 1;
-        si.pSignalSemaphores = &f->done;
+        si.pSignalSemaphores = &j->signal;
     }
-    vkQueueSubmit(sQueue, 1, &si, f->fence);
+    vkQueueSubmit(sQueue, 1, &si, j->fence);
+    *(j->wait != VK_NULL_HANDLE ? &sCount.submitWinNs : &sCount.submitNs) += now_ns() - t0;
+    if (j->present) {
+        VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+        VkResult r;
+        pi.waitSemaphoreCount = 1;
+        pi.pWaitSemaphores = &j->signal;
+        pi.swapchainCount = 1;
+        pi.pSwapchains = &sSwap;
+        pi.pImageIndices = &j->image;
+        t0 = now_ns();
+        pthread_mutex_lock(&sSwapLock);
+        r = vkQueuePresentKHR(sQueue, &pi);
+        pthread_mutex_unlock(&sSwapLock);
+        sCount.presentNs += now_ns() - t0;
+        if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) {
+            __atomic_store_n(&sSwapStale, 1, __ATOMIC_RELAXED);
+        }
+    }
+}
+
+static void *sub_main(void *arg) {
+    (void)arg;
+    pthread_mutex_lock(&sSubLock);
+    for (;;) {
+        SubJob j;
+        while (sJobHead == sJobTail && !sSubStop) {
+            pthread_cond_wait(&sSubWake, &sSubLock);
+        }
+        if (sJobHead == sJobTail) {
+            break; /* (stopping, and nothing left) */
+        }
+        j = sJob[sJobTail % SUB_JOBS];
+        sJobBusy = 1;
+        pthread_mutex_unlock(&sSubLock);
+        run_job(&j);
+        pthread_mutex_lock(&sSubLock);
+        sJobTail++;
+        sJobBusy = 0;
+        pthread_cond_broadcast(&sSubIdle);
+    }
+    pthread_mutex_unlock(&sSubLock);
+    return NULL;
+}
+
+static void sub_push(const SubJob *j) {
+    if (!sSubOn) {
+        run_job(j);
+        return;
+    }
+    pthread_mutex_lock(&sSubLock);
+    sJob[sJobHead % SUB_JOBS] = *j;
+    sJobHead++;
+    pthread_cond_signal(&sSubWake);
+    pthread_mutex_unlock(&sSubLock);
+}
+
+/* The GPU idle, with nothing left for the submission thread (before destroying what submissions may use). */
+static void device_idle(void) {
+    pthread_mutex_lock(&sSubLock);
+    while (sJobHead != sJobTail || sJobBusy) {
+        pthread_cond_wait(&sSubIdle, &sSubLock);
+    }
+    vkDeviceWaitIdle(sDev);
+    pthread_mutex_unlock(&sSubLock);
+}
+
+static void sub_start(void) {
+    const char *e = getenv("TTT_VK_THREAD");
+    sJobHead = sJobTail = sJobBusy = sSubStop = 0;
+    sSubOn = (e == NULL || strcmp(e, "0") != 0) && pthread_create(&sSubThread, NULL, sub_main, NULL) == 0;
+}
+
+static void sub_stop(void) {
+    if (sSubOn) {
+        pthread_mutex_lock(&sSubLock);
+        sSubStop = 1;
+        pthread_cond_signal(&sSubWake);
+        pthread_mutex_unlock(&sSubLock);
+        pthread_join(sSubThread, NULL);
+        sSubOn = 0;
+    }
+}
+
+/* Submits the slot's commands (waiting for the acquired swapchain image and signalling `done` when presenting, then
+   presenting it when `present`) and moves to the next slot. wait: until the GPU has run them. */
+static void submit_present(int wait, int present) {
+    VFrame *f = &sFrame[sSlot];
+    SubJob j;
+    pass_end();
+    vkEndCommandBuffer(f->cmd);
+    memset(&j, 0, sizeof j);
+    j.cmd = f->cmd;
+    j.fence = f->fence;
+    if (f->presenting) {
+        j.present = present;
+        j.wait = f->acquired;
+        j.signal = f->done;
+        j.image = sSwapIndex;
+    }
+    sub_push(&j);
     sCount.submits++;
     if (wait) {
         uint64_t t0 = now_ns();
@@ -488,6 +609,10 @@ static void submit(int wait) {
     sSerial++;
     sSlot = (sSlot + 1) % FRAMES;
     frame_begin();
+}
+
+static void submit(int wait) {
+    submit_present(wait, 0);
 }
 
 /* ------------------------------------------------------------------------------------------------ images */
@@ -846,7 +971,7 @@ static void *vk_buf_map(GpuBuf i, size_t at, size_t bytes, int fresh) {
             if (v->lastUse[k] == sSerial) {
                 submit(1);
             } else {
-                vkDeviceWaitIdle(sDev);
+                device_idle();
                 sDone = sSerial - 1;
             }
         }
@@ -1605,7 +1730,7 @@ static void vk_read(GpuTex i, int x, int y, int w, int h, void *out) {
     VkBufferImageCopy r;
     if (bytes > sReadBytes) {
         if (sReadBuf != VK_NULL_HANDLE) {
-            vkDeviceWaitIdle(sDev);
+            device_idle();
             vkDestroyBuffer(sDev, sReadBuf, NULL);
             vkFreeMemory(sDev, sReadMem, NULL);
         }
@@ -1785,7 +1910,7 @@ static void swap_views_destroy(void) {
 
 static void swap_destroy(void) {
     if (sSwap != VK_NULL_HANDLE) {
-        vkDeviceWaitIdle(sDev);
+        device_idle();
         swap_views_destroy();
         vkDestroySwapchainKHR(sDev, sSwap, NULL);
         sSwap = VK_NULL_HANDLE;
@@ -1824,7 +1949,7 @@ static int swap_create(int w, int h) {
     si.presentMode = sPresentMode;
     si.clipped = VK_TRUE;
     si.oldSwapchain = old;
-    vkDeviceWaitIdle(sDev);
+    device_idle();
     swap_views_destroy();
     if (vkCreateSwapchainKHR(sDev, &si, NULL, &sSwap) != VK_SUCCESS) {
         sSwap = VK_NULL_HANDLE;
@@ -1859,7 +1984,7 @@ static int swap_create(int w, int h) {
             sSwapLayout[i] = VK_IMAGE_LAYOUT_UNDEFINED;
         }
     }
-    sSwapStale = 0;
+    __atomic_store_n(&sSwapStale, 0, __ATOMIC_RELAXED);
     return 1;
 }
 
@@ -1880,7 +2005,8 @@ static int acquire(void) {
     if (sIn->windowSize != NULL) {
         sIn->windowSize(&ww, &wh);
     }
-    if (sSwap == VK_NULL_HANDLE || sSwapStale || ww != sSwapAskW || wh != sSwapAskH) {
+    if (sSwap == VK_NULL_HANDLE || __atomic_load_n(&sSwapStale, __ATOMIC_RELAXED) || ww != sSwapAskW ||
+        wh != sSwapAskH) {
         if (!swap_create(ww, wh)) {
             return 0;
         }
@@ -1888,16 +2014,18 @@ static int acquire(void) {
     submit(0); /* the picture's GS work, which does not wait for the image */
     f = &sFrame[sSlot];
     t0 = now_ns();
+    pthread_mutex_lock(&sSwapLock); /* (the submission thread presents with the swapchain) */
     r = vkAcquireNextImageKHR(sDev, sSwap, UINT64_MAX, f->acquired, VK_NULL_HANDLE, &sSwapIndex);
+    pthread_mutex_unlock(&sSwapLock);
     sCount.acquireNs += now_ns() - t0;
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
-        sSwapStale = 1;
+        __atomic_store_n(&sSwapStale, 1, __ATOMIC_RELAXED);
         return 0;
     }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
         return 0;
     }
-    sSwapStale = r == VK_SUBOPTIMAL_KHR;
+    __atomic_store_n(&sSwapStale, r == VK_SUBOPTIMAL_KHR, __ATOMIC_RELAXED);
     f->presenting = 1;
     sSwapLayout[sSwapIndex] = VK_IMAGE_LAYOUT_UNDEFINED;
     return 1;
@@ -1958,7 +2086,7 @@ static int vk_read_window(uint8_t *rgba, int w, int h) {
     h = h < (int)sSwapH ? h : (int)sSwapH;
     if (bytes > sReadBytes) {
         if (sReadBuf != VK_NULL_HANDLE) {
-            vkDeviceWaitIdle(sDev);
+            device_idle();
             vkDestroyBuffer(sDev, sReadBuf, NULL);
             vkFreeMemory(sDev, sReadMem, NULL);
         }
@@ -1997,16 +2125,12 @@ static void cache_save_when_quiet(void) {
 
 static void vk_swap(void) {
     VFrame *f = &sFrame[sSlot];
-    VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
-    VkSemaphore done = f->done;
     int presenting = f->presenting;
-    uint32_t index = sSwapIndex;
-    VkResult r;
     pass_end();
     if (presenting) {
         swap_layout(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     }
-    submit(sWindowOut != NULL);
+    submit_present(sWindowOut != NULL, 1);
     if (sWindowOut != NULL) { /* readWindow: the swapchain's B G R A (or R G B A) as R G B A */
         int x, y, bgra = sSwapFmt == VK_FORMAT_B8G8R8A8_UNORM;
         for (y = 0; y < sWindowH; y++) {
@@ -2022,23 +2146,9 @@ static void vk_swap(void) {
         sWindowOut = NULL;
     }
     f->presenting = 0;
-    if (!presenting) {
-        return;
+    if (presenting) {
+        cache_save_when_quiet(); /* (after the picture is queued) */
     }
-    pi.waitSemaphoreCount = 1;
-    pi.pWaitSemaphores = &done;
-    pi.swapchainCount = 1;
-    pi.pSwapchains = &sSwap;
-    pi.pImageIndices = &index;
-    {
-        uint64_t t0 = now_ns();
-        r = vkQueuePresentKHR(sQueue, &pi);
-        sCount.presentNs += now_ns() - t0;
-    }
-    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) {
-        sSwapStale = 1;
-    }
-    cache_save_when_quiet(); /* (after the picture is queued) */
 }
 
 /* ------------------------------------------------------------------------------------------------ start */
@@ -2344,7 +2454,7 @@ static int vk_vsync(int want) {
     VkPresentModeKHR mode = pick_mode(want, &exact);
     if (mode != sPresentMode) {
         sPresentMode = mode;
-        sSwapStale = 1;
+        __atomic_store_n(&sSwapStale, 1, __ATOMIC_RELAXED);
     }
     return exact;
 }
@@ -2508,6 +2618,7 @@ static int vk_init(const GpuInit *in, char *why, int whylen) {
     if (!pick_device(why, whylen) || !make_device(why, whylen)) {
         return 0;
     }
+    sub_start();
     tick_scale();
     sUboAlign = (uint32_t)sProps.limits.minUniformBufferOffsetAlignment;
     sUboAlign = sUboAlign < 16 ? 16 : sUboAlign;
@@ -2554,21 +2665,24 @@ static int vk_init(const GpuInit *in, char *why, int whylen) {
 
 static void vk_shutdown(void) {
     if (sDev != VK_NULL_HANDLE) {
-        vkDeviceWaitIdle(sDev);
+        device_idle();
         if (sPipeStat.made + sPipeStat.warm > 0) {
             printf("ttt: vk: %llu render passes, %llu layout changes, %llu submissions, %llu descriptor sets\n",
                    (unsigned long long)sCount.passes, (unsigned long long)sCount.barriers,
                    (unsigned long long)sCount.submits, (unsigned long long)sCount.sets);
             printf("ttt: vk: the window thread waited %u ms for frame slots (the GPU behind), %u ms for read backs, %u "
-                   "ms for swapchain images, %u ms in presents\n",
+                   "ms for swapchain images; %u ms in presents, %u ms in submissions (%u ms in the window's), on %s\n",
                    (unsigned)(sCount.slotNs / 1000000), (unsigned)(sCount.readNs / 1000000),
-                   (unsigned)(sCount.acquireNs / 1000000), (unsigned)(sCount.presentNs / 1000000));
+                   (unsigned)(sCount.acquireNs / 1000000), (unsigned)(sCount.presentNs / 1000000),
+                   (unsigned)((sCount.submitNs + sCount.submitWinNs) / 1000000),
+                   (unsigned)(sCount.submitWinNs / 1000000), sSubOn ? "the submission thread" : "the window thread");
             printf("ttt: vk: pipelines: %u made at start from the cache file (%u ms), %u made while drawing (%u ms)\n",
                    sPipeStat.warm, (unsigned)(sPipeStat.warmNs / 1000000), sPipeStat.made,
                    (unsigned)(sPipeStat.ns / 1000000));
         }
         cache_write();
     }
+    sub_stop();
     swap_destroy();
     if (sDev != VK_NULL_HANDLE) {
         vkDestroyDevice(sDev, NULL); /* (the driver frees what is left with it) */
