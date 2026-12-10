@@ -182,6 +182,9 @@ typedef struct GpuOps {
     /* The window's picture as it will be shown (asked before the swap): w x h RGBA8, top row first, in rgba once
        the swap is done (GL: at once). 1 when it will be there. For tests and comparisons (TTT_WINDOW_DUMP). */
     int (*readWindow)(uint8_t *rgba, int w, int h);
+    /* V-sync from the next picture on: 0 off, 1 on, -1 adaptive (a late picture goes out at once). 1 when the device
+       has that mode; else it keeps plain v-sync (or, for off, the closest it has). NULL: the platform sets it (GL). */
+    int (*vsync)(int want);
 } GpuOps;
 
 extern const GpuOps gGpuGl;

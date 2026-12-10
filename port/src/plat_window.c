@@ -784,7 +784,9 @@ static int sApplied[4] = {-1, -1, -1, -1}; /* vsync, scale, fullscreen, widescre
    (a 2-core PC) lost a refresh at many presents. Without the driver's support for it (swap control tear), plain v-sync. */
 static void apply_vsync(int want) {
     int interval = want == 2 ? -1 : want, ok = 0;
-    if (sGlContext != NULL) {
+    if (sVkMode) {
+        ok = gGpuVk.vsync(interval);
+    } else if (sGlContext != NULL) {
         ok = sdl.GL_SetSwapInterval(interval);
         if (!ok && interval < 0) {
             sdl.GL_SetSwapInterval(1);
@@ -1276,7 +1278,8 @@ void Port_WindowReport(void) {
         return;
     }
     if (sGlMode) {
-        printf("ttt: window: OpenGL, %u pictures shown\n", __atomic_load_n(&sShown, __ATOMIC_RELAXED));
+        printf("ttt: window: %s, %u pictures shown\n", sVkMode ? "Vulkan" : "OpenGL",
+               __atomic_load_n(&sShown, __ATOMIC_RELAXED));
     } else {
         printf("ttt: window: %u pictures handed over, %u shown\n", sSeq, __atomic_load_n(&sShown, __ATOMIC_RELAXED));
     }

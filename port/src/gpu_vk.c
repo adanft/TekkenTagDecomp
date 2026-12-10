@@ -53,7 +53,8 @@
     X(vkCreateDevice) \
     X(vkGetDeviceProcAddr) \
     X(vkDestroySurfaceKHR) \
-    X(vkEnumerateDeviceExtensionProperties)
+    X(vkEnumerateDeviceExtensionProperties) \
+    X(vkGetPhysicalDeviceFeatures2)
 #define VK_DEVICE(X) \
     X(vkDestroyDevice) \
     X(vkGetDeviceQueue) \
@@ -265,6 +266,8 @@ static uint32_t sSwapN, sSwapIndex, sSwapW, sSwapH;
 static int sSwapAskW, sSwapAskH; /* the window size the swapchain was made for (the driver may give another) */
 static VkFormat sSwapFmt;
 static VkPresentModeKHR sPresentMode;
+static VkPresentModeKHR sModes[8]; /* the surface's present modes */
+static uint32_t sNmodes;
 static int sSwapStale;
 
 /* staging and read back */
@@ -2112,10 +2115,48 @@ static int make_programs(const GpuInit *in, char *why, int whylen) {
     return 1;
 }
 
+static int has_mode(VkPresentModeKHR mode) {
+    uint32_t i;
+    for (i = 0; i < sNmodes; i++) {
+        if (sModes[i] == mode) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The present mode for v-sync `want` (0 off, 1 on, -1 adaptive); *exact: 1 when the surface has that behaviour.
+   Off: IMMEDIATE (tears, no wait), else MAILBOX (no tearing, no wait). Adaptive: FIFO_RELAXED, as GL's swap
+   interval -1 (a picture later than its refresh goes out at once). FIFO is always there. */
+static VkPresentModeKHR pick_mode(int want, int *exact) {
+    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
+    if (want == 0 && has_mode(VK_PRESENT_MODE_IMMEDIATE_KHR)) {
+        mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
+    } else if (want == 0 && has_mode(VK_PRESENT_MODE_MAILBOX_KHR)) {
+        mode = VK_PRESENT_MODE_MAILBOX_KHR;
+    } else if (want < 0 && has_mode(VK_PRESENT_MODE_FIFO_RELAXED_KHR)) {
+        mode = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+    }
+    if (exact != NULL) {
+        *exact = want == 1 || mode != VK_PRESENT_MODE_FIFO_KHR;
+    }
+    return mode;
+}
+
+/* A new v-sync: the swapchain is made again with its mode before the next picture. */
+static int vk_vsync(int want) {
+    int exact;
+    VkPresentModeKHR mode = pick_mode(want, &exact);
+    if (mode != sPresentMode) {
+        sPresentMode = mode;
+        sSwapStale = 1;
+    }
+    return exact;
+}
+
 static int pick_swap_format(void) {
     VkSurfaceFormatKHR f[32];
-    VkPresentModeKHR m[16];
-    uint32_t n = 32, i, nm = 16;
+    uint32_t n = 32, i;
     vkGetPhysicalDeviceSurfaceFormatsKHR(sPhys, sSurface, &n, f);
     sSwapFmt = VK_FORMAT_UNDEFINED;
     for (i = 0; i < n; i++) {
@@ -2166,16 +2207,11 @@ static int pick_swap_format(void) {
             return 0;
         }
     }
-    vkGetPhysicalDeviceSurfacePresentModesKHR(sPhys, sSurface, &nm, m);
-    sPresentMode = VK_PRESENT_MODE_FIFO_KHR; /* always there */
-    if (sIn->vsync == 0) {
-        for (i = 0; i < nm; i++) {
-            if (m[i] == VK_PRESENT_MODE_IMMEDIATE_KHR ||
-                (m[i] == VK_PRESENT_MODE_MAILBOX_KHR && sPresentMode != VK_PRESENT_MODE_IMMEDIATE_KHR)) {
-                sPresentMode = m[i];
-            }
-        }
+    sNmodes = sizeof sModes / sizeof sModes[0];
+    if (vkGetPhysicalDeviceSurfacePresentModesKHR(sPhys, sSurface, &sNmodes, sModes) < 0) {
+        sNmodes = 0;
     }
+    sPresentMode = pick_mode(sIn->vsync, NULL);
     return 1;
 }
 
@@ -2309,8 +2345,12 @@ static int vk_init(const GpuInit *in, char *why, int whylen) {
         snprintf(why, (size_t)whylen, "Vulkan textures could not be made");
         return 0;
     }
-    snprintf(sDescribe, sizeof sDescribe, "Vulkan %u.%u.%u, %s", VK_API_VERSION_MAJOR(sProps.apiVersion),
-             VK_API_VERSION_MINOR(sProps.apiVersion), VK_API_VERSION_PATCH(sProps.apiVersion), sProps.deviceName);
+    snprintf(sDescribe, sizeof sDescribe, "Vulkan %u.%u.%u, %s; present modes:%s%s%s%s",
+             VK_API_VERSION_MAJOR(sProps.apiVersion), VK_API_VERSION_MINOR(sProps.apiVersion),
+             VK_API_VERSION_PATCH(sProps.apiVersion), sProps.deviceName, " fifo",
+             has_mode(VK_PRESENT_MODE_FIFO_RELAXED_KHR) ? " fifo-relaxed" : "",
+             has_mode(VK_PRESENT_MODE_MAILBOX_KHR) ? " mailbox" : "",
+             has_mode(VK_PRESENT_MODE_IMMEDIATE_KHR) ? " immediate" : "");
     snprintf(sGpuInfo, sizeof sGpuInfo, "%s (Vulkan %u.%u.%u)", sProps.deviceName,
              VK_API_VERSION_MAJOR(sProps.apiVersion), VK_API_VERSION_MINOR(sProps.apiVersion),
              VK_API_VERSION_PATCH(sProps.apiVersion));
@@ -2383,4 +2423,5 @@ const GpuOps gGpuVk = {
         .present = vk_present,
         .swap = vk_swap,
         .readWindow = vk_read_window,
+        .vsync = vk_vsync,
 };

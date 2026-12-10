@@ -64,8 +64,11 @@ program never links against the Vulkan loader.
   being drawn reads a stand-in instead.
 - **Rings** the emulation writes unsynchronised (vertices, state records) are host-visible buffers, two per ring.
   When a ring wraps, it moves to the other buffer once the GPU is done with it.
-- **The window**: the picture is blitted into the swapchain image, which is queued at the swap. `video.vsync` 0
-  picks the immediate or mailbox mode, otherwise FIFO.
+- **The window**: the picture is blitted into the swapchain image, which is queued at the swap. V-sync off picks
+  the immediate mode, else mailbox; adaptive v-sync (`video.vsync_adaptive`, the default) picks FIFO relaxed, as
+  GL's swap interval -1; plain v-sync FIFO. Without the mode the surface lacks, it is plain FIFO (an Intel UHD on
+  Windows has only FIFO and immediate). The settings overlay changes it live: the swapchain is made again before the
+  next picture. The `ttt: vk:` line lists the surface's present modes.
 
 - **The settings overlay (F1)** draws through the device (`port/src/overlay_gpu.cpp`). It uses one program
   (`shaders/ui.*`, `HWP_UI`), ImGui's textures as RGBA8 device textures, and a vertex layout of its own
