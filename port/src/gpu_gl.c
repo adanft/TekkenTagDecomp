@@ -306,6 +306,7 @@ static int sCurProg = -1;
 static struct {
     GpuTex c, z;
     GLuint fbo;
+    GLuint pad; /* depth only: the colour texture drawn along (fbo_make) */
 } sFbo[MAX_FBO];
 static GLuint sDrawFbo = (GLuint)-1, sReadFbo = (GLuint)-1; /* what GL has bound (-1: not known) */
 static GLuint sVao[GPU_LAYOUTS], sBoundVao = (GLuint)-1;    /* per vertex layout ([0]: none, an empty one) */
@@ -468,6 +469,21 @@ static GpuTex gl_tex_create(GpuFormat f, int w, int h, const void *data) {
     return t;
 }
 
+static void fbo_free(int i) {
+    if (sDrawFbo == sFbo[i].fbo) {
+        sDrawFbo = (GLuint)-1;
+    }
+    if (sReadFbo == sFbo[i].fbo) {
+        sReadFbo = (GLuint)-1;
+    }
+    gl.DeleteFramebuffers(1, &sFbo[i].fbo);
+    sFbo[i].fbo = 0;
+    if (sFbo[i].pad != 0) {
+        gl.DeleteTextures(1, &sFbo[i].pad);
+        sFbo[i].pad = 0;
+    }
+}
+
 static void gl_tex_destroy(GpuTex t) {
     int i;
     if (t == 0 || !sTex[t].used) {
@@ -475,14 +491,7 @@ static void gl_tex_destroy(GpuTex t) {
     }
     for (i = 0; i < MAX_FBO; i++) {
         if (sFbo[i].fbo != 0 && (sFbo[i].c == t || sFbo[i].z == t)) {
-            if (sDrawFbo == sFbo[i].fbo) {
-                sDrawFbo = (GLuint)-1;
-            }
-            if (sReadFbo == sFbo[i].fbo) {
-                sReadFbo = (GLuint)-1;
-            }
-            gl.DeleteFramebuffers(1, &sFbo[i].fbo);
-            sFbo[i].fbo = 0;
+            fbo_free(i);
         }
     }
     gl.DeleteTextures(1, &sTex[t].name);
@@ -657,13 +666,26 @@ static void gl_bind_vertices(GpuBuf b, int layout) {
 
 /* ------------------------------------------------------------------------------------------------ targets */
 
-static GLuint fbo_make(GpuTex c, GpuTex z) {
+/* A depth texture never goes alone: *pad gets a colour texture of its size, drawn along and never read. On Intel's
+   Windows driver (UHD 620, 31.0.101.2145) a depth target load into a depth-only framebuffer (one 640 x 448 rectangle
+   that writes gl_FragDepth) sometimes took 3 to 96 seconds of GPU time: the picture froze, the sound went on. With a
+   colour attachment the same load takes as long as any other. */
+static GLuint fbo_make(GpuTex c, GpuTex z, GLuint *pad) {
     GLuint f;
+    *pad = 0;
+    if (c == 0 && z != 0) {
+        gl.GenTextures(1, pad);
+        unit(SCRATCH_UNIT);
+        gl.BindTexture(GL_TEXTURE_2D, *pad);
+        gl.TexImage2D(GL_TEXTURE_2D, 0, (GLint)kFmt[GPU_RGBA8].ifmt, sTex[z].w, sTex[z].h, 0, kFmt[GPU_RGBA8].fmt,
+                      kFmt[GPU_RGBA8].type, NULL);
+    }
     gl.GenFramebuffers(1, &f);
     gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, f);
     sDrawFbo = f;
-    if (c != 0) {
-        gl.FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTex[c].name, 0);
+    if (c != 0 || *pad != 0) {
+        gl.FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, c != 0 ? sTex[c].name : *pad,
+                                0);
         gl.DrawBuffer(GL_COLOR_ATTACHMENT0);
     } else {
         gl.DrawBuffer(GL_NONE);
@@ -690,15 +712,14 @@ static GLuint fbo_of(GpuTex c, GpuTex z) {
     }
     if (free_ == MAX_FBO) { /* full: start again */
         for (i = 0; i < MAX_FBO; i++) {
-            gl.DeleteFramebuffers(1, &sFbo[i].fbo);
-            sFbo[i].fbo = 0;
+            fbo_free(i);
         }
         sDrawFbo = sReadFbo = (GLuint)-1;
         free_ = 0;
     }
     sFbo[free_].c = c;
     sFbo[free_].z = z;
-    sFbo[free_].fbo = fbo_make(c, z);
+    sFbo[free_].fbo = fbo_make(c, z, &sFbo[free_].pad);
     return sFbo[free_].fbo;
 }
 
