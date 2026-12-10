@@ -310,7 +310,21 @@ static struct {
 static GLuint sDrawFbo = (GLuint)-1, sReadFbo = (GLuint)-1; /* what GL has bound (-1: not known) */
 static GLuint sVao[GPU_LAYOUTS], sBoundVao = (GLuint)-1;    /* per vertex layout ([0]: none, an empty one) */
 static void (*sWindowSize)(int *w, int *h);                 /* the window's height turns its rectangles over */
-static GpuTex sSlot[32]; /* the texture bound to each slot (texel buffers: 0x80000000 | buffer) */
+static GpuTex sSlot[32]; /* the texture bound to each slot (texel buffers: 0x80000000 | buffer; 0: a stand-in) */
+/* Stand-ins: a 1 x 1 float (RGBA8) and integer (RGBA8UI) texture, bound to every slot that has no texture of its
+   own. A sampler a program declares must never read texture 0: GL calls that incomplete (NVIDIA's debug output warns
+   on every draw, Mesa returns zeros). The emulation never uses what a stand-in gives; the Vulkan device does the same
+   with its own. */
+static GLuint sStandIn[2];
+static uint8_t sSlotKind[32]; /* 0 float sampler, 1 integer sampler, 2 texel buffer */
+
+static void unit(int u);
+static void stand_in(int slot) {
+    if (sSlotKind[slot] != 2 && sStandIn[0] != 0) {
+        unit(slot);
+        gl.BindTexture(GL_TEXTURE_2D, sStandIn[sSlotKind[slot] == 1]);
+    }
+}
 static int sActiveUnit = -1;
 static GpuState sCur; /* the fixed-function state GL holds */
 static int sScissorOn;
@@ -471,13 +485,14 @@ static void gl_tex_destroy(GpuTex t) {
             sFbo[i].fbo = 0;
         }
     }
-    for (i = 0; i < 32; i++) {
-        if (sSlot[i] == t) {
-            sSlot[i] = 0; /* GL unbinds a deleted texture */
-        }
-    }
     gl.DeleteTextures(1, &sTex[t].name);
     memset(&sTex[t], 0, sizeof sTex[t]);
+    for (i = 0; i < 32; i++) {
+        if (sSlot[i] == t) { /* (GL unbound the deleted texture: the slot's stand-in instead) */
+            stand_in(i);
+            sSlot[i] = 0;
+        }
+    }
 }
 
 static void gl_tex_sampling(GpuTex t, int filter, int wrap) {
@@ -591,8 +606,12 @@ static void gl_bind_tex(int slot, GpuTex t) {
     if (sSlot[slot] == t) {
         return;
     }
-    unit(slot);
-    gl.BindTexture(GL_TEXTURE_2D, t != 0 ? sTex[t].name : 0);
+    if (t == 0) {
+        stand_in(slot);
+    } else {
+        unit(slot);
+        gl.BindTexture(GL_TEXTURE_2D, sTex[t].name);
+    }
     sSlot[slot] = t;
 }
 
@@ -967,6 +986,8 @@ static void reset(void) {
     memset(sProg, 0, sizeof sProg);
     memset(sFbo, 0, sizeof sFbo);
     memset(sSlot, 0, sizeof sSlot);
+    memset(sStandIn, 0, sizeof sStandIn); /* (the context's: gone with it) */
+    memset(sSlotKind, 0, sizeof sSlotKind);
     memset(sPool, 0, sizeof sPool);
     sNpool = 0;
     sCurProg = sActiveUnit = -1;
@@ -1015,6 +1036,24 @@ static int gl_init(const GpuInit *in, char *why, int whylen) {
             gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sPbo);
             gl.BufferData(GL_PIXEL_UNPACK_BUFFER, PBO_RING, NULL, GL_STREAM_DRAW);
             gl.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+        }
+    }
+    { /* the stand-ins, bound to every sampler slot */
+        static const uint8_t px[4] = {0, 0, 0, 0};
+        int k;
+        gl.GenTextures(2, sStandIn);
+        for (k = 0; k < 2; k++) {
+            GpuFormat f = k ? GPU_RGBA8UI : GPU_RGBA8;
+            unit(SCRATCH_UNIT);
+            gl.BindTexture(GL_TEXTURE_2D, sStandIn[k]);
+            gl.TexImage2D(GL_TEXTURE_2D, 0, (GLint)kFmt[f].ifmt, 1, 1, 0, kFmt[f].fmt, kFmt[f].type, px);
+            gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        }
+        for (k = 0; k < in->nslots && k < 32; k++) {
+            sSlotKind[k] = in->slotKinds != NULL ? in->slotKinds[k] : 0;
+            stand_in(k);
+            sSlot[k] = 0;
         }
     }
     gl.GenVertexArrays(1, &sVao[GPU_LAYOUT_NONE]);
