@@ -758,6 +758,14 @@ static void gl_state(const GpuState *s) {
         sCur.dst = s->dst;
         sCur.srcA = s->srcA;
         sCur.dstA = s->dstA;
+    } else if (!s->blend && (sCur.src == GPU_F_SRC1_ALPHA || sCur.dst == GPU_F_SRC1_ALPHA ||
+                             sCur.srcA == GPU_F_SRC1_ALPHA || sCur.dstA == GPU_F_SRC1_ALPHA)) {
+        /* Blending off, but factors left on the shader's second output: Intel's Windows driver (UHD 620) still takes
+           that as dual-source blending and recompiles the one-output fragment shaders drawn meanwhile (its debug
+           output says so), a stall each time. Plain factors while blending is off. */
+        gl.BlendFuncSeparate(GL_ONE, GL_ZERO, GL_ONE, GL_ZERO);
+        sCur.src = sCur.srcA = GPU_F_ONE;
+        sCur.dst = sCur.dstA = GPU_F_ZERO;
     }
     if (s->cmask != sCur.cmask) {
         gl.ColorMask(s->cmask & 1, (s->cmask >> 1) & 1, (s->cmask >> 2) & 1, (s->cmask >> 3) & 1);
