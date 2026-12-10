@@ -75,7 +75,7 @@ class GsThreads(unittest.TestCase):
         self.assertRegex(timed.stdout, r"ttt: time: vblanks 100-200 in \d+ ms")
         self.assertNotIn("ttt: time: CPU", timed.stdout)
         self.assertRegex(stats.stdout, r"ttt: time: CPU over those VBlanks: game thread \d+ ms, GS thread \d+ ms, "
-                                       r"GIF thread \d+ ms, window thread \d+ ms")
+                                       r"GIF thread \d+ ms, window thread \d+ ms; process \d+ ms")
         self.assertEqual(state(stats), state(plain))
         self.assertNotIn("ttt: time:", plain.stdout)
         self.assertEqual(state(timed), state(plain))
