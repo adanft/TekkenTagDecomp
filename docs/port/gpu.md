@@ -63,8 +63,10 @@ program never links against the Vulkan loader.
   depth state without a depth test, no logic op on a target that is not RGBA8UI), and with
   `VK_EXT_extended_dynamic_state` the depth test, write and compare op are set per draw instead (`TTT_VK_EDS=0`
   turns that off). Fewer pipelines matter: each is a full shader compile on some drivers, about 0.1 to 0.4 s on an
-  Intel UHD on Windows. A fight makes 24 (31 without the extension; 44 before both). At exit the device writes
-  `vulkan-pipelines.bin` in the data folder: the driver's pipeline cache and the keys of every pipeline it made. The
+  Intel UHD on Windows. A fight makes 24 (31 without the extension; 44 before both). The device writes
+  `vulkan-pipelines.bin` in the data folder 3 s after the last pipeline it made while drawing (closing the window
+  ends the program at once, without the device's shutdown), and again at a clean exit: the driver's pipeline cache
+  and the keys of every pipeline it made. The
   next run makes them all before the first picture. A pipeline made while drawing stalls the window thread, and the
   game may lose a frame (the fight on the Intel UHD with no file: 24 pipelines, 2.3 s while drawing; with the file:
   5 ms at start). `TTT_VK_CACHE=0` keeps no file.

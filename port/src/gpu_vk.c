@@ -1112,6 +1112,7 @@ static struct {
     uint32_t made, warm;
     uint64_t ns, warmNs;
 } sPipeStat;
+static uint64_t sPipeNew; /* when a pipeline was last made while drawing (0: none since the cache file was written) */
 
 static VkPipeline make_pipeline(const uint64_t key[2]) {
     static const VkPrimitiveTopology kTopo[4] = {VK_PRIMITIVE_TOPOLOGY_POINT_LIST, VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
@@ -1237,6 +1238,7 @@ static VkPipeline pipe_lookup(const uint64_t key[2], int warm) {
             } else {
                 sPipeStat.made++;
                 sPipeStat.ns += now_ns() - t0;
+                sPipeNew = now_ns();
             }
             return e->pipe;
         }
@@ -1981,6 +1983,18 @@ static int vk_read_window(uint8_t *rgba, int w, int h) {
 }
 
 /* The picture present() recorded, on the screen (plat_window.c, after the overlay). */
+static void cache_write(void);
+
+/* The cache file again once no pipeline has been made for 3 s: a closed window ends the program at once (quit_now,
+   plat_window.c) without the device's shutdown, so a file written only there was never written in play, and every
+   session compiled its pipelines again while drawing. */
+static void cache_save_when_quiet(void) {
+    if (sPipeNew != 0 && now_ns() - sPipeNew > 3000000000ull) {
+        sPipeNew = 0;
+        cache_write();
+    }
+}
+
 static void vk_swap(void) {
     VFrame *f = &sFrame[sSlot];
     VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -2024,6 +2038,7 @@ static void vk_swap(void) {
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) {
         sSwapStale = 1;
     }
+    cache_save_when_quiet(); /* (after the picture is queued) */
 }
 
 /* ------------------------------------------------------------------------------------------------ start */
