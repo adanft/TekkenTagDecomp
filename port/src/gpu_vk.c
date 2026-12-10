@@ -34,49 +34,95 @@
 
 /* ------------------------------------------------------------------------------------------------ the API */
 
-#define VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceLayerProperties)
-#define VK_INSTANCE(X)                                                                                                 \
-    X(vkDestroyInstance)                                                                                               \
-    X(vkEnumeratePhysicalDevices)                                                                                      \
-    X(vkGetPhysicalDeviceProperties)                                                                                   \
-    X(vkGetPhysicalDeviceFeatures)                                                                                     \
-    X(vkGetPhysicalDeviceQueueFamilyProperties)                                                                        \
-    X(vkGetPhysicalDeviceMemoryProperties)                                                                             \
-    X(vkGetPhysicalDeviceFormatProperties) X(vkGetPhysicalDeviceSurfaceSupportKHR)                                     \
-            X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) X(vkGetPhysicalDeviceSurfaceFormatsKHR)                       \
-                    X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkCreateDevice) X(vkGetDeviceProcAddr)              \
-                            X(vkDestroySurfaceKHR) X(vkEnumerateDeviceExtensionProperties)
-#define VK_DEVICE(X)                                                                                                       \
-    X(vkDestroyDevice)                                                                                                     \
-    X(vkGetDeviceQueue)                                                                                                    \
-    X(vkCreateCommandPool)                                                                                                 \
-    X(vkAllocateCommandBuffers)                                                                                            \
-    X(vkBeginCommandBuffer)                                                                                                \
-    X(vkEndCommandBuffer)                                                                                                  \
-    X(vkResetCommandBuffer) X(vkQueueSubmit) X(vkQueueWaitIdle) X(vkDeviceWaitIdle) X(vkCreateFence) X(                    \
-            vkWaitForFences) X(vkResetFences) X(vkCreateSemaphore) X(vkCreateImage) X(vkDestroyImage)                      \
-            X(vkGetImageMemoryRequirements) X(vkAllocateMemory) X(vkFreeMemory) X(vkBindImageMemory) X(                    \
-                    vkCreateImageView) X(vkDestroyImageView) X(vkCreateBuffer) X(vkDestroyBuffer)                          \
-                    X(vkGetBufferMemoryRequirements) X(vkBindBufferMemory) X(vkMapMemory) X(vkCreateBufferView) X(         \
-                            vkDestroyBufferView) X(vkCreateSampler) X(vkCreateShaderModule) X(vkCreateDescriptorSetLayout) \
-                            X(vkCreatePipelineLayout) X(vkCreateDescriptorPool) X(vkResetDescriptorPool) X(                \
-                                    vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) X(vkCreateRenderPass)              \
-                                    X(vkCreateFramebuffer) X(vkDestroyFramebuffer) X(vkCreateGraphicsPipelines) X(         \
-                                            vkCreatePipelineCache) X(vkGetPipelineCacheData) X(vkCmdBeginRenderPass)       \
-                                            X(vkCmdEndRenderPass) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(       \
-                                                    vkCmdBindVertexBuffers) X(vkCmdSetViewport) X(vkCmdSetScissor)         \
-                                                    X(vkCmdDraw) X(vkCmdClearAttachments) X(vkCmdClearColorImage) X(       \
-                                                            vkCmdPipelineBarrier) X(vkCmdCopyBufferToImage)                \
-                                                            X(vkCmdCopyImageToBuffer) X(vkCmdCopyImage) X(                 \
-                                                                    vkCmdBlitImage) X(vkCreateSwapchainKHR)                \
-                                                                    X(vkDestroySwapchainKHR) X(                            \
-                                                                            vkGetSwapchainImagesKHR)                       \
-                                                                            X(vkAcquireNextImageKHR) X(                    \
-                                                                                    vkQueuePresentKHR)                     \
-                                                                                    X(vkCreateQueryPool) X(                \
-                                                                                            vkCmdResetQueryPool)           \
-                                                                                            X(vkCmdWriteTimestamp) X(      \
-                                                                                                    vkGetQueryPoolResults)
+/* clang-format off */
+#define VK_GLOBAL(X) \
+    X(vkCreateInstance) \
+    X(vkEnumerateInstanceLayerProperties)
+#define VK_INSTANCE(X) \
+    X(vkDestroyInstance) \
+    X(vkEnumeratePhysicalDevices) \
+    X(vkGetPhysicalDeviceProperties) \
+    X(vkGetPhysicalDeviceFeatures) \
+    X(vkGetPhysicalDeviceQueueFamilyProperties) \
+    X(vkGetPhysicalDeviceMemoryProperties) \
+    X(vkGetPhysicalDeviceFormatProperties) \
+    X(vkGetPhysicalDeviceSurfaceSupportKHR) \
+    X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
+    X(vkGetPhysicalDeviceSurfaceFormatsKHR) \
+    X(vkGetPhysicalDeviceSurfacePresentModesKHR) \
+    X(vkCreateDevice) \
+    X(vkGetDeviceProcAddr) \
+    X(vkDestroySurfaceKHR) \
+    X(vkEnumerateDeviceExtensionProperties)
+#define VK_DEVICE(X) \
+    X(vkDestroyDevice) \
+    X(vkGetDeviceQueue) \
+    X(vkCreateCommandPool) \
+    X(vkAllocateCommandBuffers) \
+    X(vkBeginCommandBuffer) \
+    X(vkEndCommandBuffer) \
+    X(vkResetCommandBuffer) \
+    X(vkQueueSubmit) \
+    X(vkQueueWaitIdle) \
+    X(vkDeviceWaitIdle) \
+    X(vkCreateFence) \
+    X(vkWaitForFences) \
+    X(vkResetFences) \
+    X(vkCreateSemaphore) \
+    X(vkCreateImage) \
+    X(vkDestroyImage) \
+    X(vkGetImageMemoryRequirements) \
+    X(vkAllocateMemory) \
+    X(vkFreeMemory) \
+    X(vkBindImageMemory) \
+    X(vkCreateImageView) \
+    X(vkDestroyImageView) \
+    X(vkCreateBuffer) \
+    X(vkDestroyBuffer) \
+    X(vkGetBufferMemoryRequirements) \
+    X(vkBindBufferMemory) \
+    X(vkMapMemory) \
+    X(vkCreateBufferView) \
+    X(vkDestroyBufferView) \
+    X(vkCreateSampler) \
+    X(vkCreateShaderModule) \
+    X(vkCreateDescriptorSetLayout) \
+    X(vkCreatePipelineLayout) \
+    X(vkCreateDescriptorPool) \
+    X(vkResetDescriptorPool) \
+    X(vkAllocateDescriptorSets) \
+    X(vkUpdateDescriptorSets) \
+    X(vkCreateRenderPass) \
+    X(vkCreateFramebuffer) \
+    X(vkDestroyFramebuffer) \
+    X(vkCreateGraphicsPipelines) \
+    X(vkCreatePipelineCache) \
+    X(vkGetPipelineCacheData) \
+    X(vkCmdBeginRenderPass) \
+    X(vkCmdEndRenderPass) \
+    X(vkCmdBindPipeline) \
+    X(vkCmdBindDescriptorSets) \
+    X(vkCmdBindVertexBuffers) \
+    X(vkCmdSetViewport) \
+    X(vkCmdSetScissor) \
+    X(vkCmdDraw) \
+    X(vkCmdClearAttachments) \
+    X(vkCmdClearColorImage) \
+    X(vkCmdPipelineBarrier) \
+    X(vkCmdCopyBufferToImage) \
+    X(vkCmdCopyImageToBuffer) \
+    X(vkCmdCopyImage) \
+    X(vkCmdBlitImage) \
+    X(vkCreateSwapchainKHR) \
+    X(vkDestroySwapchainKHR) \
+    X(vkGetSwapchainImagesKHR) \
+    X(vkAcquireNextImageKHR) \
+    X(vkQueuePresentKHR) \
+    X(vkCreateQueryPool) \
+    X(vkCmdResetQueryPool) \
+    X(vkCmdWriteTimestamp) \
+    X(vkGetQueryPoolResults)
+/* clang-format on */
 
 static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 #define X(f) static PFN_##f f;
