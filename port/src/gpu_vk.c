@@ -7,8 +7,7 @@
  *     the window's swap, at a read back (which waits for it) and when its parameter ring or descriptor pool fills.
  *   - A target is a render pass begun lazily at the first draw or clear and ended by anything that needs the images
  *     outside it (a transfer, a layout change of a sampled texture, another target). Images track their layout; a
- *     change is one barrier, conservative (all commands to all commands): correctness first, the GPU's time is
- *     measured elsewhere.
+ *     change is one barrier that waits only for the stages and accesses of the old layout's uses (layout_use).
  *   - A program and the fixed-function state are a pipeline, made on first use and kept (with a VkPipelineCache).
  *   - Parameters go into a ring of uniform memory per slot, bound with a dynamic offset; samplers and the state
  *     record's texel buffer are one descriptor set, written again only when a binding changes.
@@ -528,8 +527,23 @@ static void layout_barrier(VkImage img, VkImageAspectFlags asp, VkImageLayout fr
     vkCmdPipelineBarrier(cmd(), src, dst, 0, 0, NULL, 0, NULL, 1, &b);
 }
 
+/* Transfer writes into an image after earlier ones (uploads one after another may overlap). */
+static void transfer_after_transfer(void) {
+    VkMemoryBarrier b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    vkCmdPipelineBarrier(cmd(), VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &b, 0, NULL, 0,
+                         NULL);
+}
+
+/* An image ready for a use: a layout change when the use changes; transfer
+   writes after transfer writes wait for them (the other uses that write, attachments, are ordered by the render
+   pass's external dependency). */
 static void barrier(VTex *t, VkImageLayout to) {
     if (t->layout == to) {
+        if (to == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
+            transfer_after_transfer();
+        }
         return;
     }
     layout_barrier(t->img, aspect(t->fmt), t->layout, to);
@@ -586,7 +600,7 @@ static void upload_rect(VTex *t, int x, int y, int w, int h, const void *data) {
     r.imageExtent.depth = 1;
     barrier(t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     vkCmdCopyBufferToImage(cmd(), sStage, t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
-    barrier(t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    /* (left for writing: the next use changes the layout, so uploads one after another change none) */
 }
 
 static GpuTex vk_tex_create(GpuFormat f, int w, int h, const void *data) {
@@ -668,7 +682,6 @@ static GpuTex vk_tex_create(GpuFormat f, int w, int h, const void *data) {
         barrier(t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         vkCmdClearColorImage(cmd(), t->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &c, 1, &r);
     }
-    barrier(t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     if (data != NULL) {
         upload_rect(t, 0, 0, w, h, data);
     }
@@ -762,7 +775,6 @@ static void vk_tex_mipmaps(GpuTex i) {
         w = nw;
         h = nh;
     }
-    barrier(t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
 /* ------------------------------------------------------------------------------------------------ buffers */
@@ -866,7 +878,7 @@ static VkRenderPass render_pass(int cf, int zf) {
         a[n].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         a[n].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         a[n].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        a[n].initialLayout = a[n].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        a[n].initialLayout = a[n].finalLayout = cr.layout;
         cr.attachment = n++;
         sp.colorAttachmentCount = 1;
         sp.pColorAttachments = &cr;
@@ -878,7 +890,7 @@ static VkRenderPass render_pass(int cf, int zf) {
         a[n].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         a[n].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         a[n].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        a[n].initialLayout = a[n].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        a[n].initialLayout = a[n].finalLayout = zr.layout;
         zr.attachment = n++;
         sp.pDepthStencilAttachment = &zr;
     }

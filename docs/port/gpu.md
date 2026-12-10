@@ -88,7 +88,8 @@ program never links against the Vulkan loader.
 - **Slots**: a program's slot mask (`GpuProgram.slots`, from the samplers its shaders declare) says which slots it
   reads; the others get a stand-in, so a stale binding never costs a layout change. The exit report counts render
   passes, layout changes, submissions and descriptor sets (`ttt: vk: ...`): a fight has about 70 render passes per
-  picture, half ended by texture uploads (copies happen outside render passes), half by target changes.
+  picture, half ended by texture uploads (copies happen outside render passes), half by target changes. An upload
+  leaves its image ready for more uploads; the next use changes the layout.
 
 Not on Vulkan yet: `TTT_GS_TEXCHECK`'s samples query.
 
