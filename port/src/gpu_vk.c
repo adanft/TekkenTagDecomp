@@ -248,7 +248,30 @@ static VkRenderPass sRp[GPU_FORMATS + 1][GPU_FORMATS + 1]; /* by colour format +
 static VkDescriptorSet sSet;
 static uint64_t sSetKey[MAX_SLOTS + 1];
 static int sSetValid;
-static VkPipeline sBoundPipe;
+/* What the command buffer has bound (dynamic state persists across pipelines that declare it dynamic) */
+static struct {
+    VkPipeline pipe;
+    VkDescriptorSet set;
+    uint32_t setOff;
+    VkBuffer vbuf;
+    int haveView;
+    VkViewport view;
+    VkRect2D scissor;
+    int z[3]; /* depth test, write, compare op (extended dynamic state); -1: not set */
+} sCmd;
+
+/* VK_EXT_extended_dynamic_state: depth test, write and compare op set per draw, not baked into pipelines (fewer
+   pipelines: each is a full shader compile on some drivers, ~0.4 s on an Intel UHD). TTT_VK_EDS=0: off. */
+static int sEds;
+static PFN_vkCmdSetDepthTestEnableEXT vkCmdSetDepthTestEnableEXT;
+static PFN_vkCmdSetDepthWriteEnableEXT vkCmdSetDepthWriteEnableEXT;
+static PFN_vkCmdSetDepthCompareOpEXT vkCmdSetDepthCompareOpEXT;
+
+/* The command buffer's bindings unknown: bound again at the next draw. */
+static void cmd_state_lost(void) {
+    memset(&sCmd, 0, sizeof sCmd);
+    sCmd.z[0] = sCmd.z[1] = sCmd.z[2] = -1;
+}
 
 /* dummies for empty slots: a float and an integer 1 x 1 texture, a texel buffer */
 static GpuTex sDummyF, sDummyU;
@@ -415,7 +438,7 @@ static void frame_begin(void) {
     f->sets = 0;
     f->serial = sSerial;
     sSetValid = 0;
-    sBoundPipe = VK_NULL_HANDLE;
+    cmd_state_lost();
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(f->cmd, &bi);
     queries_reset();
@@ -952,7 +975,7 @@ static void pass_begin(void) {
         sPass.active = 1;
         sPass.c = sPass.z = 0;
         sPass.rpClass = WINDOW_CLASS;
-        sBoundPipe = VK_NULL_HANDLE;
+        cmd_state_lost();
         return;
     }
     if (sWantC) {
@@ -972,7 +995,7 @@ static void pass_begin(void) {
     sPass.c = sWantC;
     sPass.z = sWantZ;
     sPass.rpClass = (cf + 1) * (GPU_FORMATS + 1) + zf + 1;
-    sBoundPipe = VK_NULL_HANDLE;
+    cmd_state_lost();
 }
 
 static void vk_target(GpuTex c, GpuTex z) {
@@ -1016,6 +1039,9 @@ static void vk_state(const GpuState *s) {
     sState = *s;
 }
 
+static const VkCompareOp kZ[4] = {VK_COMPARE_OP_NEVER, VK_COMPARE_OP_ALWAYS, VK_COMPARE_OP_GREATER_OR_EQUAL,
+                                  VK_COMPARE_OP_GREATER}; /* by GPU_Z_* */
+
 static VkBlendFactor vk_factor(int f) {
     static const VkBlendFactor k[5] = {VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_SRC_ALPHA,
                                        VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_FACTOR_SRC1_ALPHA};
@@ -1023,9 +1049,24 @@ static VkBlendFactor vk_factor(int f) {
 }
 
 /* A pipeline's key: the state's 12 bytes, the program, the topology and the render pass class (colour and depth
-   formats + 1), so that a key alone makes its pipeline again (the cache file's warm start). */
-static void pipe_key(uint64_t key[2], int prog, int topology, int rpClass, const GpuState *s) {
+   formats + 1), so that a key alone makes its pipeline again (the cache file's warm start). The state is first
+   reduced to what the pipeline uses: blend factors without blending, depth state without a depth test (or with
+   dynamic depth state), a logic op on a target that is not RGBA8UI. Fewer keys, fewer compiles. */
+static void pipe_key(uint64_t key[2], int prog, int topology, int rpClass, const GpuState *st) {
+    GpuState n = *st;
+    const GpuState *s = &n;
     uint32_t tail;
+    int cf = rpClass == WINDOW_CLASS ? -1 : rpClass / (GPU_FORMATS + 1) - 1;
+    if (!n.blend) {
+        n.eq = n.src = n.dst = n.srcA = n.dstA = 0;
+    }
+    if (!n.ztest || sEds) {
+        n.ztest = n.zfunc = n.zwrite = 0;
+    }
+    if (cf != GPU_RGBA8UI) {
+        n.logic = 0;
+    }
+    n.pad = 0;
     memcpy(&key[0], s, 8);
     memcpy(&tail, (const char *)s + 8, 4);
     key[1] = (uint64_t)(uint32_t)prog | (uint64_t)topology << 8 | (uint64_t)(uint32_t)rpClass << 16 |
@@ -1048,9 +1089,9 @@ static VkPipeline make_pipeline(const uint64_t key[2]) {
                                                  VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
                                                  VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP};
     static const VkBlendOp kEq[3] = {VK_BLEND_OP_ADD, VK_BLEND_OP_SUBTRACT, VK_BLEND_OP_REVERSE_SUBTRACT};
-    static const VkCompareOp kZ[4] = {VK_COMPARE_OP_NEVER, VK_COMPARE_OP_ALWAYS, VK_COMPARE_OP_GREATER_OR_EQUAL,
-                                      VK_COMPARE_OP_GREATER};
-    static const VkDynamicState kDyn[2] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    static const VkDynamicState kDyn[5] = {
+            VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE_EXT,
+            VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE_EXT, VK_DYNAMIC_STATE_DEPTH_COMPARE_OP_EXT};
     GpuState state;
     const GpuState *s = &state;
     int prog = (int)(key[1] & 0xFF), topology = (int)((key[1] >> 8) & 0xFF), rpClass = (int)((key[1] >> 16) & 0xFFFF);
@@ -1128,7 +1169,7 @@ static VkPipeline make_pipeline(const uint64_t key[2]) {
     cb.logicOp = s->logic == GPU_LOGIC_AND ? VK_LOGIC_OP_AND : VK_LOGIC_OP_OR;
     cb.attachmentCount = cf >= 0 || window ? 1 : 0;
     cb.pAttachments = &ba;
-    dy.dynamicStateCount = 2;
+    dy.dynamicStateCount = sEds ? 5 : 2;
     dy.pDynamicStates = kDyn;
     gi.stageCount = 2;
     gi.pStages = st;
@@ -1185,9 +1226,10 @@ static VkPipeline pipeline(int topology) {
 
 /* The cache file (GpuInit.cacheFile): the driver's pipeline cache and the keys of the pipelines made, so that a run
    makes them all before the game starts instead of at their first draw (a stall the game may lose a frame to).
-   Layout: "TTTVKPC1", the device's pipeline cache UUID (16 bytes), the number of keys and of the driver's bytes
-   (32 bits each), the keys (16 bytes each), the driver's bytes. Anything else, or another device's, is ignored. */
-#define CACHE_MAGIC "TTTVKPC1"
+   Layout: "TTTVKPC2" ("TTTVKPD2" with dynamic depth state, whose keys hold no depth state), the device's pipeline
+   cache UUID (16 bytes), the number of keys and of the driver's bytes (32 bits each), the keys (16 bytes each), the
+   driver's bytes. Anything else, or another device's, is ignored. */
+#define CACHE_MAGIC (sEds ? "TTTVKPD2" : "TTTVKPC2")
 static char sCacheFile[1200];
 
 static uint8_t *cache_read(uint32_t *nkeys, uint32_t *nblob) {
@@ -1301,6 +1343,9 @@ static VkSampler sampler_of(const VTex *t) {
 static void bindings_ready(void) {
     int k, need = 0;
     uint64_t key[MAX_SLOTS + 1] = {0};
+    if (sNslots < 0 || sNslots > MAX_SLOTS) {
+        return; /* (never: vk_init clamps it; for the static analyser) */
+    }
     for (k = 0; k < sNslots; k++) {
         if (sSlotKind[k] == 2) {
             const VBuf *b = &sBuf[sBoundBuf[k] ? sBoundBuf[k] : sDummyBuf];
@@ -1409,18 +1454,24 @@ static void vk_draw(int topology, uint32_t first, uint32_t count) {
     if (pipe == VK_NULL_HANDLE) {
         return;
     }
-    if (pipe != sBoundPipe) {
+    if (pipe != sCmd.pipe) {
         vkCmdBindPipeline(cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
-        sBoundPipe = pipe;
+        sCmd.pipe = pipe;
     }
-    vkCmdBindDescriptorSets(cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, sPipeLayout, 0, 1, &sSet, 1, &off);
+    if (sSet != sCmd.set || off != sCmd.setOff) {
+        vkCmdBindDescriptorSets(cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, sPipeLayout, 0, 1, &sSet, 1, &off);
+        sCmd.set = sSet;
+        sCmd.setOff = off;
+    }
     if (sProg[sProgId].desc->vertex != GPU_LAYOUT_NONE) {
         VBuf *b = &sBuf[sVerts[sProg[sProgId].desc->vertex]];
         VkDeviceSize zero = 0;
-        vkCmdBindVertexBuffers(cmd(), 0, 1, &b->buf[b->cur], &zero);
+        if (b->buf[b->cur] != sCmd.vbuf) {
+            vkCmdBindVertexBuffers(cmd(), 0, 1, &b->buf[b->cur], &zero);
+            sCmd.vbuf = b->buf[b->cur];
+        }
         b->lastUse[b->cur] = sSerial;
     }
-    vkCmdSetViewport(cmd(), 0, 1, &sViewport);
     if (sScissorOn) {
         sc = sScissor;
     } else {
@@ -1428,7 +1479,30 @@ static void vk_draw(int topology, uint32_t first, uint32_t count) {
         sc.extent.width = sPass.w;
         sc.extent.height = sPass.h;
     }
-    vkCmdSetScissor(cmd(), 0, 1, &sc);
+    if (!sCmd.haveView || memcmp(&sCmd.view, &sViewport, sizeof sViewport) != 0) {
+        vkCmdSetViewport(cmd(), 0, 1, &sViewport);
+        sCmd.view = sViewport;
+    }
+    if (!sCmd.haveView || memcmp(&sCmd.scissor, &sc, sizeof sc) != 0) {
+        vkCmdSetScissor(cmd(), 0, 1, &sc);
+        sCmd.scissor = sc;
+    }
+    sCmd.haveView = 1;
+    if (sEds) {
+        int test = sState.ztest != 0, write = test && sState.zwrite, op = test ? sState.zfunc : GPU_Z_ALWAYS;
+        if (test != sCmd.z[0]) {
+            vkCmdSetDepthTestEnableEXT(cmd(), (VkBool32)test);
+            sCmd.z[0] = test;
+        }
+        if (write != sCmd.z[1]) {
+            vkCmdSetDepthWriteEnableEXT(cmd(), (VkBool32)write);
+            sCmd.z[1] = write;
+        }
+        if (op != sCmd.z[2]) {
+            vkCmdSetDepthCompareOpEXT(cmd(), kZ[op]);
+            sCmd.z[2] = op;
+        }
+    }
     vkCmdDraw(cmd(), count, 1, first, 0);
 }
 
@@ -1972,13 +2046,44 @@ static int pick_device(char *why, int whylen) {
     return 1;
 }
 
+static int has_device_ext(const char *name) {
+    VkExtensionProperties e[256];
+    uint32_t n = 256, i;
+    if (vkEnumerateDeviceExtensionProperties(sPhys, NULL, &n, e) < 0) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        if (strcmp(e[i].extensionName, name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Whether to use VK_EXT_extended_dynamic_state: the device has it and TTT_VK_EDS is not 0. */
+static int want_eds(void) {
+    const char *e = getenv("TTT_VK_EDS");
+    VkPhysicalDeviceExtendedDynamicStateFeaturesEXT eds = {
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT};
+    VkPhysicalDeviceFeatures2 f2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+    if ((e != NULL && strcmp(e, "0") == 0) || !has_device_ext(VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)) {
+        return 0;
+    }
+    f2.pNext = &eds;
+    vkGetPhysicalDeviceFeatures2(sPhys, &f2);
+    return eds.extendedDynamicState == VK_TRUE;
+}
+
 static int make_device(char *why, int whylen) {
-    static const char *const ext[1] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    static const char *const ext[2] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME};
     uint32_t prio;
     VkDeviceQueueCreateInfo qi = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     VkPhysicalDeviceFeatures f;
+    VkPhysicalDeviceExtendedDynamicStateFeaturesEXT eds = {
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT};
     VkDeviceCreateInfo di = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     VkResult r;
+    sEds = want_eds();
     set_f32(&prio, 1);
     qi.queueFamilyIndex = sFamily;
     qi.queueCount = 1;
@@ -1988,9 +2093,13 @@ static int make_device(char *why, int whylen) {
     f.logicOp = VK_TRUE;
     di.queueCreateInfoCount = 1;
     di.pQueueCreateInfos = &qi;
-    di.enabledExtensionCount = 1;
+    di.enabledExtensionCount = sEds ? 2 : 1;
     di.ppEnabledExtensionNames = ext;
     di.pEnabledFeatures = &f;
+    if (sEds) {
+        eds.extendedDynamicState = VK_TRUE;
+        di.pNext = &eds;
+    }
     if ((r = vkCreateDevice(sPhys, &di, NULL, &sDev)) != VK_SUCCESS) {
         return fail(why, whylen, "vkCreateDevice", r);
     }
@@ -2001,6 +2110,16 @@ static int make_device(char *why, int whylen) {
     }
     VK_DEVICE(X)
 #undef X
+    if (sEds) {
+        vkCmdSetDepthTestEnableEXT =
+                (PFN_vkCmdSetDepthTestEnableEXT)vkGetDeviceProcAddr(sDev, "vkCmdSetDepthTestEnableEXT");
+        vkCmdSetDepthWriteEnableEXT =
+                (PFN_vkCmdSetDepthWriteEnableEXT)vkGetDeviceProcAddr(sDev, "vkCmdSetDepthWriteEnableEXT");
+        vkCmdSetDepthCompareOpEXT =
+                (PFN_vkCmdSetDepthCompareOpEXT)vkGetDeviceProcAddr(sDev, "vkCmdSetDepthCompareOpEXT");
+        sEds = vkCmdSetDepthTestEnableEXT != NULL && vkCmdSetDepthWriteEnableEXT != NULL &&
+               vkCmdSetDepthCompareOpEXT != NULL;
+    }
     vkGetDeviceQueue(sDev, sFamily, 0, &sQueue);
     return 1;
 }
@@ -2268,7 +2387,7 @@ static int vk_init(const GpuInit *in, char *why, int whylen) {
 
     reset();
     sInit = *in;
-    sNslots = in->nslots < MAX_SLOTS ? in->nslots : MAX_SLOTS;
+    sNslots = in->nslots < 0 ? 0 : in->nslots < MAX_SLOTS ? in->nslots : MAX_SLOTS;
     for (k = 0; k < sNslots; k++) {
         sSlotKind[k] = in->slotKinds != NULL ? in->slotKinds[k] : 0;
     }
@@ -2345,9 +2464,9 @@ static int vk_init(const GpuInit *in, char *why, int whylen) {
         snprintf(why, (size_t)whylen, "Vulkan textures could not be made");
         return 0;
     }
-    snprintf(sDescribe, sizeof sDescribe, "Vulkan %u.%u.%u, %s; present modes:%s%s%s%s",
+    snprintf(sDescribe, sizeof sDescribe, "Vulkan %u.%u.%u, %s; dynamic depth %s; present modes:%s%s%s%s",
              VK_API_VERSION_MAJOR(sProps.apiVersion), VK_API_VERSION_MINOR(sProps.apiVersion),
-             VK_API_VERSION_PATCH(sProps.apiVersion), sProps.deviceName, " fifo",
+             VK_API_VERSION_PATCH(sProps.apiVersion), sProps.deviceName, sEds ? "on" : "off", " fifo",
              has_mode(VK_PRESENT_MODE_FIFO_RELAXED_KHR) ? " fifo-relaxed" : "",
              has_mode(VK_PRESENT_MODE_MAILBOX_KHR) ? " mailbox" : "",
              has_mode(VK_PRESENT_MODE_IMMEDIATE_KHR) ? " immediate" : "");

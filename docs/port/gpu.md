@@ -50,15 +50,21 @@ dual-source blending and logic ops. It prefers a discrete GPU; `TTT_VK_DEVICE=<n
 program never links against the Vulkan loader.
 
 - **Commands** go into one command buffer per frame slot, with two in flight. A slot is submitted at the swap, at a
-  read back (which waits for it), and when its parameter ring or descriptor pool fills.
+  read back (which waits for it), and when its parameter ring or descriptor pool fills. The command buffer's bindings
+  (pipeline, descriptor set, vertex buffer, viewport, scissor, depth state) are recorded only when they change.
 - **Targets** are render passes. One begins at the first draw or clear and ends when the images are needed outside
   it. Images track their layout; a layout change waits only for the stages and accesses of the old layout and holds
   back only those of the new one, and each render pass depends on the attachment writes of earlier passes.
 - **Pipelines** combine a program, the fixed-function state and the render pass class. The device makes one at its
-  first use and keeps it. At exit it writes `vulkan-pipelines.bin` in the data folder: the driver's pipeline cache
-  and the keys of every pipeline it made. The next run makes them all before the first picture. A pipeline made
-  while drawing stalls the window thread, and the game may lose a frame (a 16:9 2x fight: 44 pipelines, 40 ms
-  while drawing; 3 ms at start from the file). `TTT_VK_CACHE=0` keeps no file.
+  first use and keeps it. Its key holds only the state the pipeline uses (no blend factors without blending, no
+  depth state without a depth test, no logic op on a target that is not RGBA8UI), and with
+  `VK_EXT_extended_dynamic_state` the depth test, write and compare op are set per draw instead (`TTT_VK_EDS=0`
+  turns that off). Fewer pipelines matter: each is a full shader compile on some drivers, about 0.1 to 0.4 s on an
+  Intel UHD on Windows. A fight makes 24 (31 without the extension; 44 before both). At exit the device writes
+  `vulkan-pipelines.bin` in the data folder: the driver's pipeline cache and the keys of every pipeline it made. The
+  next run makes them all before the first picture. A pipeline made while drawing stalls the window thread, and the
+  game may lose a frame (the fight on the Intel UHD with no file: 24 pipelines, 2.3 s while drawing; with the file:
+  5 ms at start). `TTT_VK_CACHE=0` keeps no file.
 - **Parameters** go into a uniform ring per slot, bound with a dynamic offset. The samplers and the state records'
   texel buffer form one descriptor set, written again only when a binding changes. A slot that holds the target
   being drawn reads a stand-in instead.
