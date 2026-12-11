@@ -2082,6 +2082,42 @@ static void uv_span(uint32_t wm, int size, int mn, int mx, int cmin, int cmax, i
     *hi = (uint32_t)b;
 }
 
+/* A sprite's texel coordinates (10.4) along one axis at the pixels it draws: its vertices at p0 / p1 (12.4) with
+   coordinates c0 / c1, inside the scissor's pixels lo..hi. The pixels: from the first at or after p0 to the one at p1
+   (an edge on a pixel: drawn or not by the driver's rule, taken as drawn); a picture scaled S times samples up to
+   (S - 1) / S of a pixel further (gs_shaders: the GS pixel's first GL pixel at its centre). cmin / cmax: the lowest and
+   highest coordinate sampled, give or take 1 (the GPU interpolates in float). 1: done; 0: no pixel inside the scissor;
+   -1: no answer (an edge-on sprite). The scissor matters: a strip that reaches past it samples there what is never
+   drawn (the game's flicker filter: its last strip's bottom edge would read the display buffer itself). */
+static int sprite_span(int p0, int c0, int p1, int c1, int lo, int hi, int *cmin, int *cmax) {
+    int first, last, ca, cb, t;
+    int64_t pa, pb, num, den;
+    if (p0 == p1) {
+        return -1;
+    }
+    if (p0 > p1) {
+        t = p0, p0 = p1, p1 = t;
+        t = c0, c0 = c1, c1 = t;
+    }
+    first = (p0 + 15) >> 4;
+    last = p1 >> 4;
+    first = first < lo ? lo : first;
+    last = last > hi ? hi : last;
+    if (first > last) {
+        return 0;
+    }
+    pa = (int64_t)first * 16;
+    pb = (int64_t)last * 16 + (sScale > 1 ? 15 : 0);
+    den = (int64_t)(p1 - p0);
+    num = (pa - p0) * (int64_t)(c1 - c0); /* (c at pa: c0 + num / den, floored or ceiled below) */
+    ca = c0 + (int)(num >= 0 ? num / den : -((-num + den - 1) / den));
+    num = (pb - p0) * (int64_t)(c1 - c0);
+    cb = c0 + (int)(num >= 0 ? (num + den - 1) / den : -((-num) / den));
+    *cmin = (ca < cb ? ca : cb) - 1;
+    *cmax = (ca > cb ? ca : cb) + 1;
+    return 1;
+}
+
 /* Texture reads of pages a target drew: that target goes back to GS memory first. A UV sprite or triangle reads only
    the texels its vertices' UV reach (uv_span), as gs_core.c's classify() for sprites: a copy of one buffer into
    another in strips then resolves its source once, not per strip, and glyphs from a font in a frame buffer's top byte
@@ -2108,11 +2144,11 @@ static void haz_keys(const Draw *d, HazKeys *q) {
 static int texture_hazard(const Draw *d, const Cmd *c, int snap, int self, const HazKeys *q) {
     uint64_t t0 = q->t0, cl = q->cl;
     uint32_t mask = q->mask;
-    int i, hit = 0;
+    int i, hit = 0, refine = 0, linear = d->filter != 0;
 
     if ((c->type == CMD_SPRITE || c->type == CMD_TRIANGLE) && d->fst) {
         const Vtx *v = c->u.prim.v;
-        int n = c->type == CMD_SPRITE ? 2 : 3, k, iu0 = 0, iu1 = 0, iv0 = 0, iv1 = 0, linear = d->filter != 0;
+        int n = c->type == CMD_SPRITE ? 2 : 3, k, iu0 = 0, iu1 = 0, iv0 = 0, iv1 = 0;
         int openU = 0;
         uint32_t u0, u1, v0, v1;
         for (k = 1; k < n; k++) {
@@ -2127,6 +2163,7 @@ static int texture_hazard(const Draw *d, const Cmd *c, int snap, int self, const
         }
         uv_span(d->wms, d->tw, d->minu, d->maxu, v[iu0].u, v[iu1].u, openU, linear, &u0, &u1);
         uv_span(d->wmt, d->th, d->minv, d->maxv, v[iv0].v, v[iv1].v, 0, linear, &v0, &v1);
+        refine = n == 2; /* a sprite: sprite_span below, when these texels meet a target's drawn pages */
         memset(sTexPages.pages, 0, sizeof sTexPages.pages);
         Gs_PagesOf(sTexPages.pages, d->tbp, d->tbw, d->tpsm, u0, u1, v0, v1);
         sTexPages.valid = 0;
@@ -2150,6 +2187,21 @@ static int texture_hazard(const Draw *d, const Cmd *c, int snap, int self, const
         if (!set_overlaps(dirty, sTexPages.pages)) {
             sTexPages.apart = sTexPages.valid ? sDirtyAnyGen + 1 : 0;
             return 0;
+        }
+        if (refine) { /* only the texels of the pixels the sprite draws inside the scissor (divisions: only here) */
+            const Vtx *v = c->u.prim.v;
+            int a0, a1, b0, b1;
+            uint32_t u0, u1, v0, v1;
+            if (sprite_span(v[0].x, v[0].u, v[1].x, v[1].u, d->scx0, d->scx1, &a0, &a1) == 1 &&
+                sprite_span(v[0].y, v[0].v, v[1].y, v[1].v, d->scy0, d->scy1, &b0, &b1) == 1) {
+                uv_span(d->wms, d->tw, d->minu, d->maxu, a0, a1, 0, linear, &u0, &u1);
+                uv_span(d->wmt, d->th, d->minv, d->maxv, b0, b1, 0, linear, &v0, &v1);
+                memset(sTexPages.pages, 0, sizeof sTexPages.pages);
+                Gs_PagesOf(sTexPages.pages, d->tbp, d->tbw, d->tpsm, u0, u1, v0, v1);
+                if (!set_overlaps(dirty, sTexPages.pages)) {
+                    return 0;
+                }
+            }
         }
     }
     for (i = 0; i < MAX_RT; i++) {
