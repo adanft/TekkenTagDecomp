@@ -103,6 +103,8 @@ typedef char GLchar;
 #define GL_PACK_ALIGNMENT            0x0D05
 #define GL_UNPACK_ALIGNMENT          0x0CF5
 #define GL_MAX_TEXTURE_BUFFER_SIZE   0x8C2B
+#define GL_NUM_EXTENSIONS            0x821D
+#define GL_EXTENSIONS                0x1F03
 #define GL_MAP_WRITE_BIT             0x0002
 #define GL_MAP_INVALIDATE_RANGE_BIT  0x0004
 #define GL_MAP_INVALIDATE_BUFFER_BIT 0x0008
@@ -181,6 +183,10 @@ static struct {
     void (*GetQueryObjectuiv)(GLuint, GLenum, GLuint *);
     void (*GetQueryObjectui64v)(GLuint, GLenum, uint64_t *);
     void (*QueryCounter)(GLuint, GLenum); /* optional (GL 3.3 has it; loaded if there) */
+    /* optional: GL 4.3 or ARB_copy_image (gl_copy without binding framebuffers) */
+    void (*CopyImageSubData)(GLuint, GLenum, GLint, GLint, GLint, GLint, GLuint, GLenum, GLint, GLint, GLint, GLint,
+                             GLsizei, GLsizei, GLsizei);
+    const unsigned char *(*GetStringi)(GLenum, GLuint);
 } gl;
 
 static const struct {
@@ -343,6 +349,7 @@ static struct {
 } sMapFallback;
 static char sDescribe[256], sGpuInfo[192];
 static int sMaxTexture, sMaxTexelBuffer;
+static int sCopyImage; /* gl_copy by glCopyImageSubData (TTT_GL_COPYIMAGE=0: by a framebuffer blit, as before) */
 
 static void unit(int u) {
     if (u != sActiveUnit) {
@@ -855,6 +862,14 @@ static void gl_clear(const uint32_t rgbaBits[4]) {
 }
 
 static void gl_copy(GpuTex src, GpuTex dst, int x0, int y0, int x1, int y1) {
+    if (sCopyImage && sTex[src].fmt == sTex[dst].fmt) {
+        /* the same texels without binding the two framebuffers (and back to the target for the next draw): the GS
+           emulation copies a target into its snapshot before each primitive that samples what the one before drew,
+           about 150 times a picture during Yoshimitsu's sword trail (issue 24) */
+        gl.CopyImageSubData(sTex[src].name, GL_TEXTURE_2D, 0, x0, y0, 0, sTex[dst].name, GL_TEXTURE_2D, 0, x0, y0, 0,
+                            x1 - x0, y1 - y0, 1);
+        return;
+    }
     bind_read(fbo_of(src, 0));
     bind_draw(fbo_of(dst, 0));
     gl.BlitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_NEAREST);
@@ -1039,6 +1054,25 @@ static int gl_init(const GpuInit *in, char *why, int whylen) {
     qc = in->glGetProc("glQueryCounter");
     memcpy(&gl.QueryCounter, &qc, sizeof qc);
     ver = gl.GetString(GL_VERSION);
+    { /* glCopyImageSubData: a GL 4.3 context or ARB_copy_image (a procedure address alone proves nothing on GLX) */
+        const char *e = getenv("TTT_GL_COPYIMAGE");
+        void *f = in->glGetProc("glCopyImageSubData"), *gs = in->glGetProc("glGetStringi");
+        int major = ver != NULL ? atoi((const char *)ver) : 0, minor = 0, has = 0;
+        const char *dot = ver != NULL ? strchr((const char *)ver, '.') : NULL;
+        minor = dot != NULL ? atoi(dot + 1) : 0;
+        memcpy(&gl.CopyImageSubData, &f, sizeof f);
+        memcpy(&gl.GetStringi, &gs, sizeof gs);
+        has = major > 4 || (major == 4 && minor >= 3);
+        if (!has && gl.GetStringi != NULL) {
+            GLint n = 0, j;
+            gl.GetIntegerv(GL_NUM_EXTENSIONS, &n);
+            for (j = 0; j < n && !has; j++) {
+                const unsigned char *x = gl.GetStringi(GL_EXTENSIONS, (GLuint)j);
+                has = x != NULL && strcmp((const char *)x, "GL_ARB_copy_image") == 0;
+            }
+        }
+        sCopyImage = has && gl.CopyImageSubData != NULL && (e == NULL || strcmp(e, "0") != 0);
+    }
     ren = gl.GetString(GL_RENDERER);
     for (k = 0; k < in->nprograms && k < MAX_PROG; k++) {
         if (!build(&sProg[k], &in->programs[k], in, why, whylen)) {

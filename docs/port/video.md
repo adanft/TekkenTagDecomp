@@ -110,7 +110,10 @@ now as many rows as the target has: a target that grows is written back and made
   target GS memory goes on into other pages): the snapshot copies only the rectangle drawn since the last copy, where
   GS memory needed a resolve of the page rows before each triangle (about 290 per trail VBlank). At 1x the snapshot
   holds the values GS memory would and is sampled the same way: the pictures are the same. Each triangle still waits
-  for the one before. A texture barrier with the triangles sampling the target itself is not exact here (a trail
+  for the one before. With OpenGL 4.3 (or `ARB_copy_image`) the copy is `glCopyImageSubData`, which binds no
+  framebuffer: the blit it replaces switched the drawing framebuffer to the snapshot and back for each triangle, which
+  cost the trail fight about 11 % of full speed at 1x on an Intel UHD 620 under Windows (issue 24, `TTT_GL_COPYIMAGE=0`
+  goes back to the blit). A texture barrier with the triangles sampling the target itself is not exact here (a trail
   triangle's texels lie among its own pixels, which the GPU draws in no fixed order) and was no faster. Counted in the
   `ttt: gl: snapshots:` report line (`at 1x N primitives sampled the target they draw into`).
 - **Uploads into pages the GPU drew** (issue 11: Nina's and Xiaoyu's stages upload textures and CLUTs every frame
