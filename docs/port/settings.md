@@ -12,9 +12,9 @@ configuration). Tests: `tests/test_port_settings.py`, `tests/test_port_window.py
 
 | Page | What | When it applies |
 |---|---|---|
-| Video | Renderer (OpenGL / software) | next start |
+| Video | Renderer (OpenGL / Vulkan / software; Vulkan falls back to OpenGL where it cannot start) | next start |
 | | V-sync, window scale (1x-6x of 640x448), fullscreen, frame-time meter (FPS, mean and worst frame time of the window) | at once |
-| | OpenGL only (T37, [video.md](video.md)): internal resolution 1x-8x, aspect 4:3 / 16:9 / 21:9, the game's flicker filter, smooth scaling, low input lag | at once |
+| | OpenGL and Vulkan (T37, [video.md](video.md)): internal resolution 1x-8x, aspect 4:3 / 16:9 / 21:9, the game's flicker filter, smooth scaling, low input lag | at once |
 | Audio | Master, music and effects volumes 0-100, mute (T40: the port's output, window and `TTT_WAV`; the game's own sound state is unchanged, [sound.md](sound.md) section 4.1) | at once |
 | Controls | The keyboard's keys for pads 1 and 2: click a key, press the new one (Escape cancels; F1, Escape and Tab cannot be bound; a key presses one button only, so the button that had it gets the old key). "Default keys". The gamepads of pads 1-4 (names) and each pad's gamepad buttons (T34, [input.md](input.md): click, press the gamepad's button or trigger; guide or a key cancels; guide cannot be bound), "Default buttons" | at once |
 | | Stick dead zone 0-90 %, left stick as the d-pad, vibration | at once |
