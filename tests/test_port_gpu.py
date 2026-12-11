@@ -341,7 +341,8 @@ int main(int argc, char **argv) {
     assert(Hw_Init(&gGpuGl, &in, why, sizeof why));
     whole = calls;
     gGpuGl.shutdown();
-    drop(sPal); drop(sV); drop(sS); drop(sB); sPal = NULL; sV = NULL; sS = NULL; sB = NULL;
+    drop(sPal); drop(sV); drop(sS); drop(sB); drop(sTcSlot);
+    sPal = NULL; sV = NULL; sS = NULL; sB = NULL; sTcSlot = NULL;
     assert(live == 0);
     fail_at = atoi(argv[1]); setup_error = fail_at == 0;
     if (fail_at < 0) fail_at = whole + fail_at + 1; /* counted from the last allocation */
@@ -351,12 +352,12 @@ int main(int argc, char **argv) {
     assert(live == 0);
     fail_at = setup_error = calls = 0;
     assert(Hw_Init(&gGpuGl, &in, why, sizeof why));
-    assert(live == 4 + 2 * HWP_N); /* the GS's four buffers; per program its uniform locations and values */
+    assert(live == 5 + 2 * HWP_N); /* the GS's five buffers; per program its uniform locations and values */
     return 0;
 }
 '''
-        # 0: GL reports an error while setting up; 1, 2: the device's first allocations; -6 .. -1: the GS's
-        for failure in (0, 1, 2, -6, -5, -4, -3, -2, -1):
+        # 0: GL reports an error while setting up; 1, 2: the device's first allocations; -7 .. -1: the GS's
+        for failure in (0, 1, 2, -7, -6, -5, -4, -3, -2, -1):
             with self.subTest(failure=failure):
                 self.build_run(source, failure, "ttt: gl: synthetic, synthetic\n" * 2)
 

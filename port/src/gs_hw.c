@@ -469,7 +469,9 @@ typedef struct TcSlot {
     int ax, ay, w, h;       /* its rectangle in the atlas */
 } TcSlot;
 #define TC_SLOTS 4096
-static TcSlot sTcSlot[TC_SLOTS];
+/* TC_SLOTS entries, allocated by Hw_Init: not in the program image, which must stay inside the state hash's window for
+   host addresses (plat_state.c HOST_HI) */
+static TcSlot *sTcSlot;
 static struct { uint64_t k0, k1, k2, clock; int slot; } sTcLast = {0, 0, 0, 0, -1};
 static TcSlot *sTcDrawn;    /* the entry tc_lookup last returned: prim marks it drawn once the primitive is queued */
 static uint32_t sTcGen;     /* bumped when an entry is made, made again or dropped (prim's kept answers of tc_lookup) */
@@ -2609,7 +2611,7 @@ static void tc_axis(uint32_t wm, uint32_t l, uint32_t mn, uint32_t mx, uint32_t 
 static void tc_reset(void) {
     int c;
     flush(FL_TCRESET);
-    memset(sTcSlot, 0, sizeof sTcSlot);
+    memset(sTcSlot, 0, TC_SLOTS * sizeof *sTcSlot);
     for (c = 0; c < 11; c++) {
         sTcShelf[c].y = -1;
     }
@@ -4536,7 +4538,8 @@ int Hw_Init(const GpuOps *dev, const GpuInit *base, char *why, int whylen) {
     sV = malloc((size_t)MAX_VERTS * sizeof *sV);
     sS = malloc((size_t)MAX_STATES * sizeof *sS);
     sB = malloc((size_t)MAX_BATCHES * sizeof *sB);
-    if (tab == NULL || inv == NULL || sPal == NULL || sV == NULL || sS == NULL || sB == NULL) {
+    sTcSlot = calloc(TC_SLOTS, sizeof *sTcSlot);
+    if (tab == NULL || inv == NULL || sPal == NULL || sV == NULL || sS == NULL || sB == NULL || sTcSlot == NULL) {
         snprintf(why, (size_t)whylen, "out of memory");
         goto fail;
     }
@@ -4601,7 +4604,7 @@ int Hw_Init(const GpuOps *dev, const GpuInit *base, char *why, int whylen) {
                                            (default), 2 also a finished target's rectangle read while another is drawn */
         sTcTarget = e == NULL || *e == 0 ? 1 : atoi(e) < 0 ? 0 : atoi(e) > 2 ? 2 : atoi(e);
         memset(&sTcStat, 0, sizeof sTcStat);
-        memset(sTcSlot, 0, sizeof sTcSlot);
+        memset(sTcSlot, 0, TC_SLOTS * sizeof *sTcSlot);
         for (k = 0; k < 11; k++) {
             sTcShelf[k].y = -1;
         }
@@ -4656,10 +4659,12 @@ fail:
     free(sV);
     free(sS);
     free(sB);
+    free(sTcSlot);
     sPal = NULL;
     sV = NULL;
     sS = NULL;
     sB = NULL;
+    sTcSlot = NULL;
     gpu->shutdown(); /* (its memory; the caller destroys the context and every object in it before retrying) */
     return 0;
 }

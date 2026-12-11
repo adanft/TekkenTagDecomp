@@ -164,6 +164,9 @@ class DataFileTest(unittest.TestCase):
                         TTT_DATA=str(self.dat))
             self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-3000:])
             self.assertNotIn("making it again", r.stderr)
+            # the program image inside the hash's window for host addresses (plat_state.c HOST_HI), as
+            # test_port_win64 checks for the Windows program: else the hash may differ between builds
+            self.assertNotIn("is not inside", r.stderr)
             self.assertIn(f"hash {IDLE_HASH} ", r.stdout)
             h = hashlib.sha1()
             pics = sorted(Path(d).glob("frame_*.png"))

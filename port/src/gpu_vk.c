@@ -219,7 +219,9 @@ static VkDescriptorSetLayout sSetLayout;
 static VkPipelineLayout sPipeLayout;
 static VkPipelineCache sPipeCache;
 static VkSampler sSampler[3][2]; /* by filter, wrap */
-static VTex sTex[MAX_TEX];
+/* MAX_TEX entries, allocated by vk_init: not in the program image, which must stay inside the state hash's window for
+   host addresses (plat_state.c HOST_HI) */
+static VTex *sTex;
 static VBuf sBuf[MAX_BUF];
 static VProg sProg[MAX_PROG];
 static VPipe sPipe[PIPE_SLOTS];
@@ -2539,7 +2541,9 @@ static void reset(void) {
     for (k = 0; k < MAX_PROG; k++) {
         free(sProg[k].last);
     }
-    memset(sTex, 0, sizeof sTex);
+    if (sTex != NULL) {
+        memset(sTex, 0, MAX_TEX * sizeof *sTex);
+    }
     memset(sBuf, 0, sizeof sBuf);
     memset(sProg, 0, sizeof sProg);
     memset(sPipe, 0, sizeof sPipe);
@@ -2577,6 +2581,10 @@ static int vk_init(const GpuInit *in, char *why, int whylen) {
     int k;
 
     reset();
+    if (sTex == NULL && (sTex = calloc(MAX_TEX, sizeof *sTex)) == NULL) {
+        snprintf(why, (size_t)whylen, "out of memory");
+        return 0;
+    }
     sInit = *in;
     sNslots = in->nslots < 0 ? 0 : in->nslots < MAX_SLOTS ? in->nslots : MAX_SLOTS;
     for (k = 0; k < sNslots; k++) {
