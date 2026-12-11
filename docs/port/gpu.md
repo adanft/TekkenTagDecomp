@@ -51,7 +51,8 @@ Every call runs on the window thread, which owns the API's context.
 
 `video.renderer = vk` (or `TTT_RENDERER=vk`) opens a Vulkan window. If Vulkan is missing, the game falls back to
 OpenGL and prints the reason (`ttt: window: Vulkan back end: ...: OpenGL`). The device needs Vulkan 1.1 with
-dual-source blending and logic ops. It prefers a discrete GPU; `TTT_VK_DEVICE=<n>` picks one by its index, and
+dual-source blending and logic ops. It prefers a discrete GPU; `TTT_GPU=system` takes the first device the Vulkan
+loader lists instead (the system's choice, as for OpenGL), `TTT_VK_DEVICE=<n>` picks one by its index, and
 `TTT_VK_VALIDATE=1` turns on the Khronos validation layer when it is installed. Vulkan is loaded through SDL 3; the
 program never links against the Vulkan loader.
 

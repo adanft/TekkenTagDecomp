@@ -2208,13 +2208,17 @@ static int pick_device(char *why, int whylen) {
     VkPhysicalDevice d[16];
     uint32_t n = 16, i, family = 0;
     int best = -1;
-    const char *e = getenv("TTT_VK_DEVICE");
+    const char *e = getenv("TTT_VK_DEVICE"), *g = getenv("TTT_GPU");
+    int sys = g != NULL && strcmp(g, "system") == 0; /* the system's choice: its first device (plat_gpu.c's TTT_GPU) */
     if (vkEnumeratePhysicalDevices(sInstance, &n, d) < 0 || n == 0) {
         snprintf(why, (size_t)whylen, "no Vulkan device");
         return 0;
     }
     for (i = 0; i < n; i++) {
         int s = score(d[i], &family);
+        if (sys && s >= 0) {
+            s = 100 - (int)i; /* (the loader lists the system's preferred GPU first) */
+        }
         if (e != NULL && *e != 0) {
             s = (uint32_t)atoi(e) == i && s >= 0 ? 100 : -1;
         }

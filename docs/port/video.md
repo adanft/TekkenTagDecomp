@@ -34,10 +34,12 @@ Just run `ttt`: the OpenGL window requests a dedicated GPU by default, without f
   Graphics settings and driver application profiles can override them. This is a driver request, not a guarantee on
   every hybrid system; it does not change system settings or require either vendor's GPU to be present.
 
-On Linux, `TTT_GPU=system ./ttt` disables the automatic request. Explicit launch-time GPU choices (`DRI_PRIME`,
-NVIDIA offload, EGL vendor overrides, etc.) are preserved. A global `__GLX_VENDOR_LIBRARY_NAME=nvidia` alone does not
-select the NVIDIA GPU on native Wayland, so automatic offload is still allowed in that case. Dummy/offscreen test
-drivers, software-renderer runs and headless runs do not request a dedicated GPU.
+On Linux, `TTT_GPU=system ./ttt` disables the automatic request; with Vulkan (any system) it makes the device take the
+first GPU the Vulkan loader lists instead of preferring a discrete one ([gpu.md](gpu.md)). Explicit launch-time GPU
+choices (`DRI_PRIME`, NVIDIA offload, EGL vendor overrides, etc.) are preserved. A global
+`__GLX_VENDOR_LIBRARY_NAME=nvidia` alone does not select the NVIDIA GPU on native Wayland, so automatic offload is still
+allowed in that case. Dummy/offscreen test drivers, software-renderer runs and headless runs do not request a dedicated
+GPU.
 
 If automatic offload prevents SDL or OpenGL from opening, the window removes only the environment variables it added,
 releases any partial context and CPU allocations, reinitializes SDL and retries with the system GPU before the
