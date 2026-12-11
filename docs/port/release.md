@@ -46,6 +46,12 @@ Windows archive ([Releases from CI](#releases-from-ci)); without it the archives
 
 ## Releases from CI
 
+Every push and pull request runs a lighter workflow, `.github/workflows/checks.yml`, in minutes:
+
+- the GPU programs compile for both APIs (`port/tools/shaders.py`);
+- `ruff`: new Python files are clean and formatted, and changed ones have no more findings than before;
+- the test suite runs. Without game data or a built program most port tests skip, and the rest run.
+
 `.github/workflows/release.yml` builds both archives on GitHub Actions. It runs when a `v*` tag is pushed, or by hand
 (Actions > release > Run workflow on any branch or tag). It does not run on every push to `main`: a run builds the
 whole environment (LLVM, mingw-w64, SDL 3) and both targets, and its archives are only needed for a release.

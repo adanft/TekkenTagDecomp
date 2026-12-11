@@ -1,0 +1,71 @@
+# Light checks on every push and pull request, minutes instead of release.yml's build of both programs:
+#   - the GPU programs compile for both APIs (port/tools/shaders.py: GLSL for OpenGL, SPIR-V for Vulkan),
+#   - ruff on the Python files the push or pull request touches (ruff.toml): new files clean and formatted, changed
+#     ones with no more findings than before (older files are not all clean yet),
+#   - the test suite. Without game data or a built program most port tests skip; what runs is the rest: the tools,
+#     the generators, the release checker, and the C tests that build parts of the port with stand-ins (the window's
+#     GL and Vulkan fallbacks, tests/test_port_gpu.py).
+# No game file is used or needed.
+name: checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out (history, for the changed files)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Tools (glslang, the Python requirements, ruff)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools
+          python -m pip install -r requirements.txt ruff==0.17.6
+
+      - name: GPU programs for OpenGL and Vulkan
+        run: python port/tools/shaders.py
+
+      - name: Ruff on the changed Python files
+        env:
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="${BASE:-$BEFORE}"
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
+          fi
+          status=0
+          # new files: clean and formatted
+          for f in $(git diff --name-only --diff-filter=A "$base" HEAD -- '*.py'); do
+            echo "new: $f"
+            ruff check "$f" && ruff format --check "$f" || status=1
+          done
+          # changed files: no more findings than before the change (older files are not all clean yet)
+          for f in $(git diff --name-only --diff-filter=M "$base" HEAD -- '*.py'); do
+            before=$(git show "$base:$f" | ruff check --stdin-filename "$f" --output-format concise -q - | wc -l)
+            after=$(ruff check --output-format concise -q "$f" | wc -l)
+            echo "changed: $f ($before -> $after findings)"
+            if [ "$after" -gt "$before" ]; then ruff check "$f" || true; status=1; fi
+          done
+          exit $status
+
+      - name: Tests (those that need no game data)
+        run: python -m unittest discover -s tests
