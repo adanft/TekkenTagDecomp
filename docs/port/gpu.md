@@ -144,7 +144,11 @@ A device must give the pictures the GL device gives. The ways to compare are:
 - the state hashes, which do not depend on the renderer;
 - `TTT_DUMP` pictures at the same VBlanks;
 - `port/tools/aspect_audit.py` and `odd/issue11/vs.py`;
-- `tests/test_port_gl.py`, `test_port_gpu.py` and `test_gs_snapshot.py`.
+- `tests/test_port_gl.py`, `test_port_gpu.py` and `test_gs_snapshot.py`;
+- `tests/test_port_vk.py`, on a machine with a display and a Vulkan device: the scripted fight's pictures and
+  state are those of GL, the overlay draws through the Vulkan device, and the validation layer (when installed,
+  `TTT_VK_VALIDATE=1`) reports nothing. Without a GPU, `test_port_gpu.py` checks the window's fall back from a
+  Vulkan device that fails to OpenGL.
 
 When the GL back end moved onto this layer, the GL code before it gave byte-identical pictures (102 and 73) in two
 fights: one at 4:3 1x, one at 16:9 2x without the flicker filter. The window thread took the same time. The Vulkan
