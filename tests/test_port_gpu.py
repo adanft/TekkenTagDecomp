@@ -240,6 +240,57 @@ int main(void) {
              + "ttt: window: OpenGL back end: injected failure: software renderer\n"
              + "ttt: window: no settings overlay (F1)\n")
 
+    def test_vulkan_failure_falls_back_and_release_frees_everything(self):
+        """vk_open without a Vulkan device or GPU: a back end that fails leaves no window, no device and no loaded
+        Vulkan loader (the window then tries OpenGL); one that starts is the window's device, and release() shuts it
+        down, destroys its window and unloads the loader. The SDL and device entry points are stand-ins."""
+        self.build_run(r'''
+#include "plat_window.c"
+#include <assert.h>
+static int ok, loads, unloads, windows, shutdowns, inits;
+const char *Port_DataMark(void) { return ""; }
+const char *Tr(const char *key, const char *en) { (void)key; return en; }
+void Settings_GetStr(const char *key, char *v, int n) { (void)key; snprintf(v, n, "4:3"); }
+int Hw_AspectMargin(const char *a) { (void)a; return 0; }
+const char *Port_DataDir(void) { return "/nonexistent"; }
+void Port_MakeDirs(const char *path) { (void)path; }
+static void dev_shutdown(void) { shutdowns++; }
+const GpuOps gGpuGl = {.name = "gl", .shutdown = dev_shutdown};
+const GpuOps gGpuVk = {.name = "vk", .shutdown = dev_shutdown};
+int Hw_Init(const GpuOps *dev, const GpuInit *in, char *why, int n) {
+    assert(dev == &gGpuVk && in->window == (void *)1 && in->vkGetInstanceProcAddr && in->vkCreateSurface);
+    inits++; snprintf(why, n, "injected failure"); return ok;
+}
+int Overlay_InitGpu(const GpuOps *d) { assert(d == &gGpuVk); return 1; }
+void Overlay_Shutdown(void) {}
+void Port_SndRingEnable(int on) { (void)on; }
+static _Bool load(const char *p) { (void)p; loads++; return 1; }
+static void unload(void) { unloads++; }
+static void *window(const char *s, int w, int h, uint64_t f) {
+    (void)s; (void)w; (void)h; assert(f & SDL_WINDOW_VULKAN); windows++; return (void *)1;
+}
+static void destroy_window(void *w) { assert(w == (void *)1); windows--; }
+static const char *error(void) { return "injected"; }
+static void quit(void) { assert(!windows); }
+int main(void) {
+    setenv("TTT_VK_CACHE", "0", 1);
+    sHaveVkFuncs = 1;
+    sdl.Vulkan_LoadLibrary = load; sdl.Vulkan_UnloadLibrary = unload; sdl.CreateWindow = window;
+    sdl.DestroyWindow = destroy_window; sdl.GetError = error; sdl.Quit = quit;
+    ok = 0;
+    assert(!vk_open(0, 1, 1)); /* the device fails: nothing left */
+    assert(sDev == NULL && sWindow == NULL && !windows && loads == 1 && unloads == 1 && shutdowns == 1 && !sVkLib);
+    ok = 1;
+    assert(vk_open(0, 1, 1)); /* it starts: the window's device */
+    assert(sDev == &gGpuVk && sWindow != NULL && windows == 1 && sVkLib);
+    assert(!strcmp(Port_WindowRendererName(), "Vulkan"));
+    release();
+    assert(sDev == NULL && sWindow == NULL && !windows && loads == 2 && unloads == 2 && shutdowns == 2 && !sVkLib);
+    assert(inits == 2);
+    return 0;
+}
+''', 0, "ttt: window: Vulkan back end: injected failure: OpenGL\n" + "ttt: window: no settings overlay (F1)\n")
+
     def test_partial_allocations_and_setup_error_are_freed_before_retry(self):
         # Typed no-op driver entry points keep this a real Hw_Init call (GS back end and GL device) without a display.
         text = (ROOT / "port/src/gpu_gl.c").read_text()
