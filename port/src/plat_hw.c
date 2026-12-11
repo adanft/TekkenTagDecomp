@@ -289,6 +289,12 @@ static uint32_t ring_wrap(uint32_t a) { return REG(D_RBOR) | (a & REG(D_RBSR)); 
 
 void Port_Vif0Feed(const uint32_t *w, uint32_t n); /* vu0_micro.c */
 
+/* A quadword copy, inline (-fno-builtin: a memcpy call each, which on the EE stack is a rep movsb of 16 bytes; the
+   scratchpad transfers copy thousands of them a frame). */
+static inline void qw_copy(void *d, const void *s) {
+    __builtin_memcpy(d, s, 16);
+}
+
 /* One block of a transfer: `qwc` quadwords at DMA address `addr`. */
 static void dma_block(int ch, uint32_t addr, uint32_t qwc) {
     uint32_t base = kDmaBase[ch], i;
@@ -296,7 +302,7 @@ static void dma_block(int ch, uint32_t addr, uint32_t qwc) {
     if (ch == 9 && qwc != 0) { /* toSPR: memory -> scratchpad */
         uint32_t sadr = REG(base + SADR);
         for (i = 0; i < qwc; i++) {
-            memcpy(spr(sadr + i * 16), (uint8_t *)Port_DmaPtr(addr + i * 16), 16);
+            qw_copy(spr(sadr + i * 16), (uint8_t *)Port_DmaPtr(addr + i * 16));
         }
         REG(base + SADR) = (sadr + qwc * 16) & 0x3FF0u;
     } else if (ch == 8 && qwc != 0) { /* fromSPR: scratchpad -> memory (or the MFIFO ring) */
@@ -304,7 +310,7 @@ static void dma_block(int ch, uint32_t addr, uint32_t qwc) {
         int ring = mfifo_mode() >= 2;
         for (i = 0; i < qwc; i++) {
             uint32_t a = ring ? ring_wrap(addr + i * 16) : addr + i * 16;
-            memcpy((uint8_t *)Port_DmaPtr(a), spr(sadr + i * 16), 16);
+            qw_copy((uint8_t *)Port_DmaPtr(a), spr(sadr + i * 16));
         }
         REG(base + SADR) = (sadr + qwc * 16) & 0x3FF0u;
     }
@@ -366,7 +372,7 @@ static int dma_source_chain(int ch) {
         }
         if (ch == 9 && (REG(base + CHCR) & 0x40u)) { /* toSPR with TTE: the whole tag quadword goes in front of its data */
             uint32_t sadr = REG(base + SADR);
-            memcpy(spr(sadr), tag, 16);
+            qw_copy(spr(sadr), tag);
             REG(base + SADR) = (sadr + 16) & 0x3FF0u;
         }
         switch (id) {

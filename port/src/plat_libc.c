@@ -259,10 +259,25 @@ static inline int on_ee_stack(void) {
     return sp < 0x02000000u;
 }
 
+/* (a 64-bit word at any alignment, which may alias anything) */
+typedef uint64_t __attribute__((may_alias, aligned(1))) U64u;
+
 void *__wrap_memcpy(void *d, const void *s, size_t n) {
     void *dd = d;
     if (!on_ee_stack()) {
         return __real_memcpy(d, s, n);
+    }
+    if (n <= 64) { /* the game's copies are mostly small: rep movsb's start-up costs more than they do (no FSRM on an
+                      i3-10110U), so words, then the bytes left */
+        uint8_t *o = d;
+        const uint8_t *i = s;
+        for (; n >= 8; n -= 8, o += 8, i += 8) {
+            *(U64u *)o = *(const U64u *)i;
+        }
+        for (; n != 0; n--) {
+            *o++ = *i++;
+        }
+        return d;
     }
     __asm__ volatile("rep movsb" : "+D"(dd), "+S"(s), "+c"(n) : : "memory");
     return d;
