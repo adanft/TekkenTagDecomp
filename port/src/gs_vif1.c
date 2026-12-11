@@ -149,8 +149,12 @@ static void unpack(uint32_t cmd, uint32_t num, uint32_t imm, const uint32_t *dat
             } else {
                 uint32_t size = 32u >> vl;
                 for (c = 0; c <= vn; c++) {
-                    uint32_t w = 0;
-                    memcpy(&w, &src[bitpos / 8], size / 8);
+                    const uint8_t *b = &src[bitpos / 8];
+                    /* (the bytes as they are, little endian: no memcpy call of a variable length) */
+                    uint32_t w = size == 32   ? (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 |
+                                                        (uint32_t)b[3] << 24
+                                 : size == 16 ? (uint32_t)b[0] | (uint32_t)b[1] << 8
+                                              : (uint32_t)b[0];
                     if (!usn && size == 16) {
                         w = (uint32_t)(int32_t)(int16_t)w;
                     }
