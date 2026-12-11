@@ -1,7 +1,6 @@
 // The primitives' pixels: everything the GS does per pixel in integers (texel addressing, wrap, CLUT, TEXA,
 // bilinear with 4-bit fractions, TFX / TCC, fog, alpha test, FBA); the blend is fixed-function dual-source blending
 // (Cs * |ks| and |kd|). Variants by CACHED / SNAP / SINGLE (gs_hw.c Key.prog). State record: gs_hw.c state_of().
-SLOT(U_STATES) uniform usamplerBuffer uStates;
 SLOT(U_PAL) uniform usampler2D uPal;
 // the snapshot of the target the texture is (scaled / widescreen, T37)
 SLOT(U_SNAP) uniform sampler2D uSnap;
@@ -14,7 +13,9 @@ LOC(1) flat in uint vColF;
 LOC(2) noperspective in vec3 vTex;
 LOC(3) noperspective in float vFog;
 LOC(4) flat in uint vFogF;
-LOC(5) flat in uint vState;
+LOC(5) flat in uvec4 vS0;
+LOC(6) flat in uvec4 vS1;
+LOC(7) flat in uvec4 vS2;
 #ifdef SINGLE
 layout(location = 0) out vec4 oCol;
 #else
@@ -121,8 +122,7 @@ int stq(float s, float q, uint lsize) {
     return int(clamp(r, -1073741823.0, 1073741823.0));
 }
 void main() {
-    int st = int(vState) * 3;
-    s0 = texelFetch(uStates, st); s1 = texelFetch(uStates, st + 1); s2 = texelFetch(uStates, st + 2);
+    s0 = vS0; s1 = vS1; s2 = vS2; /* (the vertex shader's: the same record for all of the primitive) */
     uint fl = s0.x;
     ivec2 pix = ivec2(gl_FragCoord.xy) / uScale;
 // the GS pixel, margin included (so is the scissor)
