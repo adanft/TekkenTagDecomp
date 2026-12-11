@@ -13,8 +13,8 @@
  *
  * Platform glue written here (SDL3 is loaded at run time, so ImGui's SDL3 backend, which links SDL, is not used): the
  * raw SDL events by offset, as plat_window.c reads them (keys, mouse, and gamepads for ImGui's gamepad navigation: the
- * d-pad or left stick moves, south activates, east goes back). Renderers: ImGui's OpenGL 3 backend (functions from
- * SDL_GL_GetProcAddress), or a small SDL_Renderer path for TTT_RENDERER=sw (SDL_RenderGeometryRaw).
+ * d-pad or left stick moves, south activates, east goes back). Renderers: the GPU device the window draws with, OpenGL
+ * or Vulkan (overlay_gpu.cpp, gpu.h), or a small SDL_Renderer path for TTT_RENDERER=sw (SDL_RenderGeometryRaw).
  */
 #include <float.h>
 #include <stdint.h>

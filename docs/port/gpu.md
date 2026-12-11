@@ -95,7 +95,7 @@ program never links against the Vulkan loader.
 - **The settings overlay (F1)** draws through the device (`port/src/overlay_gpu.cpp`). It uses one program
   (`shaders/ui.*`, `HWP_UI`), ImGui's textures as RGBA8 device textures, and a vertex layout of its own
   (`GpuUiVtx`). The window is the target (`target(0, 0)`), and its rectangles count from the top left on every
-  device. OpenGL keeps ImGui's own OpenGL 3 renderer.
+  device: one overlay renderer for OpenGL and Vulkan alike (none of ImGui's backends is built).
 
 - **Timers** (`TTT_GL_TIMER=1` / `2`) are pairs of timestamps per query. A query whose result was read is reset at
   the start of the next command buffer, outside any render pass; resetting inside the drawing would end the render
