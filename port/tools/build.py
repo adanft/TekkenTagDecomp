@@ -23,7 +23,7 @@ def step(name, *args):
 def main():
     if not step("vu1gen.py"):  # the VU1 programs in C (port/src/vu1_native_inl.h), written when the listings change
         sys.exit("build: FAILED (vu1gen)")
-    if not step("shaders.py"):  # the GS programs of the GPU back ends (build/gen/gs_shaders_inl.h), when a shader changed
+    if not step("shaders.py"):  # the GPU back ends' GS programs (build/gen/gs_shaders_inl.h), when a shader changed
         sys.exit("build: FAILED (shaders)")
     compiled = step("undefined.py", *sys.argv[1:])  # failures are listed; link what compiled, to see what is left
     linked = step("link.py")

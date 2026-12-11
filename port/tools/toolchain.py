@@ -97,7 +97,8 @@ IMGUI = ROOT / "third_party/imgui"
 IMGUI_SOURCES = ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp", "imgui_demo.cpp")
 OVERLAY_CXXFLAGS = ["-m32", "-std=c++17", "-O2", "-g", "-fno-pic", "-fno-plt", "-fno-exceptions", "-fno-rtti",
                     "-fno-threadsafe-statics", "-fno-stack-protector", "-fno-strict-aliasing", "-msse2", "-mfpmath=sse",
-                    "-fno-math-errno", "-w", '-DIMGUI_USER_CONFIG="imconfig_ttt.h"', "-Iport/src", "-Ibuild/gen", f"-I{IMGUI}",
+                    "-fno-math-errno", "-w", '-DIMGUI_USER_CONFIG="imconfig_ttt.h"', "-Iport/src", "-Ibuild/gen",
+                    f"-I{IMGUI}",
                     f"-fmacro-prefix-map={ROOT}/="]  # IM_ASSERT's __FILE__ without the checkout's path (T44)
 # objcopy arguments per ImGui source, after compiling (none now: ImGui's OpenGL backend, whose libGL loader called
 # atexit, is not built; the overlay draws through the GPU device, overlay_gpu.cpp).
