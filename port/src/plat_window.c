@@ -1486,6 +1486,11 @@ int Port_WindowGpu(void) {
     return sState == 2 && sDev != NULL;
 }
 
+/* The device the window draws with, as the reports name it: "gl", "vk", or "sw" (the SDL renderer). */
+const char *Port_WindowApi(void) {
+    return Port_WindowGpu() ? sDev->name : "sw";
+}
+
 /* The game's camera for the window's aspect (src/stage.c Cam_SetDistance, the game's thread): its horizontal scale in
    1/65536, which shows more at the sides of the same 640-wide picture (gs_hw.c Hw_AspectSqueezeQ16); 1 without the
    GL back end (the software renderer and headless runs show 4:3). It changes the game's state: both sides of a

@@ -54,7 +54,7 @@
 
 uint32_t Port_VBlankCount(void);    /* plat_hw.c */
 int Port_WindowOpen(void);          /* plat_window.c: 1 with a window (already opened) */
-int Port_WindowGpu(void);
+const char *Port_WindowRendererName(void); /* plat_window.c */
 int Port_DataState(void);           /* plat_data.c */
 const char *Port_DataWhy(void);
 extern int gPortNet;                /* plat_net.c: netplay */
@@ -653,7 +653,8 @@ void Port_CrashInstall(void) {
     sMainStack = (uintptr_t)&sigs[NSIGNALS];
     prepare();
     if (Port_WindowOpen()) {
-        snprintf(sRenderer, sizeof sRenderer, "%s window", Port_WindowGpu() ? "OpenGL 3.3" : "software (SDL renderer)");
+        snprintf(sRenderer, sizeof sRenderer, "%s window",
+                 Port_WindowRendererName()); /* (OpenGL 3.3, Vulkan, software) */
     } else {
         char r[32];
         Settings_GetStr("video.renderer", r, sizeof r);

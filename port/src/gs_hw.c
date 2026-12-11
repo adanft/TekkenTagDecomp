@@ -4823,8 +4823,9 @@ void Hw_Report(void) {
             {
                 uint32_t up[3];
                 gpu->stats(up);
-                printf("ttt: gl: texture uploads: %u through the pixel buffer ring, %u from memory (TTT_GL_PBO %s)\n", up[1],
-                       up[0], up[2] ? "on" : "off");
+                printf("ttt: gl: texture uploads: %u through a staging ring, %u from memory (ring %s; GL: "
+                       "TTT_GL_PBO)\n",
+                       up[1], up[0], up[2] ? "on" : "off");
             }
             {
                 uint64_t done = stamp_ns(sFlushNs[0]), cpu = (uint64_t)(Gs_GlCpuMs() - sGlCpu0) * 1000000ull;

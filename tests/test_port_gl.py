@@ -306,7 +306,7 @@ class Video(unittest.TestCase):
         before): the report counts them, and the pictures and the state are the same either way."""
         ring, d1 = self.run_gl("ring")
         plain, d0 = self.run_gl("plain", TTT_GL_PBO="0")
-        up = r"ttt: gl: texture uploads: (\d+) through the pixel buffer ring, (\d+) from memory \(TTT_GL_PBO (on|off)\)"
+        up = r"ttt: gl: texture uploads: (\d+) through a staging ring, (\d+) from memory \(ring (on|off)"
         a, b = re.search(up, ring.stdout), re.search(up, plain.stdout)
         self.assertTrue(a and b, ring.stdout[-2000:])
         self.assertEqual((a.group(3), b.group(3)), ("on", "off"))
