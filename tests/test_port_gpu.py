@@ -196,12 +196,13 @@ class GpuCleanup(unittest.TestCase):
         self.build_run(r'''
 #include "plat_window.c"
 #include <assert.h>
-static int mode, contexts, windows, inits;
+static int mode, contexts, windows, inits, shutdowns;
 const char *Port_DataMark(void) { return ""; }
 const char *Tr(const char *key, const char *en) { (void)key; return en; }
 void Settings_GetStr(const char *key, char *v, int n) { (void)key; snprintf(v, n, "4:3"); }
 int Hw_AspectMargin(const char *a) { (void)a; return 0; }
-const GpuOps gGpuGl, gGpuVk;
+static void dev_shutdown(void) { shutdowns++; }
+const GpuOps gGpuGl = {.name = "gl", .shutdown = dev_shutdown}, gGpuVk;
 int Hw_Init(const GpuOps *dev, const GpuInit *in, char *why, int n) {
     (void)dev; (void)in; inits++; snprintf(why, n, "injected failure"); return mode == 3;
 }
@@ -232,7 +233,7 @@ int main(void) {
     assert(gl_open(0, 0, 1));
     assert(contexts == 1 && windows == 1);
     release();
-    assert(!contexts && !windows);
+    assert(!contexts && !windows && shutdowns == 1); /* (the device's own memory too) */
     return 0;
 }
 ''', 0, "ttt: window: no OpenGL 3.3 context (injected): software renderer\n" * 2

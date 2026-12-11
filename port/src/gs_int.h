@@ -162,7 +162,7 @@ uint64_t Tp_Hash(const void *p, uint32_t n); /* XXH3-64 */
 int Tp_SelfTest(void);                    /* TTT_SELFTEST=texpack: fails */
 
 /* ---- plat_window.c, for gs_hw.c ---- */
-int Port_WindowGl(void);                                         /* the window draws with the GL back end */
+int Port_WindowGpu(void); /* the window draws with the GPU back end (GL or Vulkan) */
 void Port_WindowDrawableSize(int *w, int *h);                          /* the window's drawable size in pixels */
 void Port_WindowSwap(void);                                    /* present the default framebuffer */
 

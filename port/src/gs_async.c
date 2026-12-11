@@ -270,7 +270,7 @@ static void reader(Queue *q, void (*run)(const Rec *, const uint8_t *), uint32_t
 
 static void *gs_main(void *arg) {
     (void)arg;
-    if (Port_WindowGl()) {
+    if (Port_WindowGpu()) {
         PlatOs_ThreadPlace(PLAT_THREAD_GS);
     }
     reader(&sQ1, run_vif, &sCpuMs[0]);
@@ -293,7 +293,7 @@ int Gs_AsyncOn(void) {
         const char *e = getenv("TTT_GS_ASYNC");
         int want = e != NULL ? atoi(e) : Gs_ThreadsWanted() ? 1 : 0;
         pthread_t t;
-        if (Port_WindowGl()) {
+        if (Port_WindowGpu()) {
             PlatOs_ThreadPlace(PLAT_THREAD_GAME); /* (the game's thread, at its first transfer) */
         }
         if (getenv("TTT_SELFTEST") != NULL || getenv("TTT_GS_TRACE") != NULL || getenv("TTT_GS_TRACE_PRIMS") != NULL) {

@@ -50,7 +50,7 @@ int Port_Headless(void);
 int Port_WindowOpen(void);
 void Port_WindowPresent(const uint8_t *rgb, uint32_t w, uint32_t h);
 void Port_WindowExit(int code);
-int Port_WindowGl(void);
+int Port_WindowGpu(void);
 
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t sCond = PTHREAD_COND_INITIALIZER;
@@ -220,7 +220,7 @@ void Port_SetupTestNote(int entries, int errorShown) {
 static void test_report(void) {
     pthread_mutex_lock(&sLock);
     printf("ttt: setup: screen test: %d frames drawn (%s), browser %d entries, error shown %d frames\n", sTestFrames,
-           Port_WindowGl() ? "gl" : "sw", sTestEntries, sTestErrorFrames);
+           Port_WindowGpu() ? "gl" : "sw", sTestEntries, sTestErrorFrames);
     pthread_mutex_unlock(&sLock);
     fflush(stdout);
 }

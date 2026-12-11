@@ -222,8 +222,12 @@ static pthread_cond_t sCond = PTHREAD_COND_INITIALIZER;
 static uint8_t *sFrame;
 static uint32_t sW, sH, sSeq, sShown;
 static int sState;  /* 0 not tried, 1 starting, 2 open, -1 not available */
-static int sGlMode; /* the window draws with the GS's GPU back end (gs_hw.c), on OpenGL or Vulkan */
-static int sVkMode; /* ... on the Vulkan device (video.renderer vk) */
+/* The GPU device the GS's back end (gs_hw.c) draws the window with (gl_open, vk_open); NULL: the SDL renderer. The
+   window calls it through gpu.h (vsync, readWindow, swap, shutdown): only making the window, its context or surface
+   and SDL's GL swap are the API's own here. */
+static const GpuOps *sDev;
+static const char *sDevApi, *sDevName; /* for the reports: "OpenGL" / "Vulkan", and with a version where it matters */
+static int sVkLib;                     /* the Vulkan loader is loaded (vk_open) */
 static int sQuitReq; /* the game's thread asks the window thread to release the window (end of a TTT_FRAMES run) */
 static void *sWindow, *sRenderer, *sGlContext;
 static char sWhy[512];
@@ -582,11 +586,15 @@ static void release(void) {
         sdl.DestroyAudioStream(sAudio);
         sAudio = NULL;
     }
+    if (sDev != NULL) {
+        /* Vulkan's objects before their window goes; GL's own memory (its objects die with the context below) */
+        sDev->shutdown();
+        sDev = NULL;
+    }
     release_gl_context();
-    if (sVkMode) {
-        gGpuVk.shutdown(); /* (before its window goes) */
+    if (sVkLib) {
         sdl.Vulkan_UnloadLibrary();
-        sVkMode = 0;
+        sVkLib = 0;
     }
     if (sRenderer != NULL) {
         sdl.DestroyRenderer(sRenderer);
@@ -784,9 +792,9 @@ static int sApplied[4] = {-1, -1, -1, -1}; /* vsync, scale, fullscreen, widescre
    (a 2-core PC) lost a refresh at many presents. Without the driver's support for it (swap control tear), plain v-sync. */
 static void apply_vsync(int want) {
     int interval = want == 2 ? -1 : want, ok = 0;
-    if (sVkMode) {
-        ok = gGpuVk.vsync(interval);
-    } else if (sGlContext != NULL) {
+    if (sDev != NULL && sDev->vsync != NULL) {
+        ok = sDev->vsync(interval);
+    } else if (sGlContext != NULL) { /* (a device without vsync: GL's swap interval, SDL's) */
         ok = sdl.GL_SetSwapInterval(interval);
         if (!ok && interval < 0) {
             sdl.GL_SetSwapInterval(1);
@@ -821,7 +829,7 @@ static void apply_speed(void) {
 
 void Port_WindowApply(void) {
     int vsync = Settings_GetInt("video.vsync"), scale = Settings_GetInt("video.scale");
-    int fs = Settings_GetInt("video.fullscreen"), marg = win_margin(sGlMode);
+    int fs = Settings_GetInt("video.fullscreen"), marg = win_margin(sDev != NULL);
     int want = vsync ? (Settings_GetInt("video.vsync_adaptive") ? 2 : 1) : 0;
     int dz = Settings_GetInt("input.deadzone"), dpad = Settings_GetInt("input.stick_dpad");
     pthread_mutex_lock(&sPadLock);
@@ -879,8 +887,8 @@ const char *Port_WindowGamepadName(int pad) {
 
 const char *Port_WindowRendererName(void) {
     static char name[96];
-    if (sGlMode) {
-        return sVkMode ? "Vulkan" : "OpenGL 3.3";
+    if (sDev != NULL) {
+        return sDevName;
     }
     snprintf(name, sizeof name, "software (SDL renderer %s)", sRenderer != NULL ? sdl.GetRendererName(sRenderer) : "?");
     return name;
@@ -951,7 +959,10 @@ static int gl_open(uint64_t flags, int vsync, int scale) {
         in.vsync = vsync;
         sdl.GL_SetSwapInterval(vsync);
         if (Hw_Init(&gGpuGl, &in, why, (int)sizeof why)) {
-            if (!sHaveOverlayFuncs || !Overlay_InitGpu(&gGpuGl)) {
+            sDev = &gGpuGl;
+            sDevApi = "OpenGL";
+            sDevName = "OpenGL 3.3";
+            if (!sHaveOverlayFuncs || !Overlay_InitGpu(sDev)) {
                 printf("ttt: window: no settings overlay (F1)\n");
             }
             return 1;
@@ -1018,8 +1029,10 @@ static int vk_open(uint64_t flags, int vsync, int scale) {
         }
     }
     if (Hw_Init(&gGpuVk, &in, why, (int)sizeof why)) {
-        sVkMode = 1;
-        if (!sHaveOverlayFuncs || !Overlay_InitGpu(&gGpuVk)) {
+        sDev = &gGpuVk;
+        sDevApi = sDevName = "Vulkan";
+        sVkLib = 1;
+        if (!sHaveOverlayFuncs || !Overlay_InitGpu(sDev)) {
             printf("ttt: window: no settings overlay (F1)\n");
         }
         return 1;
@@ -1061,24 +1074,24 @@ static void *window_main(void *arg) {
         printf("ttt: window: TTT_RENDERER=%s unknown (gl, vk or sw): gl\n", rs);
     }
     if (rs != NULL && strcmp(rs, "vk") == 0) {
-        sGlMode = vk_open(flags, vsync, scale);
+        vk_open(flags, vsync, scale);
     }
-    if (!sGlMode && (rs == NULL || strcmp(rs, "sw") != 0)) {
-        sGlMode = gl_open(flags, vsync, scale);
-        if (!sGlMode && Port_GpuFallback()) {
+    if (sDev == NULL && (rs == NULL || strcmp(rs, "sw") != 0)) {
+        gl_open(flags, vsync, scale);
+        if (sDev == NULL && Port_GpuFallback()) {
             sdl.Quit(); /* EGL/GLX must reopen the display with the restored environment before retrying GL. */
             if (!sdl.Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD) && !sdl.Init(SDL_INIT_VIDEO)) {
                 snprintf(sWhy, sizeof sWhy, "SDL_Init after GPU fallback: %s", sdl.GetError());
                 set_state(-1);
                 return NULL;
             }
-            sGlMode = gl_open(flags, vsync, scale);
+            gl_open(flags, vsync, scale);
         }
     }
     audio_open();
-    if (sGlMode) {
+    if (sDev != NULL) {
         printf("ttt: window: SDL %d.%d.%d, %s renderer (TTT_RENDERER=%s)\n", v / 1000000, v / 1000 % 1000, v % 1000,
-               sVkMode ? "Vulkan" : "OpenGL", sVkMode ? "vk" : "gl");
+               sDevApi, sDev->name);
         fflush(stdout);
         sApplied[0] = -1; /* the first apply sets and reports v-sync */
         Port_WindowApply();
@@ -1277,9 +1290,8 @@ void Port_WindowReport(void) {
     if (sState != 2) {
         return;
     }
-    if (sGlMode) {
-        printf("ttt: window: %s, %u pictures shown\n", sVkMode ? "Vulkan" : "OpenGL",
-               __atomic_load_n(&sShown, __ATOMIC_RELAXED));
+    if (sDev != NULL) {
+        printf("ttt: window: %s, %u pictures shown\n", sDevApi, __atomic_load_n(&sShown, __ATOMIC_RELAXED));
     } else {
         printf("ttt: window: %u pictures handed over, %u shown\n", sSeq, __atomic_load_n(&sShown, __ATOMIC_RELAXED));
     }
@@ -1470,8 +1482,8 @@ int Port_WindowDialogResult(char *out, int n) {
 }
 
 /* ---- the GL back end's window (gs_hw.c, on the window thread) ---- */
-int Port_WindowGl(void) {
-    return sState == 2 && sGlMode;
+int Port_WindowGpu(void) {
+    return sState == 2 && sDev != NULL;
 }
 
 /* The game's camera for the window's aspect (src/stage.c Cam_SetDistance, the game's thread): its horizontal scale in
@@ -1486,7 +1498,7 @@ int32_t Port_CamScaleQ16(void) {
         return session;
     }
     q = 65536;
-    if (Port_WindowGl()) {
+    if (Port_WindowGpu()) {
         Settings_GetStr("video.aspect", a, sizeof a);
         q = Hw_AspectSqueezeQ16(a);
     }
@@ -1509,7 +1521,7 @@ static uint8_t *window_dump_begin(int *w, int *h, uint32_t *n) {
     static uint32_t swaps;
     const char *dir = getenv("TTT_WINDOW_DUMP");
     uint8_t *px;
-    if (dir == NULL || *dir == 0 || !sGlMode) {
+    if (dir == NULL || *dir == 0 || sDev == NULL) {
         return NULL;
     }
     if (every < 0) {
@@ -1522,7 +1534,7 @@ static uint8_t *window_dump_begin(int *w, int *h, uint32_t *n) {
     }
     Port_WindowDrawableSize(w, h);
     px = *w > 0 && *h > 0 ? malloc((size_t)*w * (size_t)*h * 4) : NULL;
-    if (px != NULL && !(sVkMode ? gGpuVk.readWindow : gGpuGl.readWindow)(px, *w, *h)) {
+    if (px != NULL && !sDev->readWindow(px, *w, *h)) {
         free(px);
         px = NULL;
     }
@@ -1552,9 +1564,10 @@ void Port_WindowSwap(void) {
     uint8_t *shot;
     overlay_draw();
     shot = window_dump_begin(&dw, &dh, &dn);
-    if (sVkMode) {
-        gGpuVk.swap();
-    } else {
+    if (sDev != NULL) {
+        sDev->swap(); /* (Vulkan: submits the picture and queues it; GL: nothing, SDL swaps below) */
+    }
+    if (sGlContext != NULL) {
         sdl.GL_SwapWindow(sWindow);
     }
     window_dump_end(shot, dw, dh, dn);

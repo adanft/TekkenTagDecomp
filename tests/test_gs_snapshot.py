@@ -25,7 +25,7 @@ static unsigned blit_log, draw_log;
 int gPortStateNoGs;
 void Port_Fatal(int code, const char *msg) { (void)msg; exit(code); } /* plat_crash.c: the report, then the exit */
 void Gs_AsyncDrain(void) {}
-int Port_WindowGl(void) { return 1; }
+int Port_WindowGpu(void) { return 1; }
 void Port_WindowDrawableSize(int *w, int *h) { *w = 320; *h = 240; }
 void Port_WindowSwap(void) {}
 void Port_StateAdd(const char *n, void *p, uint32_t z, int f) {}

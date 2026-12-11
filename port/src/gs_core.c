@@ -1285,7 +1285,7 @@ static void threads_start(void) {
     }
     if (getenv("TTT_GS_TRACE") || getenv("TTT_GS_TRACE_PRIMS")) {
         n = 0; /* the traces print from the pixels, in order */
-    } else if (Port_WindowGl()) { /* the window thread draws everything (Gs_GlPump): one consumer, no raster threads */
+    } else if (Port_WindowGpu()) { /* the window thread draws everything (Gs_GlPump): one consumer, no raster threads */
         sRing = calloc(GL_RING, sizeof(Cmd));
         if (sRing != NULL) {
             sRingN = GL_RING;
