@@ -20,6 +20,7 @@
 #include <direct.h>
 #include <io.h>
 #include <process.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -915,8 +916,148 @@ static BOOL CALLBACK place_decide(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
     return TRUE;
 }
 
+/* TTT_PROFILE=<file> (Windows, measurements; Linux has perf): a sampling profiler of the game, GS and window threads.
+   A thread of its own stops each of them about once a millisecond (SuspendThread, its instruction pointer, resume)
+   from VBlank TTT_PROFILE_FROM (default TTT_TIME_FROM) to the end of a TTT_FRAMES run, and writes the counts per
+   address and thread to the file every two seconds ("<thread> <address> <count> [module]"); the addresses map to
+   functions with the program's symbols. Nothing is touched between a stop and its resume (no allocation, no lock). */
+uint32_t Port_VBlankCount(void);                       /* plat_hw.c */
+void *__wrap_memcpy(void *d, const void *s, size_t n); /* plat_libc.c */
+#define PROF_SLOTS (1u << 16)
+static HANDLE sProfThread[3];
+static struct ProfSlot {
+    uint64_t addr;
+    uint32_t n[9]; /* per thread: running, waiting (its CPU cycles barely moved since the last sample), then the
+                      callers of the C library's functions it ran in (the return address on top of its stack) */
+} *sProf;
+static uint32_t sProfUsed, sProfLost, sProfTotal[9];
+
+static void prof_count(uint64_t addr, int role) {
+    uint32_t h = (uint32_t)((addr * 0x9E3779B97F4A7C15ull) >> 48) & (PROF_SLOTS - 1), k;
+    for (k = 0; k < 64; k++, h = (h + 1) & (PROF_SLOTS - 1)) {
+        if (sProf[h].addr == addr || sProf[h].addr == 0) {
+            sProfUsed += sProf[h].addr == 0;
+            sProf[h].addr = addr;
+            sProf[h].n[role]++;
+            sProfTotal[role]++;
+            return;
+        }
+    }
+    sProfLost++;
+}
+
+static void prof_write(const char *path) {
+    static const char *const kRole[9] = {"game",        "gs",          "window",    "game-wait",    "gs-wait",
+                                         "window-wait", "game-caller", "gs-caller", "window-caller"};
+    FILE *f = fopen(path, "w");
+    uint32_t i;
+    int r;
+    if (f == NULL) {
+        return;
+    }
+    fprintf(f, "# base %p samples running game %u gs %u window %u, waiting game %u gs %u window %u, lost %u\n",
+            (void *)GetModuleHandleA(NULL), sProfTotal[0], sProfTotal[1], sProfTotal[2], sProfTotal[3], sProfTotal[4],
+            sProfTotal[5], sProfLost);
+    for (i = 0; i < PROF_SLOTS; i++) {
+        HMODULE m = NULL;
+        char mod[MAX_PATH] = "";
+        if (sProf[i].addr == 0) {
+            continue;
+        }
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               (LPCSTR)(uintptr_t)sProf[i].addr, &m) &&
+            m != GetModuleHandleA(NULL)) {
+            char *b;
+            GetModuleFileNameA(m, mod, sizeof mod);
+            b = strrchr(mod, '\\');
+            memmove(mod, b != NULL ? b + 1 : mod, strlen(b != NULL ? b + 1 : mod) + 1);
+            snprintf(mod + strlen(mod), sizeof mod - strlen(mod), "+%llx",
+                     (unsigned long long)(sProf[i].addr - (uintptr_t)m)); /* (the offset in the module) */
+        }
+        for (r = 0; r < 9; r++) {
+            if (sProf[i].n[r] != 0) {
+                fprintf(f, "%s %llx %u %s\n", kRole[r], (unsigned long long)sProf[i].addr, sProf[i].n[r], mod);
+            }
+        }
+    }
+    fclose(f);
+}
+
+static unsigned __stdcall prof_main(void *arg) {
+    const char *path = getenv("TTT_PROFILE"), *e = getenv("TTT_PROFILE_FROM"), *fr = getenv("TTT_FRAMES");
+    uint32_t from = e != NULL ? (uint32_t)strtoul(e, NULL, 0) : 0,
+             end = fr != NULL ? (uint32_t)strtoul(fr, NULL, 0) : 0;
+    HANDLE timer = CreateWaitableTimerExW(NULL, NULL, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */,
+                                          TIMER_ALL_ACCESS);
+    uint32_t tick = 0;
+    ULONG64 last[3] = {0, 0, 0};
+    (void)arg;
+    if (e == NULL && getenv("TTT_TIME_FROM") != NULL) {
+        from = (uint32_t)strtoul(getenv("TTT_TIME_FROM"), NULL, 0);
+    }
+    for (;;) {
+        uint32_t vb = Port_VBlankCount();
+        int r;
+        if (timer != NULL) {
+            LARGE_INTEGER due;
+            due.QuadPart = -10000; /* 1 ms */
+            SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE);
+            WaitForSingleObject(timer, INFINITE);
+        } else {
+            Sleep(1);
+        }
+        if (vb < from) {
+            continue;
+        }
+        if (end != 0 && vb + 2 >= end) {
+            prof_write(path);
+            return 0;
+        }
+        for (r = 0; r < 3; r++) {
+            CONTEXT c;
+            ULONG64 cyc = 0;
+            int wait;
+            if (sProfThread[r] == NULL || SuspendThread(sProfThread[r]) == (DWORD)-1) {
+                continue;
+            }
+            QueryThreadCycleTime(sProfThread[r], &cyc);
+            wait = last[r] != 0 && cyc - last[r] < 200000; /* (under about a tenth of the interval at 2 GHz) */
+            last[r] = cyc;
+            c.ContextFlags = CONTEXT_CONTROL;
+            if (GetThreadContext(sProfThread[r], &c)) {
+                prof_count(c.Rip, r + 3 * wait);
+                if (!wait && (!in_image(c.Rip) || c.Rip - (uintptr_t)__wrap_memcpy < 64)) {
+                    prof_count(*(const uint64_t *)(uintptr_t)c.Rsp, r + 6); /* (a leaf function: its caller) */
+                }
+            }
+            ResumeThread(sProfThread[r]);
+        }
+        if (++tick % 2000 == 0) {
+            prof_write(path);
+        }
+    }
+}
+
+static void prof_register(int role) {
+    static LONG started;
+    HANDLE h = NULL;
+    if (getenv("TTT_PROFILE") == NULL || role < 0 || role >= 3 || sProfThread[role] != NULL) {
+        return;
+    }
+    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &h,
+                    THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0);
+    sProfThread[role] = h;
+    if (InterlockedExchange(&started, 1) == 0) {
+        sProf = calloc(PROF_SLOTS, sizeof *sProf);
+        if (sProf != NULL) {
+            CloseHandle((HANDLE)_beginthreadex(NULL, 0, prof_main, NULL, 0, NULL));
+        }
+    }
+}
+
 void PlatOs_ThreadPlace(int role) { /* (pthread_setaffinity_np) -> SetThreadAffinityMask */
     static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+    prof_register(role);
     InitOnceExecuteOnce(&once, place_decide, NULL, NULL);
     if (role >= 0 && role < 3 && sPlaceMask[role] != 0) {
         SetThreadAffinityMask(GetCurrentThread(), sPlaceMask[role]);
