@@ -36,7 +36,9 @@ jobs:
 
       - name: Tools (glslang, the Python requirements, ruff)
         run: |
-          sudo apt-get update
+          # a package source the runner image adds (Microsoft's) may refuse the update; glslang-tools comes from
+          # Ubuntu's, and the install below still fails if it cannot be had
+          sudo apt-get update || true
           sudo apt-get install -y glslang-tools
           python -m pip install -r requirements.txt ruff==0.17.6
 
