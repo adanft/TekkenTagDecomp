@@ -1465,8 +1465,12 @@ static void ring_put(const Cmd *c) {
     __atomic_store_n(&sHead, sHead + 1, __ATOMIC_RELEASE);
     /* sleeping workers are woken for a batch of commands; at once for one the others will wait for (a worker
        waiting at a barrier is woken by the workers' progress) */
-    if (sGl ? (sHead - ld(&sTail(0)) >= 2048 || c->type == CMD_SHOW) : (c->serial || c->barrier || (sHead & 15) == 0)) {
-        wake(&sWake); /* the GL back end: for a good part of the ring or a picture (it also looks every 4 ms) */
+    /* The GPU back end: for a good part of the ring or a picture (it also looks every 4 ms), and while the ring stays
+       that full only every 512 commands: it sleeps only on an empty ring, and each look at its sleepers is a full fence
+       (a GS thread ahead of a slow window thread paid one per command: 6 % of its time on an i3-10110U). */
+    if (sGl ? (c->type == CMD_SHOW || ((sHead & 511) == 0 && sHead - ld(&sTail(0)) >= 2048))
+            : (c->serial || c->barrier || (sHead & 15) == 0)) {
+        wake(&sWake);
     }
 }
 
