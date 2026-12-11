@@ -182,9 +182,8 @@ GL context / renderer and the window, then `_exit(0)`). `TTT_NO_QUIT_CONFIRM=1` 
 
 `third_party/imgui`: Dear ImGui v1.92.9 (MIT, `third_party/imgui/LICENSE.txt`), from
 `https://github.com/ocornut/imgui/archive/refs/tags/v1.92.9.tar.gz` (SHA-256
-`af97ed649182c39314320514a672b82008ab462b9293fe23d37b30bfa5d05519`), unmodified: the core files and the OpenGL 3
-renderer backend (`backends/imgui_impl_opengl3*`). Built as C++17 with `clang++ -m64` (`g++ -m32` in the 32-bit
-gcc build), `-fno-exceptions -fno-rtti -fno-threadsafe-statics`, no libstdc++ (nothing of the C++ run time is referenced), `-fno-plt` (its C library calls go
+`af97ed649182c39314320514a672b82008ab462b9293fe23d37b30bfa5d05519`), unmodified; only the core files are built (none
+of its backends). Built as C++17 with `clang++ -m64` (`g++ -m32` in the 32-bit gcc build), `-fno-exceptions -fno-rtti -fno-threadsafe-statics`, no libstdc++ (nothing of the C++ run time is referenced), `-fno-plt` (its C library calls go
 through the GOT: the program's PLT, and so every game function's address, is unchanged), SSE maths
 (`port/tools/toolchain.py`).
 
@@ -193,8 +192,8 @@ through the GOT: the program's PLT, and so every game function's address, is unc
   [`SDL_TextInputEvent`](https://wiki.libsdl.org/SDL3/SDL_TextInputEvent) is at offset 20 on 32-bit builds and 24 on
   64-bit builds; its native alignment must be respected before forwarding UTF-8 to ImGui. `TTT_OVERLAY_TEST=1`
   checks exact ASCII/accented codepoints and that a null text pointer queues nothing (`text input 2/2, null ignored 1`).
-- OpenGL through ImGui's own loader, filled from `SDL_GL_GetProcAddress` (`imgl3wInit2`); its `atexit` call (which
-  would add a PLT entry) is renamed after compiling to a no-op in `overlay.cpp` (`toolchain.IMGUI_OBJCOPY`).
+- With OpenGL or Vulkan the overlay draws through the GPU device (`overlay_gpu.cpp`, `gpu.h`): one renderer for
+  every graphics API, none of ImGui's backends.
 - The software renderer's overlay draws with `SDL_RenderGeometryRaw` (a small backend in `overlay.cpp`).
 - ImGui keeps no files (`IMGUI_DISABLE_FILE_FUNCTIONS`: no `imgui.ini`); demo windows and debug tools are compiled out.
 

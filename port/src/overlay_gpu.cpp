@@ -1,6 +1,6 @@
 /*
  * The settings overlay (ImGui) drawn on a GPU device (gpu.h): its renderer for any graphics API the GS back end runs
- * on (Vulkan now; GL keeps ImGui's own OpenGL 3 renderer, overlay.cpp). One program (shaders/ui.*, HWP_UI), ImGui's
+ * on (OpenGL, Vulkan), so no API has an overlay renderer of its own. One program (shaders/ui.*, HWP_UI), ImGui's
  * textures as RGBA8 device textures (created, updated and destroyed as ImGui asks: RendererHasTextures), the draw
  * lists' vertices expanded from their indices into a vertex ring, one draw per command with its clip rectangle.
  *

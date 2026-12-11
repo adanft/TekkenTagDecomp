@@ -23,9 +23,10 @@
 #include <string.h>
 #include "imgui.h"
 #include "imgui_internal.h" /* the focused item for the screen reader (ImGui's test engine hooks) */
-#include "backends/imgui_impl_opengl3.h"
 #include "overlay_gpu.h"
-#include "backends/imgui_impl_opengl3_loader.h"
+extern "C" {
+#include "gpu.h"
+}
 #ifdef _WIN32 /* (the loader's windows.h: scroll-bar codes of the names plat_settings.h gives the pad buttons) */
 #undef SB_LEFT
 #undef SB_RIGHT
@@ -40,14 +41,6 @@
 #ifndef TTT_GIT
 #define TTT_GIT "unknown"
 #endif
-
-/* imgui_impl_opengl3.cpp is built with -Datexit=ttt_imgl3w_atexit (port/tools/toolchain.py): its libGL loader, which
-   the port does not use (imgl3wInit2 below), would register a handler through the C library's atexit, a new PLT
-   entry. */
-extern "C" int ttt_imgl3w_atexit(void (*fn)(void)) {
-    (void)fn;
-    return 0;
-}
 
 extern "C" void Overlay_AssertFailed(const char *what, const char *file, int line) {
     static int reported;
@@ -70,7 +63,8 @@ static const int kWheelXAt = 24, kWheelYAt = 28, kWheelDirAt = 32;
 static const int kPadCodeAt = 20, kPadDownAt = 21, kPadAxisValueAt = 24; /* SDL_Gamepad{Button,Axis}Event */
 static const int kTextAt = sizeof(const char *) == 8 ? 24 : 20; /* SDL_TextInputEvent.text: native pointer alignment */
 
-static int sMode; /* 0 none, 1 GL, 2 SDL renderer, 3 a GPU device (overlay_gpu.cpp: Vulkan) */
+static int sMode;            /* 0 none, 2 SDL renderer, 3 a GPU device (overlay_gpu.cpp: GL or Vulkan) */
+static const char *sDevName; /* the GPU device's ("gl", "vk") */
 static OverlaySdlRenderer sSw;
 static bool sSettings, sQuitAsk, sQuitYes;
 static int sCapturePad = -1, sCaptureButton = -1;
@@ -85,7 +79,6 @@ static int sTestTab = -1;
 static unsigned sDrawn;
 static int sStyleScale = -1, sStyleContrast = -1; /* the ui.scale and ui.high_contrast the style has (T48) */
 static unsigned sMarkDrawn; /* frames the settings window showed the [modified game data] mark (TTT_OVERLAY_TEST) */
-static void (*sBindFramebuffer)(GLenum target, GLuint fb); /* the setup screen clears the window (GL) */
 
 static float rd_f32(const uint8_t *p) {
     float f;
@@ -113,26 +106,6 @@ static void init_common(void) {
     sStyleScale = sStyleContrast = -1; /* the style: apply_style, before each frame */
     const char *e = getenv("TTT_OVERLAY_TEST");
     sTest = e != nullptr && *e != 0 && *e != '0' ? 0 : -1;
-}
-
-extern "C" int Overlay_InitGl(void *(*getproc)(const char *name)) {
-    if (sMode != 0) {
-        return 1;
-    }
-    imgl3wInit2((GL3WGetProcAddressProc)getproc);
-    sBindFramebuffer = (void (*)(GLenum, GLuint))getproc("glBindFramebuffer");
-    if (glGetIntegerv == nullptr) {
-        fprintf(stderr, "ttt: overlay: no OpenGL functions\n");
-        return 0;
-    }
-    init_common();
-    if (!ImGui_ImplOpenGL3_Init("#version 330 core")) {
-        ImGui::DestroyContext();
-        fprintf(stderr, "ttt: overlay: ImGui's OpenGL 3 renderer did not start\n");
-        return 0;
-    }
-    sMode = 1;
-    return 1;
 }
 
 extern "C" int Overlay_InitSw(const OverlaySdlRenderer *r) {
@@ -163,6 +136,7 @@ extern "C" int Overlay_InitGpu(const struct GpuOps *dev) {
         fprintf(stderr, "ttt: overlay: no vertex buffer on the GPU device\n");
         return 0;
     }
+    sDevName = dev->name;
     sMode = 3;
     return 1;
 }
@@ -267,9 +241,7 @@ extern "C" void Overlay_Shutdown(void) {
     if (sMode == 0) {
         return;
     }
-    if (sMode == 1) {
-        ImGui_ImplOpenGL3_Shutdown();
-    } else if (sMode == 3) {
+    if (sMode == 3) {
         OverlayGpu_Shutdown();
     } else {
         for (ImTextureData *t : ImGui::GetPlatformIO().Textures) {
@@ -1595,26 +1567,12 @@ extern "C" void Overlay_Render(int win_w, int win_h, int pix_w, int pix_h, int64
     io.DeltaTime = dt > 0.0001f ? dt : 0.0001f;
     sLastNs = now_ns;
     apply_style();
-    if (sMode == 1) {
-        if (Port_SetupActive()) { /* no picture of the game under the setup screen: a plain background */
-            if (sBindFramebuffer != nullptr) {
-                sBindFramebuffer(0x8D40 /* GL_FRAMEBUFFER */, 0);
-            }
-            glViewport(0, 0, pix_w, pix_h);
-            glDisable(GL_SCISSOR_TEST);
-            glClearColor(0.07f, 0.07f, 0.09f, 1.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
-        }
-        ImGui_ImplOpenGL3_NewFrame();
-    }
     sr_frame_begin();
     ImGui::NewFrame();
     ui();
     ImGui::Render();
     sr_frame_end();
-    if (sMode == 1) {
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    } else if (sMode == 3) {
+    if (sMode == 3) {
         OverlayGpu_Render(ImGui::GetDrawData(), pix_w, pix_h, Port_SetupActive());
     } else {
         sw_render(ImGui::GetDrawData());
@@ -1722,10 +1680,7 @@ extern "C" void Overlay_Report(void) {
         Port_WindowGetBindings(b);
         Settings_KeyName(b[0][SB_SQUARE], name, sizeof name);
         printf("ttt: overlay: %d frames drawn (%s), pages %d/%d, key capture %d (pad 1 square: %s)\n", sTestFrames,
-               sMode == 1   ? "gl"
-               : sMode == 3 ? "gpu"
-                            : "sw",
-               pages(), TEST_PAGES, sTestCapture, name);
+               sMode == 3 ? sDevName : "sw", pages(), TEST_PAGES, sTestCapture, name);
         printf("ttt: overlay: data mark drawn %u times\n", sMarkDrawn);
         printf("ttt: overlay: text input %d/2, null ignored %d\n", sTestText, sTestNullText);
         uint8_t g[SETTINGS_PADS][SB_GAMEPAD_COUNT];

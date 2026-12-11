@@ -951,7 +951,7 @@ static int gl_open(uint64_t flags, int vsync, int scale) {
         in.vsync = vsync;
         sdl.GL_SetSwapInterval(vsync);
         if (Hw_Init(&gGpuGl, &in, why, (int)sizeof why)) {
-            if (!sHaveOverlayFuncs || !Overlay_InitGl(sdl.GL_GetProcAddress)) {
+            if (!sHaveOverlayFuncs || !Overlay_InitGpu(&gGpuGl)) {
                 printf("ttt: window: no settings overlay (F1)\n");
             }
             return 1;

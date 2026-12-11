@@ -19,7 +19,6 @@
    what has the focus (only while ui.screen_reader is on: GImGui->TestEngineHookItems). No test engine is linked. */
 #define IMGUI_ENABLE_TEST_ENGINE
 #define IMGUI_DISABLE_DEFAULT_MATH_FUNCTIONS
-#define IMGUI_IMPL_OPENGL_LOADER_IMGL3W /* functions from SDL_GL_GetProcAddress (imgl3wInit2), no libGL linked */
 
 /* A failed ImGui check is reported once on stderr, and the overlay goes on (it never stops the game). */
 extern "C" void Overlay_AssertFailed(const char *what, const char *file, int line);

@@ -94,15 +94,14 @@ MPEG2 = ROOT / "third_party/pl_mpeg2"
 # host libm is not linked; the game's sinf / sqrtf are the PS2's, in software float). tests/test_port_float.py lets host
 # float instructions into the functions these objects define, and nowhere else.
 IMGUI = ROOT / "third_party/imgui"
-IMGUI_SOURCES = ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp", "imgui_demo.cpp",
-                 "backends/imgui_impl_opengl3.cpp")
+IMGUI_SOURCES = ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp", "imgui_demo.cpp")
 OVERLAY_CXXFLAGS = ["-m32", "-std=c++17", "-O2", "-g", "-fno-pic", "-fno-plt", "-fno-exceptions", "-fno-rtti",
                     "-fno-threadsafe-statics", "-fno-stack-protector", "-fno-strict-aliasing", "-msse2", "-mfpmath=sse",
                     "-fno-math-errno", "-w", '-DIMGUI_USER_CONFIG="imconfig_ttt.h"', "-Iport/src", "-Ibuild/gen", f"-I{IMGUI}",
                     f"-fmacro-prefix-map={ROOT}/="]  # IM_ASSERT's __FILE__ without the checkout's path (T44)
-# ImGui's libGL loader registers a handler with atexit (a new PLT entry through libc_nonshared); the port loads GL
-# through SDL instead, so after compiling, that call is sent to a no-op in overlay.cpp (objcopy arguments).
-IMGUI_OBJCOPY = {"backends/imgui_impl_opengl3.cpp": ["--redefine-sym=atexit=ttt_imgl3w_atexit"]}
+# objcopy arguments per ImGui source, after compiling (none now: ImGui's OpenGL backend, whose libGL loader called
+# atexit, is not built; the overlay draws through the GPU device, overlay_gpu.cpp).
+IMGUI_OBJCOPY = {}
 # glibc 2.38's headers send sscanf / strtol / strtoul... to __isoc23_* names (C23's 0b prefix for binary numbers)
 # under _GNU_SOURCE (every C++ file, plat_os_posix.c): GLIBC_2.38 symbols, so the program would not start on an older
 # system. The x86-64 Linux program's objects call the plain names instead, the same functions for everything the port

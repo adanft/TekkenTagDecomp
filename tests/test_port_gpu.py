@@ -205,7 +205,7 @@ const GpuOps gGpuGl, gGpuVk;
 int Hw_Init(const GpuOps *dev, const GpuInit *in, char *why, int n) {
     (void)dev; (void)in; inits++; snprintf(why, n, "injected failure"); return mode == 3;
 }
-int Overlay_InitGl(void *(*p)(const char *)) { (void)p; return 1; }
+int Overlay_InitGpu(const GpuOps *d) { (void)d; return 1; }
 void Overlay_Shutdown(void) {}
 void Port_SndRingEnable(int on) { (void)on; }
 static _Bool attribute(int a, int b) { (void)a; (void)b; return 1; }
