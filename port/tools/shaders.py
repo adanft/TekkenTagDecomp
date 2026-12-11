@@ -43,6 +43,7 @@ SLOTS = [
     "U_TCACHE",
     "U_BITS",
     "U_UI",
+    "U_PALBUF",
 ]
 # What each slot holds: 0 a float sampler (sampler2D), 1 an integer one (usampler2D), 2 a texel buffer.
 SLOT_KINDS = {
@@ -61,6 +62,7 @@ SLOT_KINDS = {
     "U_TCACHE": 1,
     "U_BITS": 1,
     "U_UI": 0,
+    "U_PALBUF": 2,
 }
 SLOT_NAMES = [
     "uVram",
@@ -78,6 +80,7 @@ SLOT_NAMES = [
     "uTCache",
     "uBits",
     "uUi",
+    "uPalBuf",
 ]
 
 # std140: (C member type, GLSL type, size, alignment, GpuParamType)
@@ -157,13 +160,13 @@ for k in range(8):
     if k & 3 == 3:
         continue
     defs = [d for d in (DRAW_KIND[k & 3], "SINGLE" if k & 4 else "") if d]
-    PROGRAMS.append((f"HWP_DRAW{k}", "Draw", "draw.vert", ["lib.glsl", "draw.frag"], defs, 1, not k & 4))
+    PROGRAMS.append((f"HWP_DRAW{k}", "Draw", "draw.vert", ["lib.glsl", "pal.glsl", "draw.frag"], defs, 1, not k & 4))
 PROGRAMS += [
     ("HWP_RESOLVE", "Resolve", "rect.vert", ["resolve.frag"], [], 0, False),
     ("HWP_LOAD", "Load", "rect.vert", ["lib.glsl", "load.frag"], [], 0, False),
     ("HWP_STAGE", "Stage", "rect.vert", ["stage.frag"], [], 0, False),
     ("HWP_DISPLAY", "Display", "rect.vert", ["lib.glsl", "display.frag"], [], 0, False),
-    ("HWP_TEXDECODE", "TexDecode", "rect.vert", ["lib.glsl", "texdecode.frag"], [], 0, False),
+    ("HWP_TEXDECODE", "TexDecode", "rect.vert", ["lib.glsl", "pal.glsl", "texdecode.frag"], [], 0, False),
     ("HWP_BITS", "Bits", "rect.vert", ["bits.frag"], [], 0, False),
     ("HWP_CLUTLOAD", "ClutLoad", "rect.vert", ["lib.glsl", "clut.glsl", "clutload.frag"], [], 0, False),
     ("HWP_CLUTEXPAND", "ClutExpand", "rect.vert", ["lib.glsl", "clut.glsl", "clutexpand.frag"], [], 0, False),

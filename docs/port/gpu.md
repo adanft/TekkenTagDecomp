@@ -38,6 +38,12 @@ Every call runs on the window thread, which owns the API's context.
 - **Copies and read backs**: `copy` is a same-size rectangle between colour textures of one format. `read` waits for
   the GPU and returns the texels packed. GS memory read back into the game must be bit-exact.
 - **Timers**: pools of queries for spans of GPU time and timestamps, read without waiting (`TTT_GL_TIMER`).
+- **Limits** (`limit()`): the largest texture and texel buffer, whether timers exist, the window's y direction, and
+  `GPU_UPLOAD_ENDS_PASS`: whether an upload between draws ends the device's run of draws into a target (Vulkan: a copy
+  command cannot be inside a render pass; GL: no). On such a device the emulation writes the CLUT rows it makes on
+  the CPU into a mapped texel buffer (`U_PALBUF`, `pal.glsl`) instead of uploading them into the CLUT texture: the
+  uploads at each flush ended about 18 render passes a picture (35 to 47 % of them on an Intel UHD 620). The rows the
+  GPU makes stay in the texture; the row number the shaders get says which (`| 0x8000`: the texture).
 - **The window**: `present(src, ...)` clears the window and puts the picture in its rectangle (top-left origin). The
   platform then draws the overlay and swaps.
 

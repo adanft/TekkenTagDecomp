@@ -316,6 +316,16 @@ static void clut_sync(void) {
 static uint32_t (*sPal)[256];  /* CLUT rows waiting for the next draw call */
 static uint8_t sPalA[PAL_ROWS][2]; /* per CLUT row: its entries' smallest and largest alpha */
 static uint32_t sPalNext, sPalUp;
+/* The CLUT rows made on the CPU go into a texel buffer (sPalBuf, pal.glsl) instead of sPalTex on a device whose
+   uploads end its passes (GPU_UPLOAD_ENDS_PASS) and has room for it (TTT_GS_PALBUF=0: sPalTex): written into mapped
+   memory, no copy command between draws. On Vulkan each upload of new rows ended the render pass of the draws around
+   it, about 18 a picture (-35 to -47 % render passes). GL keeps sPalTex: it has no passes to end, the extra buffer
+   maps cost it, and Intel's Windows GL driver showed a picture now and then with rows not yet written. sPalBufEpoch:
+   sPalEpoch when the buffer last got new storage (a row written after a wrap of the rows must not land under the
+   GPU's reads). */
+static GpuBuf sPalBuf;
+static int sPalBufOn;
+static uint32_t sPalBufEpoch = (uint32_t)-1;
 static struct { uint64_t ver; uint32_t cpsm, csa, bits; uint64_t texa; int row; } sPalKey = {0, 0, 0, 0, 0, -1};
 static uint32_t sPalKeySet; /* bumped when sPalKey's fields are set (pal_row's slow path, a state reset): sSame */
 static GpuVtx *sV;
@@ -1088,11 +1098,25 @@ static void set_masks(int cmask, int dwrite, int *curC, int *curD) {
     *curD = dwrite != 0;
 }
 
+static void ring_write(GpuBuf b, int fresh, size_t at, size_t bytes, const void *data);
+
+/* A CLUT row as the shaders take it (pal.glsl): | 0x8000 when its entries are in sPalTex (made on the GPU, or every
+   row without sPalBuf), else in sPalBuf. */
+static uint32_t pal_key(int row) {
+    return (uint32_t)row | (!sPalBufOn || sPalGpu[row & (PAL_ROWS - 1)] ? 0x8000u : 0u);
+}
+
 /* The CLUT rows made on the CPU since the last upload. */
 static void pal_upload(void) {
     if (sPalNext > sPalUp) {
         GK_IN(GK_CLUTROWS);
-        tex_rows(sPalTex, (int)sPalUp, 256, (int)(sPalNext - sPalUp), sPal[sPalUp]);
+        if (sPalBufOn) {
+            int fresh = sPalBufEpoch != sPalEpoch;
+            sPalBufEpoch = sPalEpoch;
+            ring_write(sPalBuf, fresh, (size_t)sPalUp * 1024, (size_t)(sPalNext - sPalUp) * 1024, sPal[sPalUp]);
+        } else {
+            tex_rows(sPalTex, (int)sPalUp, 256, (int)(sPalNext - sPalUp), sPal[sPalUp]);
+        }
         sPalUp = sPalNext;
         GK_OUT();
     }
@@ -2706,7 +2730,7 @@ static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q, int rt) {
                 USE(HWP_TEXDECODE, sTexDecodeP);
                 plain_state();
                 sTexDecodeP.td[0] = (uint32_t)k0;
-                sTexDecodeP.td[1] = (uint32_t)palRow;
+                sTexDecodeP.td[1] = pal_key(palRow);
                 sTexDecodeP.td[2] = (uint32_t)((d->ta0 & 255) | (d->ta1 & 255) << 8 | (d->aem & 1) << 16);
                 sTexDecodeP.td[3] = x0 | y0 << 16;
                 sTexDecodeP.to[0] = t->ax;
@@ -3321,12 +3345,12 @@ static void prim(const Cmd *c) {
     same_depth(d, c, &k);
     /* The state record, made again only when one of its inputs changed (with a replacement always); the newest one
        already is it when the last primitive with these inputs left it newest (stAt: sStPushes then), else compared. */
-    if ((s->has & SAME_ST) && s->stRow == palRow && s->stOut == (outcome != 0) && s->stWide == wide &&
+    if ((s->has & SAME_ST) && s->stRow == (int)pal_key(palRow) && s->stOut == (outcome != 0) && s->stWide == wide &&
         s->stSrc == src && s->stTc == tc && repl == 0) {
         newState = sNs == 0 || s->stAt != sStPushes ? state_new(s->st) : 0;
     } else {
         uint32_t *st = s->st;
-        state_of(d, palRow, st);
+        state_of(d, (int)pal_key(palRow), st);
         if (outcome != 0) {
             st[0] &= ~(1u << 10); /* no test in the shader */
         }
@@ -3347,7 +3371,7 @@ static void prim(const Cmd *c) {
             sTpStat.replaced++;
             s->has &= ~SAME_ST;
         }
-        s->stRow = palRow;
+        s->stRow = (int)pal_key(palRow);
         s->stOut = outcome != 0;
         s->stWide = wide;
         s->stSrc = src;
@@ -4552,6 +4576,14 @@ int Hw_Init(const GpuOps *dev, const GpuInit *base, char *why, int whylen) {
         }
     }
     sStateBuf = gpu->bufCreate((size_t)sStRing * 48, GPU_BUF_TEXEL);
+    {
+        const char *e = getenv("TTT_GS_PALBUF");
+        sPalBufOn = !(e != NULL && strcmp(e, "0") == 0) && gpu->limit(GPU_UPLOAD_ENDS_PASS) &&
+                    gpu->limit(GPU_MAX_TEXEL_BUFFER) >= PAL_ROWS * 64;
+        sPalBuf = sPalBufOn ? gpu->bufCreate((size_t)PAL_ROWS * 1024, GPU_BUF_TEXEL) : 0;
+        sPalBufOn = sPalBuf != 0;
+        sPalBufEpoch = (uint32_t)-1;
+    }
     sDispTex = gpu->texCreate(GPU_RGBA8, 1024, 1024, NULL);
     sDispW = sDispH = 1024;
     sVramTex = gpu->texCreate(GPU_RGBA8UI, 1024, 1024, Gs_Vram());
@@ -4609,6 +4641,7 @@ int Hw_Init(const GpuOps *dev, const GpuInit *base, char *why, int whylen) {
     gpu->bindTex(U_BITS, sBitsTex);
     gpu->bindTex(U_TCACHE, sTcTex);
     gpu->bindTexelBuf(U_STATES, sStateBuf);
+    gpu->bindTexelBuf(U_PALBUF, sPalBufOn ? sPalBuf : sStateBuf); /* (unread without sPalBuf: every row has 0x8000) */
     printf("ttt: %s: %s\n", gpu->name, gpu->describe());
     fflush(stdout);
     snprintf(gPortGpuInfo, sizeof gPortGpuInfo, "%s", gpu->gpuInfo());

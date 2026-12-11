@@ -2165,6 +2165,7 @@ static int vk_limit(int what) {
     case GPU_MAX_TEXTURE_SIZE: return (int)sProps.limits.maxImageDimension2D;
     case GPU_MAX_TEXEL_BUFFER: return (int)sProps.limits.maxTexelBufferElements;
     case GPU_HAS_TIMER: return sProps.limits.timestampComputeAndGraphics != 0;
+    case GPU_UPLOAD_ENDS_PASS: return 1; /* (vkCmdCopyBufferToImage: outside a render pass) */
     default: return 0;
     }
 }

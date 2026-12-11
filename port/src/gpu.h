@@ -119,8 +119,11 @@ typedef struct GpuInit {
 } GpuInit;
 
 /* Limits a device reports (limit()). */
-/* GPU_WINDOW_Y_UP: the window's normalised y = -1 is its bottom row (GL), else its top row (Vulkan). */
-enum { GPU_MAX_TEXTURE_SIZE, GPU_MAX_TEXEL_BUFFER, GPU_HAS_TIMER, GPU_HAS_SAMPLES_QUERY, GPU_WINDOW_Y_UP };
+/* GPU_WINDOW_Y_UP: the window's normalised y = -1 is its bottom row (GL), else its top row (Vulkan).
+   GPU_UPLOAD_ENDS_PASS: a texture upload between draws ends the device's run of draws into a target (a Vulkan render
+   pass), so data the draws read often is better written into a mapped texel buffer (bufMap) than uploaded. */
+enum { GPU_MAX_TEXTURE_SIZE, GPU_MAX_TEXEL_BUFFER, GPU_HAS_TIMER, GPU_HAS_SAMPLES_QUERY, GPU_WINDOW_Y_UP,
+       GPU_UPLOAD_ENDS_PASS };
 
 typedef struct GpuOps {
     const char *name;                                      /* "gl", "vk" */

@@ -1,7 +1,6 @@
 // The primitives' pixels: everything the GS does per pixel in integers (texel addressing, wrap, CLUT, TEXA,
 // bilinear with 4-bit fractions, TFX / TCC, fog, alpha test, FBA); the blend is fixed-function dual-source blending
 // (Cs * |ks| and |kd|). Variants by CACHED / SNAP / SINGLE (gs_hw.c Key.prog). State record: gs_hw.c state_of().
-SLOT(U_PAL) uniform usampler2D uPal;
 // the snapshot of the target the texture is (scaled / widescreen, T37)
 SLOT(U_SNAP) uniform sampler2D uSnap;
 // a texture pack's replacement of the texture (T39, docs/port/textures.md)
@@ -41,7 +40,7 @@ uvec4 texel(int u, int v) {
 #else
     if (!gDirect && (s2.y & 0x80000000u) != 0u) return texelFetch(uTCache, ivec2(u + int(s2.y & 8191u) - 1024, v + int((s2.y >> 13) & 8191u) - 1024), 0);
     uint c = gs_read(s0.y & 0x3FFFu, (s0.y >> 14) & 63u, tpsm, uint(u), uint(v));
-    if (bits <= 8u) return texelFetch(uPal, ivec2(int(c), int((s0.z >> 8) & 0xFFFFu)), 0);
+    if (bits <= 8u) return pal_entry((s0.z >> 8) & 0xFFFFu, c);
     return expandc(c, bits, s1.y & 255u, (s1.y >> 8) & 255u, (s0.x & (1u << 19)) != 0u);
 #endif
 }
