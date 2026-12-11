@@ -3234,14 +3234,15 @@ static void prim(const Cmd *c) {
        - a 2D screen (no VU1: the title, the menus, the selects, the loading, theater and option screens) shows as at
          4:3: what reaches a side (pictures over the whole width, bars) and its pictures in tall strips go to the middle
          too, and the display blacks out the picture's sides (also cutting what the processor's 3D draws beyond them, the arcade select's fighters).
-       3D has the camera's shape already: VU1's (PATH1), and whatever the processor draws perspective-textured (STQ):
-       its own 3D (the arcade select's fighters) and the sprites it places in the world with the camera (smoke, lamps'
-       glows, sparks; the HUD and the menus are UV-textured). */
+       3D has the camera's shape already: VU1's (PATH1), and whatever the processor draws as 3D, with STQ coordinates
+       (PRIM's FST bit clear) whether textured or not: its own 3D (the arcade select's fighters), the sprites it places
+       in the world with the camera (smoke, lamps' glows, sparks) and the flat triangles of the sword's glow, laid at the
+       projected blade (src/scene3d_c.c func_00350C40; squeezed, they stood off the blade toward the middle, issue 26).
+       The 2D (the HUD, the menus, their bars and boxes) is drawn with UV coordinates (FST set), textured or not. */
     if (c->path == 1) {
         sVu1Pic = sFrame;
     }
-    if (sSqueeze != 65536 && c->path != 1 && src < 0 && !(d->tex && !d->fst) &&
-        sRt[rt].w == 640 && d->scx0 == 0 && d->scx1 >= 639) {
+    if (sSqueeze != 65536 && c->path != 1 && src < 0 && d->fst && sRt[rt].w == 640 && d->scx0 == 0 && d->scx1 >= 639) {
         int side = 0, tall, i;
         for (i = 0; i < nv; i++) {
             side |= v[i].x <= 0 || v[i].x >= 639 * 16;

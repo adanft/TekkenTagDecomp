@@ -153,8 +153,10 @@ effect stopping at the 4:3 edge).
 
 - **The 2D.** What the processor draws (PATH2 / PATH3: the HUD, menus, text, effects placed on screen) comes back to
   its shape, squeezed toward the middle by the same scale (`gs_hw.c` `prim`; `Cmd.path` tells the GIF path). VU1's 3D
-  (PATH1) is not touched, nor what the processor draws perspective-textured (STQ: its own 3D, the arcade select's
-  fighters and the loading collage's faces, and the sprites it places in the world). Two kinds of screens:
+  (PATH1) is not touched, nor what the processor draws as 3D, with STQ coordinates (PRIM's FST bit clear), textured or
+  not: its own 3D, the arcade select's fighters and the loading collage's faces, the sprites it places in the world,
+  and the flat triangles of the sword's glow laid at the projected blade (issue 26: squeezed, the glow stood off the
+  blade toward the middle). The 2D is drawn with UV coordinates (FST set), textured or not. Two kinds of screens:
   - a 3D scene (VU1 drew in this or the last window picture: the fights, the stage intros) fills the whole width: what
     is of the picture itself is not squeezed, a copy of a target (the game's copies of its frame in strips, the
     flicker filter, the frame effects; the mode reads targets through their snapshots to tell them apart), an
