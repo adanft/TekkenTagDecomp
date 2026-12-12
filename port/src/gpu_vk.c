@@ -441,12 +441,13 @@ static void run_deferred(void) {
 
 static void pass_end(void);
 static void queries_reset(void);
+static void wait_frame(const VFrame *f);
 
 static void frame_begin(void) {
     VFrame *f = &sFrame[sSlot];
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     uint64_t t0 = now_ns();
-    vkWaitForFences(sDev, 1, &f->fence, VK_TRUE, UINT64_MAX);
+    wait_frame(f);
     sCount.slotNs += now_ns() - t0;
     if (f->serial > sDone) {
         sDone = f->serial;
@@ -469,10 +470,8 @@ static void frame_begin(void) {
    thread. vkQueueSubmit can take milliseconds in a driver (about 5 ms a call on Intel's Windows driver, 6 s of a
    fight), during which the window thread would carry out no GS command; GL's drivers submit on a thread of their
    own. So the window thread records and hands each submission (and the present that follows it) to this thread,
-   which makes them in order. The window thread still waits for a frame slot's fence before reusing the slot
-   (a fence not submitted yet is waited for until it is). TTT_VK_THREAD=0: the window thread submits itself. The
-   queue and the swapchain are used under sSubLock / sSwapLock; vkDeviceWaitIdle only once the thread is idle
-   (device_idle). */
+   which makes them in order. TTT_VK_THREAD=0: the window thread submits itself. The swapchain is used under
+   sSwapLock; vkDeviceWaitIdle only once the thread is idle (device_idle). */
 typedef struct {
     VkCommandBuffer cmd;
     VkFence fence;
@@ -482,10 +481,34 @@ typedef struct {
 } SubJob;
 #define SUB_JOBS 8 /* (at most FRAMES are ever queued: a slot is reused only once its fence is signalled) */
 static SubJob sJob[SUB_JOBS];
-static int sJobHead, sJobTail, sJobBusy, sSubOn, sSubStop;
+static uint64_t sJobHead, sJobTail; /* one job per submission: tail is the last serial handed to Vulkan */
+static int sSubOn, sSubStop;
 static pthread_t sSubThread;
 static pthread_mutex_t sSubLock = PTHREAD_MUTEX_INITIALIZER, sSwapLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t sSubWake = PTHREAD_COND_INITIALIZER, sSubIdle = PTHREAD_COND_INITIALIZER;
+
+void Port_Fatal(int code, const char *msg); /* plat_crash.c */
+
+static void check_submission(const char *op, VkResult r) {
+    if (r != VK_SUCCESS) {
+        char msg[128];
+        fail(msg, sizeof msg, op, r);
+        Port_Fatal(1, msg);
+    }
+}
+
+/* On AMD Windows a wait on a reset but not yet submitted fence returned VK_TIMEOUT even with UINT64_MAX.
+   Wait for this slot's handoff first, not for later jobs or for the whole device to go idle. */
+static void wait_frame(const VFrame *f) {
+    if (sSubOn) {
+        pthread_mutex_lock(&sSubLock);
+        while (sJobTail < f->serial) {
+            pthread_cond_wait(&sSubIdle, &sSubLock);
+        }
+        pthread_mutex_unlock(&sSubLock);
+    }
+    check_submission("vkWaitForFences", vkWaitForFences(sDev, 1, &f->fence, VK_TRUE, UINT64_MAX));
+}
 
 static void run_job(const SubJob *j) {
     VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
@@ -500,7 +523,7 @@ static void run_job(const SubJob *j) {
         si.signalSemaphoreCount = 1;
         si.pSignalSemaphores = &j->signal;
     }
-    vkQueueSubmit(sQueue, 1, &si, j->fence);
+    check_submission("vkQueueSubmit", vkQueueSubmit(sQueue, 1, &si, j->fence));
     *(j->wait != VK_NULL_HANDLE ? &sCount.submitWinNs : &sCount.submitNs) += now_ns() - t0;
     if (j->present) {
         VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -533,12 +556,10 @@ static void *sub_main(void *arg) {
             break; /* (stopping, and nothing left) */
         }
         j = sJob[sJobTail % SUB_JOBS];
-        sJobBusy = 1;
         pthread_mutex_unlock(&sSubLock);
         run_job(&j);
         pthread_mutex_lock(&sSubLock);
         sJobTail++;
-        sJobBusy = 0;
         pthread_cond_broadcast(&sSubIdle);
     }
     pthread_mutex_unlock(&sSubLock);
@@ -560,7 +581,7 @@ static void sub_push(const SubJob *j) {
 /* The GPU idle, with nothing left for the submission thread (before destroying what submissions may use). */
 static void device_idle(void) {
     pthread_mutex_lock(&sSubLock);
-    while (sJobHead != sJobTail || sJobBusy) {
+    while (sJobHead != sJobTail) {
         pthread_cond_wait(&sSubIdle, &sSubLock);
     }
     vkDeviceWaitIdle(sDev);
@@ -569,7 +590,8 @@ static void device_idle(void) {
 
 static void sub_start(void) {
     const char *e = getenv("TTT_VK_THREAD");
-    sJobHead = sJobTail = sJobBusy = sSubStop = 0;
+    sJobHead = sJobTail = 0;
+    sSubStop = 0;
     sSubOn = (e == NULL || strcmp(e, "0") != 0) && pthread_create(&sSubThread, NULL, sub_main, NULL) == 0;
 }
 
@@ -604,7 +626,7 @@ static void submit_present(int wait, int present) {
     sCount.submits++;
     if (wait) {
         uint64_t t0 = now_ns();
-        vkWaitForFences(sDev, 1, &f->fence, VK_TRUE, UINT64_MAX);
+        wait_frame(f);
         sCount.readNs += now_ns() - t0;
         sDone = f->serial;
     }

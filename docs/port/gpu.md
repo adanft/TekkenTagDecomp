@@ -66,8 +66,11 @@ program never links against the Vulkan loader.
   own, in order: `vkQueueSubmit` took about 5 ms a call on Intel's Windows driver (6 s of a fight), time in which the
   window thread carried out no GS command, and GL's drivers submit on a thread of their own too. On an Intel UHD 770
   that took the fight from 1465-1476 game frames of 1504 to 1497-1501 (GL: 1503). `TTT_VK_THREAD=0` submits on the
-  window thread. The command buffer's bindings (pipeline, descriptor set, vertex buffer, viewport, scissor, depth
-  state) are recorded only when they change.
+  window thread. Before a read back or slot reuse, the window thread waits for the submission thread to reach
+  that slot's serial, then waits for the GPU fence. Waiting on a reset fence before its submission returned
+  `VK_TIMEOUT` on AMD under Windows even with an infinite timeout. A failed submit or wait now reports the
+  operation and its `VkResult` instead of treating the work as complete. The command buffer's bindings (pipeline,
+  descriptor set, vertex buffer, viewport, scissor, depth state) are recorded only when they change.
 - **Targets** are render passes. One begins at the first draw or clear and ends when the images are needed outside
   it. Images track their layout; a layout change waits only for the stages and accesses of the old layout and holds
   back only those of the new one, and each render pass depends on the attachment writes of earlier passes.
@@ -148,6 +151,8 @@ A device must give the pictures the GL device gives. The ways to compare are:
 - `TTT_DUMP` pictures at the same VBlanks;
 - `port/tools/aspect_audit.py` and `odd/issue11/vs.py`;
 - `tests/test_port_gl.py`, `test_port_gpu.py` and `test_gs_snapshot.py`;
+- `tests/test_port_vk_submit.py`, with a simulated slow queue: read backs and slot reuse both wait for
+  submission before the fence, and failed submits and waits stop the run;
 - `tests/test_port_vk.py`, on a machine with a display and a Vulkan device: the scripted fight's pictures and
   state are those of GL, the overlay draws through the Vulkan device, and the validation layer (when installed,
   `TTT_VK_VALIDATE=1`) reports nothing. Without a GPU, `test_port_gpu.py` checks the window's fall back from a
