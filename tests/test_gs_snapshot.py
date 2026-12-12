@@ -246,6 +246,24 @@ static void flush_guard(void) {
     tri(&c, 0, 0, 8, 0, 0, 8);
     printf("flushes %u decodes %u\n", sFlushes - f0, sTcStat.decodes);
 }
+static void display_rows(void) {
+    DispRegs regs = {0};
+    int w, h;
+    regs.pmode = 1;
+    regs.dispfb[0] = 1 | (1 << 9); /* 64 pixels wide, page 1 */
+    int colour = rt_get(0, 32, 1, 0, 32);
+    int depth = rt_get(1, 64, 1, 0x30, 32);
+    for (int z = 1; z <= 2; z++) {
+        regs.smode2 = z == 2 ? 3 : 0;
+        mark(colour, 0, 63, 0, 31);
+        mark(depth, 0, 63, 0, 31);
+        for (int lines = 32 * z; lines <= 32 * z + 1; lines++) {
+            regs.display[0] = (63ull << 32) | ((uint64_t)(lines - 1) << 44);
+            display(&regs, &w, &h);
+            printf("dirty %d %d\n", sRt[colour].dirty, sRt[depth].dirty);
+        }
+    }
+}
 int main(int argc, char **argv) {
     char why[128];
     Cmd c = {0};
@@ -258,6 +276,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[1], "clockwrap")) clock_wrap(); else if (!strcmp(argv[1], "flushguard")) flush_guard();
         else if (!strcmp(argv[1], "decal")) decal_alpha(0);
         else if (!strcmp(argv[1], "decalmerge")) decal_alpha(1);
+        else if (!strcmp(argv[1], "displayrows")) display_rows();
         else alpha_batches();
         return 0;
     }
@@ -351,6 +370,9 @@ class SnapshotReads(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
+
+    def test_display_resolves_the_next_page_only_when_a_line_reads_it(self):
+        self.assertEqual(self.run_mode("displayrows", prefix="dirty "), ["dirty 0 1", "dirty 0 0"] * 2)
 
     def test_copies_only_the_rectangle_drawn_since_the_last_copy(self):
         blits = [tuple(map(int, l.split()[1:])) for l in self.lines if l.startswith("blit ")]

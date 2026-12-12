@@ -4093,7 +4093,9 @@ static void display(const DispRegs *regs, int *pw, int *ph) {
         if (k == 0 ? !en1 : !en2) {
             continue;
         }
-        Gs_PagesOf(set, ci[k].fbp, ci[k].fbw, ci[k].psm, ci[k].dbx, ci[k].dbx + ci[k].width - 1, ci[k].dby, ci[k].dby + ci[k].lines / (uint32_t)z);
+        /* The last raster line is lines - 1. One row past the display buffer can resolve the whole depth buffer. */
+        Gs_PagesOf(set, ci[k].fbp, ci[k].fbw, ci[k].psm, ci[k].dbx, ci[k].dbx + ci[k].width - 1, ci[k].dby,
+                   ci[k].dby + (ci[k].lines - 1) / (uint32_t)z);
         sCause = 3;
         resolve_over(set, 0xF);
     }
