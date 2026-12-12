@@ -123,6 +123,15 @@ class VuRenameTest(unittest.TestCase):
 
 @unittest.skipUnless(EXE.exists(), "build/port/ttt not built (port/tools/build.py)")
 class FloatSelfTest(unittest.TestCase):
+    def test_game_rng_is_private_to_the_executable(self):
+        """A driver's rand or srand must not read or advance the game's random stream."""
+        with EXE.open("rb") as f:
+            if f.read(4) != b"\x7fELF":
+                self.skipTest("ELF dynamic symbols only")
+        symbols = subprocess.run(["nm", "-D", str(EXE)], capture_output=True, text=True, check=True).stdout
+        names = {line.split()[-1].split("@")[0] for line in symbols.splitlines() if line.strip()}
+        self.assertEqual(names & {"rand", "srand"}, set())
+
     def test_float_self_test(self):
         """PCSX2 data for every FPU / VU operation class, EE rules, exact libm cases and wrapper error results, and
         newlib's rand stream on the game's state word."""

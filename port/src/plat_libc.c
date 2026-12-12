@@ -16,6 +16,13 @@
 
 extern uint8_t *D_004F5A8C; /* _impure_ptr */
 
+/* ELF libraries can bind their own calls to symbols in the executable. A graphics driver
+   calling rand between draws must not advance the game's random stream. */
+#ifdef __ELF__
+extern __typeof__(rand) rand __attribute__((visibility("hidden")));
+extern __typeof__(srand) srand __attribute__((visibility("hidden")));
+#endif
+
 void srand(unsigned seed) { *(uint32_t *)(D_004F5A8C + 0x58) = seed; }
 
 int rand(void) {
