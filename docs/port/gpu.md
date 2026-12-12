@@ -34,7 +34,9 @@ Every call runs on the window thread, which owns the API's context.
   shadow copy; the device applies it at each draw. The GL device sends only what differs from what GL holds; a
   Vulkan device looks up a pipeline.
 - **Draws**: `draw(topology, first, count)`, from the vertex ring (`GpuVtx`, integer attributes) or, for rectangle
-  passes, from the vertex index alone.
+  passes, from the vertex index alone. A triangle whose rounded-out bounds miss the scissor after the aspect
+  adjustment sends no vertices. It still counts toward the flush limit and can separate two alpha-tested batches:
+  joining them could draw the passing pixels of the second before the failing pixels of the first.
 - **Copies and read backs**: `copy` is a same-size rectangle between colour textures of one format. `read` waits for
   the GPU and returns the texels packed. GS memory read back into the game must be bit-exact.
 - **Timers**: pools of queries for spans of GPU time and timestamps, read without waiting (`TTT_GL_TIMER`).

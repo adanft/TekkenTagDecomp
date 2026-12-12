@@ -330,6 +330,7 @@ static struct { uint64_t ver; uint32_t cpsm, csa, bits; uint64_t texa; int row; 
 static uint32_t sPalKeySet; /* bumped when sPalKey's fields are set (pal_row's slow path, a state reset): sSame */
 static GpuVtx *sV;
 static uint32_t sNv;
+static uint32_t sClippedVerts; /* count toward the original flush boundary, not the upload */
 static uint32_t (*sS)[12];
 static uint32_t sNs;
 static uint32_t sVbBase, sStBase, sStRing; /* where the next flush writes in the rings (vertices, state records) */
@@ -1174,18 +1175,19 @@ static int mergeable(const Key *k) {
 }
 
 static void merge_batches(void) {
-    uint32_t i, j = 0;
+    uint32_t i, n = 0;
     if (sMerge < 0) {
         const char *e = getenv("TTT_GS_MERGE");
         sMerge = e == NULL || strcmp(e, "0") != 0;
     }
-    if (!sMerge || sNb < 2) {
-        return;
-    }
-    for (i = 1; i < sNb; i++) {
-        Batch *a = &sB[j], *b = &sB[i];
+    for (i = 0; i < sNb; i++) {
+        Batch *a = n ? &sB[n - 1] : NULL, *b = &sB[i];
+        if (!b->count) {
+            continue; /* wholly clipped: keep the batch boundary until the two-pass order is fixed */
+        }
         /* Removing a second pass can otherwise promote long runs of neighbours to the slower two-output program. */
-        if (!a->keepBlend && !b->keepBlend && mergeable(&a->k) && mergeable(&b->k) && a->first + a->count == b->first) {
+        if (sMerge && a && !a->keepBlend && !b->keepBlend && mergeable(&a->k) && mergeable(&b->k) &&
+            a->first + a->count == b->first) {
             Key x = a->k, y = b->k;
             x.blend = y.blend = 1;
             x.prog &= ~PROG_SINGLE;
@@ -1197,9 +1199,9 @@ static void merge_batches(void) {
                 continue;
             }
         }
-        sB[++j] = *b;
+        sB[n++] = *b;
     }
-    sNb = j + 1;
+    sNb = n;
 }
 
 /* Old hardware (TTT_GS_GROUP, on by default; issues 11, 12): some stages draw one material in passes over many small
@@ -1501,9 +1503,10 @@ static void flush(int why) {
     uint32_t st0 = sStBase; /* the state records' place in their ring (TTT_GL_TIMER=2: gk_draw_kind) */
     int gkPrev = -1;
 
-    if (sNv == 0) {
+    if (sNb == 0) {
         return;
     }
+    sClippedVerts = 0;
     sFlushes++;
     sFlushBy[why]++;
     t0 = stamp();
@@ -1512,6 +1515,14 @@ static void flush(int why) {
     }
     push();
     pal_upload();
+    if (sNv == 0) {
+        /* Even a fully clipped window ends the texture cache's read interval and releases the state records. */
+        sNb = sNs = 0;
+        if (sGk) {
+            gk_set(gkPrev);
+        }
+        return;
+    }
     merge_batches();
     FL_TIMED(4, group_pieces());
     /* Both go after what earlier flushes wrote, unsynchronised (the GPU still reads those parts, never these); a ring
@@ -2763,7 +2774,7 @@ static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q, int rt) {
             }
             if (!t->direct) {
                 t->alpha128 = tc_alpha128(d, palRow, q);
-                if (t->flushes == sFlushes && sNv != 0) {
+                if (t->flushes == sFlushes && sNb != 0) {
                     flush(FL_TCREDECODE);
                 }
                 push();
@@ -3397,7 +3408,7 @@ static void prim(const Cmd *c) {
     if (k.cmask == 0 && !k.dwrite) {
         return; /* writes nothing (every pixel fails, KEEP) */
     }
-    if (sNv + (uint32_t)need > MAX_VERTS || sNs >= MAX_STATES || sNb >= MAX_BATCHES) {
+    if (sNv + sClippedVerts + (uint32_t)need > MAX_VERTS || sNs >= MAX_STATES || sNb >= MAX_BATCHES) {
         flush(FL_FULL);
     }
     if (tc != 0) {
@@ -3494,7 +3505,6 @@ static void prim(const Cmd *c) {
             }
         }
         b->keepBlend |= proven;
-        b->count += (uint32_t)need;
     }
     if (newState) {
         memcpy(sS[sNs++], s->st, sizeof s->st);
@@ -3516,7 +3526,14 @@ static void prim(const Cmd *c) {
                 mark(zrt, x0, x1, y0, y1);
             }
         }
+        /* Outside the fragment shader's scissor even after widening and rounding out. Cull only the
+           vertices: a state change can still separate overlapping two-pass draws, and dirty rows matter. */
+        if (c->type == CMD_TRIANGLE && (bx1 < sx0 || bx0 > sx1 || y0 > y1)) {
+            sClippedVerts += 3;
+            return;
+        }
     }
+    sB[sNb - 1].count += (uint32_t)need;
     { /* the vertices, written through locals (stores into sV may alias the statics: put() read them again for each) */
         GpuVtx *o = &sV[sNv];
         uint32_t state = sStBase + sNs - 1;

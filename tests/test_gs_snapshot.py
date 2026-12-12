@@ -246,6 +246,40 @@ static void flush_guard(void) {
     tri(&c, 0, 0, 8, 0, 0, 8);
     printf("flushes %u decodes %u\n", sFlushes - f0, sTcStat.decodes);
 }
+static void clipped_triangles(void) {
+    Cmd c = {0};
+    Draw *d = &c.u.prim.d;
+    c.type = CMD_TRIANGLE;
+    d->prim = 3; d->ctx = 1; d->fbp = 32; d->fbw = 1; d->fbits = 32;
+    d->scx0 = 8; d->scx1 = 47; d->scy0 = 4; d->scy1 = 27;
+    d->colclamp = 1; d->zmax = UINT32_MAX;
+    tri(&c, 0, 6, 6, 6, 0, 20);
+    tri(&c, 48, 6, 58, 6, 48, 20);
+    tri(&c, 10, 0, 15, 0, 15, 2);
+    tri(&c, 10, 28, 15, 28, 15, 30);
+    printf("queued %u\n", sNv);
+    tri(&c, 7, 3, 9, 3, 9, 6);
+    tri(&c, 47, 27, 50, 27, 47, 30);
+    tri(&c, 0, 0, 63, 0, 0, 31); /* all vertices outside, interior visible */
+    printf("queued %u\n", sNv);
+    flush(FL_STATE);
+    d->gouraud = d->atest = d->afail = d->ztest = d->zwrite = d->ztst = 1;
+    d->atst = 5; d->zbp = 96; d->zpsm = 0x30;
+    alpha_tri(&c, 128, 8, 4, 30, 4, 8, 26);
+    d->atest = 0;
+    tri(&c, 48, 6, 58, 6, 48, 20); /* a different batch, even though clipped */
+    d->atest = 1;
+    alpha_tri(&c, 128, 8, 4, 30, 4, 8, 26);
+    draw_log = 1;
+    flush(FL_STATE);
+    draw_log = 0;
+    d->atest = 0;
+    uint32_t before = sFlushes;
+    for (int i = 0; i < MAX_VERTS / 3; ++i) tri(&c, 48, 6, 58, 6, 48, 20);
+    d->atest = 1;
+    alpha_tri(&c, 128, 10, 10, 15, 10, 10, 15);
+    printf("after full %u %u %u %u\n", sNv, sNs, sNb, sFlushes - before);
+}
 static void display_rows(void) {
     DispRegs regs = {0};
     int w, h;
@@ -277,6 +311,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[1], "decal")) decal_alpha(0);
         else if (!strcmp(argv[1], "decalmerge")) decal_alpha(1);
         else if (!strcmp(argv[1], "displayrows")) display_rows();
+        else if (!strcmp(argv[1], "clipped")) clipped_triangles();
         else alpha_batches();
         return 0;
     }
@@ -383,6 +418,16 @@ class SnapshotReads(unittest.TestCase):
 
     def test_feedback_strip_connectors_do_not_read_the_target(self):
         self.assertIn("connector copies 0", self.lines)
+
+    def test_triangles_are_culled_only_if_wholly_outside_the_scissor(self):
+        self.assertEqual(self.run_mode("clipped", prefix="queued "), ["queued 0", "queued 9"])
+
+    def test_clipping_does_not_join_overlapping_two_pass_draws(self):
+        for merge in ("0", "1"):
+            self.assertEqual(self.run_mode("clipped", prefix="draw ", TTT_GS_MERGE=merge), ["draw 3"] * 4)
+
+    def test_fully_clipped_window_restarts_at_the_same_vertex_limit(self):
+        self.assertEqual(self.run_mode("clipped", prefix="after full "), ["after full 3 1 1 1"])
 
     def test_copies_only_the_rectangle_drawn_since_the_last_copy(self):
         blits = [tuple(map(int, l.split()[1:])) for l in self.lines if l.startswith("blit ")]
