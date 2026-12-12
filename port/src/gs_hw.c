@@ -3187,7 +3187,6 @@ static void prim(const Cmd *c) {
         self = src < 0 && s->selfMay ? self_source(d, c, rt) : -1;
         if (texture_hazard(d, c, src, self, &s->haz)) {
             src = self; /* its snapshot, not a resolve (issue 12) */
-            sSelfSnaps++;
         }
         if (d->tbits <= 8) {
             if ((s->has & SAME_PAL) && s->palSet == sPalKeySet && sPalKey.row >= 0 && sPalKey.ver == sClutHash) {
@@ -3198,7 +3197,19 @@ static void prim(const Cmd *c) {
                 s->has |= SAME_PAL;
             }
         }
+        /* Strip connectors in the sword trail have two identical screen positions at any scale. They cover
+           no samples: leave the snapshot dirty for the next real triangle rather than flushing and copying. */
+        if (src == rt && c->type == CMD_TRIANGLE &&
+            ((v[0].x == v[1].x && v[0].y == v[1].y) || (v[1].x == v[2].x && v[1].y == v[2].y) ||
+             (v[2].x == v[0].x && v[2].y == v[0].y))) {
+            sRt[rt].copyOf = 0;
+            if (c->path == 1) {
+                sVu1Pic = sFrame;
+            }
+            return;
+        }
         if (src >= 0) {
+            sSelfSnaps += src == self;
             snap_update(src);
         }
         if (sTpSlot != NULL && src < 0) {

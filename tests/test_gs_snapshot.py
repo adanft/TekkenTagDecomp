@@ -288,10 +288,17 @@ int main(int argc, char **argv) {
     tri(&c, 0, 0, 64, 0, 0, 32);                  /* the whole 64 x 32 target */
     d->tex = d->fst = 1; d->tbp = 32; d->tbw = 1; d->tbits = 32; d->tw = 64; d->th = 32; d->wms = d->wmt = 1;
     blit_log = 1;
+    /* Strip connectors: equal positions even with different Z. The first real triangle still needs the whole copy. */
+    c.u.prim.v[1].z = 1;
+    tri(&c, 4, 5, 4, 5, 8, 7);
+    tri(&c, 4, 5, 8, 7, 8, 7);
+    tri(&c, 4, 5, 8, 7, 4, 5);
+    printf("connector copies %llu\n", (unsigned long long)sSnapCopies);
     tri(&c, 40, 20, 41, 20, 40, 21);              /* reads its own target: the first copy is whole */
     d->tex = 0;
     tri(&c, 40, 20, 47, 20, 40, 23);              /* drawn: x 40..47, y 20..23 */
     d->tex = 1;
+    tri(&c, 0, 0, 0, 0, 63, 31);                  /* must not enlarge or consume the dirty rectangle */
     tri(&c, 40, 20, 47, 20, 40, 23);              /* reads it again: only that rectangle copied */
     blit_log = 0;
     printf("resolves %u dirty %d\n", sGlStat.resolves, sRt[0].dirty);
@@ -373,6 +380,9 @@ class SnapshotReads(unittest.TestCase):
 
     def test_display_resolves_the_next_page_only_when_a_line_reads_it(self):
         self.assertEqual(self.run_mode("displayrows", prefix="dirty "), ["dirty 0 1", "dirty 0 0"] * 2)
+
+    def test_feedback_strip_connectors_do_not_read_the_target(self):
+        self.assertIn("connector copies 0", self.lines)
 
     def test_copies_only_the_rectangle_drawn_since_the_last_copy(self):
         blits = [tuple(map(int, l.split()[1:])) for l in self.lines if l.startswith("blit ")]
