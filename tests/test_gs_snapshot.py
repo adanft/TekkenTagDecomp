@@ -246,6 +246,28 @@ static void flush_guard(void) {
     tri(&c, 0, 0, 8, 0, 0, 8);
     printf("flushes %u decodes %u\n", sFlushes - f0, sTcStat.decodes);
 }
+static void draw_slots(void) {
+    Cmd c = {0}, barrier = {.type = CMD_BARRIER};
+    Draw *d = &c.u.prim.d;
+    c.type = CMD_TRIANGLE;
+    d->prim = 3; d->fbp = 32; d->fbw = 1; d->fbits = 32; d->colclamp = 1; d->zmax = UINT32_MAX;
+    d->scx1 = 63; d->scy1 = 31;
+    tri(&c, 0, 0, 8, 0, 0, 8);
+    c.drawSlot = 1;
+    d->scx0 = 32;
+    tri(&c, 0, 0, 8, 0, 0, 8); /* clipped in slot 1 */
+    Hw_Exec(&barrier); /* invalidates the derived state, not the slots */
+    c.same = 1;
+    c.drawSlot = 0;
+    tri(&c, 0, 0, 8, 0, 0, 8); /* slot 0 draws, even though the command still holds slot 1's scissor */
+    c.drawSlot = 1;
+    d->scx0 = 0;
+    tri(&c, 0, 0, 8, 0, 0, 8);
+    printf("queued %u\n", sNv);
+    c.same = 0;
+    tri(&c, 0, 0, 8, 0, 0, 8); /* replacing slot 1 makes the triangle visible */
+    printf("queued %u\n", sNv);
+}
 static void clipped_triangles(void) {
     Cmd c = {0};
     Draw *d = &c.u.prim.d;
@@ -311,6 +333,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[1], "decal")) decal_alpha(0);
         else if (!strcmp(argv[1], "decalmerge")) decal_alpha(1);
         else if (!strcmp(argv[1], "displayrows")) display_rows();
+        else if (!strcmp(argv[1], "drawslots")) draw_slots();
         else if (!strcmp(argv[1], "clipped")) clipped_triangles();
         else alpha_batches();
         return 0;
@@ -418,6 +441,9 @@ class SnapshotReads(unittest.TestCase):
 
     def test_feedback_strip_connectors_do_not_read_the_target(self):
         self.assertIn("connector copies 0", self.lines)
+
+    def test_draw_slots_survive_barriers_and_ignore_stale_command_bytes(self):
+        self.assertEqual(self.run_mode("drawslots", prefix="queued "), ["queued 6", "queued 9"])
 
     def test_triangles_are_culled_only_if_wholly_outside_the_scissor(self):
         self.assertEqual(self.run_mode("clipped", prefix="queued "), ["queued 0", "queued 9"])

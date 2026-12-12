@@ -45,6 +45,8 @@ typedef struct Draw {
 
 enum { CMD_POINT, CMD_LINE, CMD_TRIANGLE, CMD_SPRITE, CMD_UPLOAD, CMD_COPY, CMD_CLUT, CMD_SHOW, CMD_BARRIER, CMD_STATE };
 
+#define GS_DRAW_SLOTS 4 /* multi-pass materials cycle through up to four Draws */
+
 /* The display registers at a VBlank (the picture the dump and the window show), and the field the game's flicker
    filter last made a display buffer for (GsField below): fieldOdd 1 when that copy took the frame's odd lines. */
 typedef struct DispRegs {
@@ -56,10 +58,9 @@ typedef struct Cmd {
     uint8_t type;
     uint8_t serial;   /* worker 0 alone carries it out, the others wait (operations on GS memory) */
     uint8_t barrier;  /* the workers first wait for each other (the command reads what an earlier one wrote) */
-    /* GL back end, primitives: no register a Draw reads was written with a new value since the last primitive, so
-       its Draw is that one's and was not written into the ring (d holds stale bytes: the back end keeps its own copy) */
-    uint8_t same;
+    uint8_t same;     /* GPU primitives: reuse the Draw in drawSlot, u.prim.d holds stale bytes */
     uint8_t path; /* primitives: the GIF path they came on (1: VU1's XGKICK, the 3D; 2 / 3: the processor's 2D) */
+    uint8_t drawSlot; /* when !same, replace this slot with u.prim.d before drawing */
     union {
         struct { Vtx v[3]; Draw d; } prim; /* (vertices first: a primitive with `same` reads only the first lines) */
         struct { uint64_t bitbltbuf; uint32_t tx, ty, tw, th, tpos, bytes; uint8_t *data; } upload;

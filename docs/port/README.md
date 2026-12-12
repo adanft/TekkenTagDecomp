@@ -900,7 +900,11 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
     of the one before. The GS front end now marks a queued primitive `same` (`Cmd.same`, `gs_int.h`) when no register
     its Draw reads was written with a new value since the last one (a dirty flag set where those registers are
     written, by a reset and by a state load; the GS self-test checks every such register, `same registers` line): it
-    neither builds nor copies the 312-byte Draw, and the window thread neither reads nor compares it. CLUT loads keep
+    neither builds nor copies the 312-byte Draw. When registers change, multi-pass materials often return to one
+    of the last four Draws. The front end compares the decoded Draw against four slots before putting it in the
+    queue. On a hit, `same` and `drawSlot` tell the window thread to use its own copy; on a miss both ends replace
+    the same slot in command order. A reset or state load starts with empty slots. Palette changes travel in CLUT
+    commands, so the comparison ignores the software rasteriser's CLUT version. CLUT loads keep
     each load's entries per its fields with a hash per block of 16 entries, so the buffer's identity follows a load
     without hashing all of it and without the buffer before it in the key; a load whose entries are already in the
     buffer (the same identity as after its last load) returns at once, and whether its pages are GPU-drawn is

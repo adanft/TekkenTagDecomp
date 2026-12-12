@@ -2961,15 +2961,10 @@ static GsField sField; /* the field of the flicker filter's last copy, in order 
    the targets and the video options; the keys of the texture lookups; the CLUT row while the key pal_row's first test
    compares stands (sPalKeySet) and the CLUT buffer's content is the same (pal_row's own test then); the
    fixed-function key for the same kind and alpha test outcome (its counts of approximations still count each
-   primitive); the state record for the same inputs. A primitive the front end marked `same` (Cmd.same: no register
-   its Draw reads got a new value since the last primitive) carries no Draw: its Draw is the last one, sSame->d (kept
-   whatever happens to the rest), and it needs no comparison.
-   The last few Draws are kept so (SAME_WAYS): a multi-pass material draws each small piece once per pass, so the
-   registers cycle through two to four Draws (Ogre's stage: 97% of the changes go back to one of the last four). A CLUT
-   load comes before each piece and changes only the CLUT row, which is looked up again; the Draws' clutVer is not read
-   here and is left out of the comparison. Any other command drops them all (exec_other). */
+   primitive); the state record for the same inputs. Cmd.drawSlot names the Draw to keep or replace. A CLUT
+   load changes only the CLUT row, which is looked up again. Other commands invalidate the derived state
+   (exec_other), but not the Draws themselves. */
 enum { SAME_TEX = 1, SAME_PAL = 2, SAME_ST = 4, SAME_KEY = 8, SAME_TC = 16 };
-#define SAME_WAYS 4
 typedef struct Same {
     int valid, has;         /* has: the SAME_* parts made since the registers changed */
     uint32_t rtGen, palSet;
@@ -2984,54 +2979,14 @@ typedef struct Same {
     uint32_t stTc;          /* snapshot source, texture cache entry */
     uint32_t st[12];        /* the state record */
     uint32_t stAt;          /* sStPushes after the last primitive with it (then the newest record) */
-    uint32_t used;          /* when same_way last chose it */
     int kind, outcome;      /* k's arguments */
     Key k;
     int kStatAny;
     uint32_t kStat[5];      /* what key_of added to the counts of C = Ad, PABE, COLCLAMP 0, FBMSK bytes and DATE */
     Draw d;
 } Same;
-static Same sSameW[SAME_WAYS], *sSame = &sSameW[0]; /* sSame: the last primitive's */
+static Same sSameW[GS_DRAW_SLOTS];
 static uint32_t sStPushes;  /* state records written into sS so far */
-
-/* Whether two primitives' registers are the same (memcmp's answer: the whole Draw, its padding included). The raw
-   registers come first, so different ones mostly differ within the first 96 bytes. */
-static int draw_same(const Draw *a, const Draw *b) {
-    const uint64_t *p = (const uint64_t *)(const void *)a, *q = (const uint64_t *)(const void *)b;
-    uint64_t diff = 0;
-    size_t i;
-    _Static_assert(sizeof(Draw) % 8 == 0 && sizeof(Draw) > 96, "Draw: whole 64-bit words");
-    for (i = 0; i < 12; i++) {
-        diff |= p[i] ^ q[i];
-    }
-    if (diff != 0) {
-        return 0;
-    }
-    for (; i < sizeof(Draw) / 8; i++) {
-        diff |= p[i] ^ q[i];
-    }
-    return diff == 0;
-}
-
-/* The way that holds Draw d (its clutVer apart), else the least recently used one, taken for d (made again: valid 0). */
-static Same *same_way(const Draw *d) {
-    static uint32_t clock;
-    Same *s, *old = &sSameW[0];
-    int w;
-    for (w = 0; w < SAME_WAYS; w++) {
-        s = &sSameW[w];
-        s->d.clutVer = d->clutVer;
-        if (s != sSame && draw_same(d, &s->d)) {
-            s->used = ++clock;
-            return s;
-        }
-        old = s->used < old->used ? s : old;
-    }
-    old->d = *d;
-    old->valid = 0;
-    old->used = ++clock;
-    return old;
-}
 
 /* Frame skip (a window thread behind). A window picture is the display buffer as the flicker filter's copy left it,
    and the game makes that copy first thing after a VBlank, from the frame it drew in the VBlank before: a picture holds
@@ -3121,8 +3076,8 @@ static int fs_picture(uint32_t vblank) {
 }
 
 static void prim(const Cmd *c) {
-    Same *s = sSame;
-    const Draw *d = c->same ? &s->d : &c->u.prim.d;
+    Same *s = &sSameW[c->drawSlot];
+    const Draw *d = &s->d;
     const Vtx *v = c->u.prim.v;
     int kind = c->type == CMD_LINE ? 1 : c->type == CMD_POINT ? 2 : 0, nv = c->type == CMD_TRIANGLE ? 3 : c->type == CMD_POINT ? 1 : 2;
     int outcome = 0, newState, rt, zrt = -1, palRow = 0, need = c->type == CMD_SPRITE ? 6 : 3, bx0, bx1, by0, by1;
@@ -3134,14 +3089,12 @@ static void prim(const Cmd *c) {
     Vtx ext[2], sq[3];
 
     sCause = 4;
+    if (!c->same) {
+        s->d = c->u.prim.d;
+        s->valid = 0;
+    }
     if (c->type == CMD_SPRITE) {
         Gs_FieldSprite(&sField, d, v);
-    }
-    if (!c->same) {
-        s->d.clutVer = d->clutVer;
-        if (!draw_same(d, &s->d)) {
-            s = sSame = same_way(d);
-        }
     }
     if (sFs.on != 0) {
         if (sFs.on < 0) {
@@ -4558,7 +4511,7 @@ static void __attribute__((noinline)) exec_other(const Cmd *c) {
     if (c->type != CMD_CLUT) { /* the registers' outcomes are not followed through other commands (a CLUT load
                                   changes only the CLUT row, which prim looks up again) */
         int w;
-        for (w = 0; w < SAME_WAYS; w++) {
+        for (w = 0; w < GS_DRAW_SLOTS; w++) {
             sSameW[w].valid = 0;
         }
     }

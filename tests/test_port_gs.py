@@ -55,11 +55,9 @@ class GsSelfTest(unittest.TestCase):
         self.assertIn("ttt: gs self-test OK", r.stdout)
 
     def test_queued_primitives_leave_out_only_unchanged_registers(self):
-        """The GL back end's queued primitives (Cmd.same, T8): a primitive leaves out its Draw only while no register
-        the Draw reads got a new value. Every such register written with a new value (both contexts, PRIM through
-        PRMODE, TEX2, a CLUT load) makes the next primitive carry a Draw equal to one made afresh; the same value again,
-        or a register the Draw does not read, keeps it left out; and after random writes over every register, a left
-        out Draw always equals a fresh one."""
+        """The front end checks writes to every register a Draw reads, including both contexts, PRMODE,
+        TEX2 and CLUT loads. It checks the result against a fresh Draw after random writes and exercises
+        reuse, replacement and reset of the slots shared by the GPU command stream."""
         r = run_ttt(TTT_SELFTEST="gs", TTT_FRAMES="1")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("FAILED", r.stdout)

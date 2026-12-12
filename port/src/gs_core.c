@@ -216,8 +216,9 @@ static uint32_t sClutVer = 1; /* bumped with every CLUT load: the primitives aft
    PRIM, the per-context TEX0 / TEX1 / CLAMP / TEST / ALPHA / ZBUF / SCISSOR / FRAME / FBA, TEXA, FOGCOL, PABE,
    COLCLAMP, CLUT loads through clutVer) changed: draw_reg sets sDrawDirty when such a write brings a new value (the game
    writes most of them again unchanged before each strip), and anything that replaces the registers wholesale (a reset,
-   a state load) sets it too. sDrawLast: the last Draw made (the front end's; the window thread keeps its own). */
-static Draw sDrawLast;
+   a state load) sets it too. The front end and the window thread keep separate copies of the same slots. */
+static Draw sDrawLast, sDrawSlots[GS_DRAW_SLOTS];
+static unsigned sDrawSlot, sDrawCount, sDrawNext;
 static int sDrawDirty = 1;
 static inline void draw_reg(uint64_t *r, uint64_t v) {
     sDrawDirty |= *r != v;
@@ -256,6 +257,7 @@ void Gs_Reset(void) {
     gs_sync();
     memset(&gs, 0, sizeof(gs));
     sDrawDirty = 1;
+    sDrawCount = sDrawNext = 0;
     raster_reset();
     memset(sPath, 0, sizeof(sPath));
     sClutVer++;
@@ -1704,14 +1706,47 @@ static int draw_prepare(int ctx) {
     return 0;
 }
 
+/* Compare ctx separately: there can be padding before the first 64-bit register. */
+static int draw_equal(const Draw *a, const Draw *b) {
+    const size_t start = offsetof(Draw, prim);
+    return a->ctx == b->ctx && memcmp((const char *)a + start, (const char *)b + start, sizeof *a - start) == 0;
+}
+
+/* Multi-pass materials cycle through the same Draws. Compare them before copying one across
+   cores. Both ends replace the same slot in command order. Palette changes travel separately
+   as CLUT commands, so the GPU back end does not use the software rasteriser's clutVer. */
+static int draw_cached(int ctx) {
+    if (draw_prepare(ctx)) {
+        return 1;
+    }
+    for (unsigned i = 0; i < sDrawCount; ++i) {
+        Draw *d = &sDrawSlots[i];
+        if (d->tex0 != sDrawLast.tex0 || d->alpha != sDrawLast.alpha || d->prim != sDrawLast.prim) {
+            continue;
+        }
+        d->clutVer = sDrawLast.clutVer;
+        if (draw_equal(d, &sDrawLast)) {
+            sDrawSlot = i;
+            return 1;
+        }
+    }
+    sDrawSlot = sDrawNext;
+    sDrawNext = (sDrawNext + 1) % GS_DRAW_SLOTS;
+    if (sDrawCount < GS_DRAW_SLOTS) {
+        sDrawCount++;
+    }
+    sDrawSlots[sDrawSlot] = sDrawLast;
+    return 0;
+}
+
 static void submit_prim(int type, int ctx, const Vtx *a, const Vtx *b, const Vtx *c3) {
     Cmd c;
 
     if (sThreads < 0) {
         threads_start();
     }
-    if (sGl) { /* written into the ring in place: the vertices, and the Draw only when it changed (Cmd.same) */
-        int same = draw_prepare(ctx);
+    if (sGl) {
+        int same = draw_cached(ctx);
         Cmd *o;
         sCmdCount[0]++;
         o = ring_slot();
@@ -1719,6 +1754,7 @@ static void submit_prim(int type, int ctx, const Vtx *a, const Vtx *b, const Vtx
         o->serial = 0;
         o->barrier = 0;
         o->same = (uint8_t)same;
+        o->drawSlot = (uint8_t)sDrawSlot;
         o->path = sCurPath;
         o->u.prim.v[0] = *a;
         if (b != NULL) {
@@ -3397,7 +3433,7 @@ int Port_GsVifSelfTest(void); /* gs_vif1.c */
 static int same_fresh(int ctx) {
     Draw f = sDrawLast;
     draw_setup(&f, ctx);
-    return memcmp(&f, &sDrawLast, sizeof f) == 0;
+    return draw_equal(&f, &sDrawLast);
 }
 
 static void selftest_same(void) {
@@ -3413,6 +3449,21 @@ static void selftest_same(void) {
     char what[96];
 
     memset(sVram, 0, sizeof sVram);
+    /* Two cycles of a multi-pass material, then a different scissor replaces the oldest slot. */
+    Gs_Reset();
+    reg_write(0x1A, 1);
+    reg_write(0x00, 0x13);
+    for (i = 0; i < 2 * GS_DRAW_SLOTS; i++) {
+        reg_write(0x42, i % GS_DRAW_SLOTS);
+        expect(draw_cached(0) == (i >= GS_DRAW_SLOTS) && sDrawSlot == i % GS_DRAW_SLOTS && same_fresh(0),
+               "draw slots: repeated passes reuse the matching slot");
+    }
+    reg_write(0x40, 1);
+    expect(!draw_cached(0) && sDrawSlot == 0 && sDrawLast.scx0 == 1, "draw slots: replacement sends the new Draw");
+    sClutVer++;
+    expect(draw_cached(0) && same_fresh(0), "draw slots: a palette load alone keeps the slot");
+    Gs_Reset();
+    expect(!draw_cached(0) && same_fresh(0), "draw slots: reset sends a full Draw");
     Gs_Reset();
     expect(draw_prepare(0) == 0, "same registers: a Draw after a reset");
     expect(draw_prepare(0) == 1 && same_fresh(0), "same registers: nothing written");
@@ -3701,6 +3752,7 @@ static void gs_state_after_load(void) {
         return; /* (the registers were not loaded; the GS thread owns sDrawDirty meanwhile) */
     }
     sDrawDirty = 1; /* (the registers were replaced: the next primitive carries its whole Draw) */
+    sDrawCount = sDrawNext = 0;
     memcpy(sSync.clut, sStateClut, sizeof sStateClut);
     sSync.palKey.valid = 0;
     for (k = 0; k < 16; k++) {
