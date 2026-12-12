@@ -91,7 +91,9 @@ program never links against the Vulkan loader.
   texel buffer form one descriptor set, written again only when a binding changes. A slot that holds the target
   being drawn reads a stand-in instead.
 - **Rings** the emulation writes unsynchronised (vertices, state records) are host-visible buffers, two per ring.
-  When a ring wraps, it moves to the other buffer once the GPU is done with it.
+  When a ring wraps, it moves to the other buffer once the GPU is done with it. The device caps Vulkan's
+  unsigned `maxTexelBufferElements` at `INT32_MAX` for the signed `GpuOps.limit` interface. Otherwise a device
+  reporting `UINT32_MAX` gets the smallest state ring, which wraps on every flush, and loses buffered CLUT uploads.
 - **The window**: the picture is blitted into the swapchain image, which is queued at the swap. V-sync off picks
   the immediate mode, else mailbox; adaptive v-sync (`video.vsync_adaptive`, the default) picks FIFO relaxed, as
   GL's swap interval -1; plain v-sync FIFO. Without the mode the surface lacks, it is plain FIFO (an Intel UHD on

@@ -183,6 +183,7 @@ class GpuCleanup(unittest.TestCase):
             src.write_text(source)
             build = subprocess.run(["cc", "-std=gnu11", "-ffunction-sections", "-fdata-sections",
                                     "-I", str(ROOT / "port/src"), "-I", str(ROOT / "port/include"),
+                                    "-I", str(ROOT / "third_party/vulkan-headers/include"),
                                     "-I", str(ROOT / "build/gen"),
                                     str(src), "-Wl,--gc-sections", "-o", str(exe)],
                                    capture_output=True, text=True, timeout=30)
@@ -191,6 +192,24 @@ class GpuCleanup(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertEqual(r.stderr, "")
             self.assertEqual(r.stdout, stdout)
+
+    def test_vulkan_texel_buffer_limit_saturates_instead_of_wrapping(self):
+        self.build_run(r'''
+#include <assert.h>
+#include <limits.h>
+#include "gpu_vk.c"
+static int texel_limit(uint32_t reported) {
+    sProps.limits.maxTexelBufferElements = reported;
+    return vk_limit(GPU_MAX_TEXEL_BUFFER);
+}
+int main(void) {
+    assert(texel_limit(65536) == 65536);
+    assert(texel_limit(INT_MAX) == INT_MAX);
+    assert(texel_limit((uint32_t)INT_MAX + 1) == INT_MAX);
+    assert(texel_limit(UINT32_MAX) == INT_MAX);
+    return 0;
+}
+''', 0, "")
 
     def test_context_failure_cleanup_and_successful_release(self):
         self.build_run(r'''

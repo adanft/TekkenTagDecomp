@@ -2205,7 +2205,11 @@ static const char *vk_gpu_info(void) {
 static int vk_limit(int what) {
     switch (what) {
     case GPU_MAX_TEXTURE_SIZE: return (int)sProps.limits.maxImageDimension2D;
-    case GPU_MAX_TEXEL_BUFFER: return (int)sProps.limits.maxTexelBufferElements;
+    case GPU_MAX_TEXEL_BUFFER: {
+        /* Some drivers report UINT32_MAX. A negative limit would shrink the state ring and disable buffered CLUTs. */
+        uint32_t n = sProps.limits.maxTexelBufferElements;
+        return n > INT32_MAX ? INT32_MAX : (int)n;
+    }
     case GPU_HAS_TIMER: return sProps.limits.timestampComputeAndGraphics != 0;
     case GPU_UPLOAD_ENDS_PASS: return 1; /* (vkCmdCopyBufferToImage: outside a render pass) */
     default: return 0;
