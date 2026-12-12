@@ -4563,6 +4563,62 @@ void Hw_Exec(const Cmd *c) {
     exec_other(c);
 }
 
+/* First-run hints from the menus, stage effects and fights (including feedback). Keep them in GPU terms:
+   the device decides which states are dynamic and which draws share a pipeline. DRAW takes a depth
+   function (-1 for no depth attachment), a depth write flag and optional blend settings. */
+/* clang-format off */
+#define RECT(p, colour, depth, ...) {p, GPU_TRIANGLE_STRIP, colour, depth, {__VA_ARGS__}}
+#define DRAW(p, z, write, ...) {p, GPU_TRIANGLES, GPU_RGBA16F, (z) >= 0 ? GPU_DEPTH32F : -1, \
+    {.cmask = 15, .ztest = (z) >= 0, .zfunc = (z) >= 0 ? (z) : 0, .zwrite = write, __VA_ARGS__}}
+#define ADD(dest) .blend = 1, .src = GPU_F_ONE, .dst = dest, .srcA = GPU_F_ONE
+static const GpuPipeline kCommon[] = {
+    RECT(HWP_DISPLAY, GPU_RGBA8, -1, .cmask = 15),
+    RECT(HWP_LOAD, GPU_RGBA16F, -1, .cmask = 15),
+    RECT(HWP_LOAD, -1, GPU_DEPTH32F, .cmask = 15, .ztest = 1, .zfunc = GPU_Z_ALWAYS, .zwrite = 1),
+    RECT(HWP_RESOLVE, GPU_RGBA8UI, -1, .cmask = 7),
+    RECT(HWP_RESOLVE, GPU_RGBA8UI, -1, .cmask = 15),
+    RECT(HWP_TEXDECODE, GPU_RGBA8UI, -1, .cmask = 15),
+    RECT(HWP_BITS, GPU_RGBA8UI, -1, .cmask = 15, .logic = GPU_LOGIC_AND),
+    RECT(HWP_BITS, GPU_RGBA8UI, -1, .cmask = 15, .logic = GPU_LOGIC_OR),
+    RECT(HWP_CLUTLOAD, GPU_R16UI, -1, .cmask = 15),
+    DRAW(HWP_DRAW0, -1, 0, ADD(GPU_F_SRC1_ALPHA)),
+    DRAW(HWP_DRAW0, GPU_Z_GEQUAL, 1, ADD(GPU_F_SRC1_ALPHA)),
+    DRAW(HWP_DRAW1, -1, 0, ADD(GPU_F_SRC1_ALPHA)),
+    DRAW(HWP_DRAW1, GPU_Z_GEQUAL, 0, ADD(GPU_F_SRC1_ALPHA)),
+    DRAW(HWP_DRAW1, GPU_Z_GEQUAL, 1, ADD(GPU_F_SRC1_ALPHA)),
+    DRAW(HWP_DRAW1, GPU_Z_GREATER, 1, ADD(GPU_F_SRC1_ALPHA)),
+    DRAW(HWP_DRAW2, -1, 0, ADD(GPU_F_SRC1_ALPHA)),
+    DRAW(HWP_DRAW4, GPU_Z_GEQUAL, 1),
+    DRAW(HWP_DRAW4, GPU_Z_GEQUAL, 1, ADD(GPU_F_ZERO)),
+    DRAW(HWP_DRAW4, GPU_Z_GREATER, 0, ADD(GPU_F_ONE)),
+    DRAW(HWP_DRAW4, GPU_Z_GEQUAL, 1, ADD(GPU_F_ONE_MINUS_SRC_ALPHA)),
+    DRAW(HWP_DRAW5, -1, 0),
+    DRAW(HWP_DRAW5, -1, 0, ADD(GPU_F_ZERO)),
+    {HWP_DRAW5, GPU_TRIANGLES, GPU_RGBA16F, GPU_DEPTH32F, {.ztest = 1, .zfunc = GPU_Z_ALWAYS, .zwrite = 1}},
+    DRAW(HWP_DRAW5, GPU_Z_ALWAYS, 1),
+    DRAW(HWP_DRAW5, GPU_Z_GEQUAL, 0),
+    DRAW(HWP_DRAW5, GPU_Z_GEQUAL, 1),
+    DRAW(HWP_DRAW5, GPU_Z_GEQUAL, 0, ADD(GPU_F_ONE)),
+    DRAW(HWP_DRAW5, GPU_Z_GEQUAL, 1, ADD(GPU_F_ONE)),
+    DRAW(HWP_DRAW5, GPU_Z_GEQUAL, 0, ADD(GPU_F_SRC_ALPHA)),
+    DRAW(HWP_DRAW5, GPU_Z_GEQUAL, 1, ADD(GPU_F_SRC_ALPHA)),
+    DRAW(HWP_DRAW5, GPU_Z_GEQUAL, 0, ADD(GPU_F_ONE_MINUS_SRC_ALPHA)),
+    DRAW(HWP_DRAW5, GPU_Z_GEQUAL, 1, ADD(GPU_F_ONE_MINUS_SRC_ALPHA)),
+    DRAW(HWP_DRAW5, GPU_Z_GREATER, 0, ADD(GPU_F_ONE_MINUS_SRC_ALPHA)),
+    DRAW(HWP_DRAW5, GPU_Z_GREATER, 1, ADD(GPU_F_ONE_MINUS_SRC_ALPHA)),
+    DRAW(HWP_DRAW5, GPU_Z_GEQUAL, 0, ADD(GPU_F_ONE), .eq = GPU_EQ_REV_SUB),
+    DRAW(HWP_DRAW5, GPU_Z_GEQUAL, 1, ADD(GPU_F_ONE), .eq = GPU_EQ_REV_SUB),
+    DRAW(HWP_DRAW6, GPU_Z_GEQUAL, 0, ADD(GPU_F_ONE_MINUS_SRC_ALPHA)),
+    DRAW(HWP_DRAW6, GPU_Z_GREATER, 0, ADD(GPU_F_ONE_MINUS_SRC_ALPHA)),
+    DRAW(HWP_DRAW6, GPU_Z_GREATER, 1, ADD(GPU_F_ONE_MINUS_SRC_ALPHA)),
+    {HWP_UI, GPU_TRIANGLES, -1, -1, {1, GPU_EQ_ADD, GPU_F_SRC_ALPHA, GPU_F_ONE_MINUS_SRC_ALPHA, GPU_F_ONE,
+                                     GPU_F_ONE_MINUS_SRC_ALPHA, 15}},
+};
+#undef ADD
+#undef DRAW
+#undef RECT
+/* clang-format on */
+
 /* The GS on device `dev` (window thread, with the API's context): the device made ready with the programs, then GS
    memory's mirror, the page tables, the CLUT rows and buffers, the rings. 1: ready; 0 with the reason in why (the
    caller destroys the context and every object in it before trying again). */
@@ -4574,6 +4630,8 @@ int Hw_Init(const GpuOps *dev, const GpuInit *base, char *why, int whylen) {
     gpu = dev;
     in.programs = kHwPrograms;
     in.nprograms = HWP_N;
+    in.common = kCommon;
+    in.ncommon = sizeof kCommon / sizeof kCommon[0];
     in.slotNames = kHwSlotNames;
     in.slotKinds = kHwSlotKinds;
     in.nslots = U_N;

@@ -1120,6 +1120,10 @@ static void pass_end(void) {
 static int acquire(void);
 static void swap_layout(VkImageLayout to);
 
+static int pass_class(int cf, int zf) {
+    return cf < 0 && zf < 0 ? WINDOW_CLASS : (cf + 1) * (GPU_FORMATS + 1) + zf + 1;
+}
+
 static void pass_begin(void) {
     VkRenderPassBeginInfo bi = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     int cf = sWantC ? sTex[sWantC].fmt : -1, zf = sWantZ ? sTex[sWantZ].fmt : -1;
@@ -1156,7 +1160,7 @@ static void pass_begin(void) {
     sPass.active = 1;
     sPass.c = sWantC;
     sPass.z = sWantZ;
-    sPass.rpClass = (cf + 1) * (GPU_FORMATS + 1) + zf + 1;
+    sPass.rpClass = pass_class(cf, zf);
     cmd_state_lost();
 }
 
@@ -1236,10 +1240,10 @@ static void pipe_key(uint64_t key[2], int prog, int topology, int rpClass, const
 }
 
 static struct {
-    uint32_t made, warm;
+    uint32_t made, warm, seeded;
     uint64_t ns, warmNs;
 } sPipeStat;
-static uint64_t sPipeNew; /* when a pipeline was last made while drawing (0: none since the cache file was written) */
+static uint64_t sPipeNew; /* last pipeline missing from the file (0: none since the cache file was written) */
 
 static VkPipeline make_pipeline(const uint64_t key[2]) {
     static const VkPrimitiveTopology kTopo[4] = {VK_PRIMITIVE_TOPOLOGY_POINT_LIST, VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
@@ -1346,7 +1350,7 @@ static VkPipeline make_pipeline(const uint64_t key[2]) {
     return pipe;
 }
 
-/* The pipeline of a key, made now when it is new (warm: made at start from the cache file's list). */
+/* The pipeline of a key, made now when it is new (warm: made before the first picture). */
 static VkPipeline pipe_lookup(const uint64_t key[2], int warm) {
     uint32_t h = (uint32_t)((key[0] * 0x9E3779B97F4A7C15ull ^ key[1] * 0xC2B2AE3D27D4EB4Full) >> 40), i;
     for (i = 0; i < PIPE_SLOTS; i++) {
@@ -1454,8 +1458,9 @@ static void cache_write(void) {
     free(data);
 }
 
-/* The driver's cache from the file, then every pipeline it lists, before the game's first picture. */
-static void cache_start(void) {
+/* Restore the driver's cache and known keys first. On a cold start use the common draws, never a blob
+   from a different device. pipe_key folds dynamic state just as it does during play. */
+static void cache_start(const GpuInit *in) {
     VkPipelineCacheCreateInfo pc = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
     uint32_t nkeys = 0, nblob = 0, i;
     uint8_t *d = cache_read(&nkeys, &nblob);
@@ -1468,10 +1473,23 @@ static void cache_start(void) {
         pc.pInitialData = NULL;
         vkCreatePipelineCache(sDev, &pc, NULL, &sPipeCache);
     }
-    for (i = 0; d != NULL && i < nkeys; i++) {
-        uint64_t key[2];
-        memcpy(key, d + 32 + (size_t)i * 16, 16);
-        pipe_lookup(key, 1);
+    if (d != NULL && nkeys != 0) {
+        for (i = 0; i < nkeys; i++) {
+            uint64_t key[2];
+            memcpy(key, d + 32 + (size_t)i * 16, 16);
+            pipe_lookup(key, 1);
+        }
+    } else if (sCacheFile[0] != 0) {
+        for (int j = 0; j < in->ncommon; j++) {
+            const GpuPipeline *p = &in->common[j];
+            uint64_t key[2];
+            pipe_key(key, p->program, p->topology, pass_class(p->colour, p->depth), &p->state);
+            pipe_lookup(key, 1);
+        }
+        sPipeStat.seeded = sPipeStat.warm;
+        if (sPipeStat.seeded) {
+            sPipeNew = now_ns(); /* save even if no new pipeline is needed while drawing */
+        }
     }
     free(d);
 }
@@ -2537,6 +2555,7 @@ static void reset(void) {
     sNqp = 0;
     sPipeCache = VK_NULL_HANDLE;
     memset(&sPipeStat, 0, sizeof sPipeStat);
+    sPipeNew = 0;
     memset(&sCount, 0, sizeof sCount);
     for (k = 0; k < MAX_PROG; k++) {
         free(sProg[k].last);
@@ -2651,7 +2670,7 @@ static int vk_init(const GpuInit *in, char *why, int whylen) {
         return 0;
     }
     snprintf(sCacheFile, sizeof sCacheFile, "%s", in->cacheFile != NULL ? in->cacheFile : "");
-    cache_start();
+    cache_start(in);
     sSlot = 0;
     frame_begin();
     {
@@ -2689,9 +2708,9 @@ static void vk_shutdown(void) {
                    (unsigned)(sCount.acquireNs / 1000000), (unsigned)(sCount.presentNs / 1000000),
                    (unsigned)((sCount.submitNs + sCount.submitWinNs) / 1000000),
                    (unsigned)(sCount.submitWinNs / 1000000), sSubOn ? "the submission thread" : "the window thread");
-            printf("ttt: vk: pipelines: %u made at start from the cache file (%u ms), %u made while drawing (%u ms)\n",
-                   sPipeStat.warm, (unsigned)(sPipeStat.warmNs / 1000000), sPipeStat.made,
-                   (unsigned)(sPipeStat.ns / 1000000));
+            printf("ttt: vk: pipelines: %u made at start from %s (%u ms), %u made while drawing (%u ms)\n",
+                   sPipeStat.warm, sPipeStat.seeded ? "built-in states" : "the cache file",
+                   (unsigned)(sPipeStat.warmNs / 1000000), sPipeStat.made, (unsigned)(sPipeStat.ns / 1000000));
         }
         cache_write();
     }

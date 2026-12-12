@@ -101,6 +101,13 @@ typedef struct GpuUiVtx {
     uint32_t rgba;
 } GpuUiVtx;
 
+/* Common draws a device can prepare before first use. Formats are GpuFormat or -1 for no attachment
+   (both -1 for the window). These are hints, not a restriction on what the game may draw. */
+typedef struct GpuPipeline {
+    int program, topology, colour, depth;
+    GpuState state;
+} GpuPipeline;
+
 /* What a device needs at start: the window, the programs to build and the slots' names (GL binds samplers by name). */
 typedef struct GpuInit {
     void *(*glGetProc)(const char *name); /* GL: the context's loader */
@@ -116,6 +123,8 @@ typedef struct GpuInit {
     int nslots;
     int vsync;             /* 0 off, 1 on, -1 adaptive where the device has it */
     const char *cacheFile; /* where a device may keep what it compiled (Vulkan pipelines); NULL: nowhere */
+    const GpuPipeline *common;
+    int ncommon;
 } GpuInit;
 
 /* Limits a device reports (limit()). */

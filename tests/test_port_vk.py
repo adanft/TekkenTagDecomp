@@ -9,9 +9,11 @@ itself is checked by tests/test_port_gpu.py (GpuCleanup)."""
 
 import os
 import re
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from test_port_platform import EXE, disc, run_ttt
 from test_port_window import NO_SDL, SDL_LIBS
@@ -66,6 +68,31 @@ class Vulkan(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
         if "Vulkan renderer" not in r.stdout:
             self.skipTest("no Vulkan device here: " + r.stdout[-500:])
+
+    def test_first_run_prepares_pipelines_before_drawing(self):
+        # Portable mode isolates both the first run and the restart from the player's pipeline cache.
+        exe = self.d / "ttt"
+        shutil.copy2(EXE, exe)
+        (self.d / "portable.txt").touch()
+        cache = self.d / "vulkan-pipelines.bin"
+        with patch("test_port_platform.EXE", exe):
+            on_demand = window_run("vk", "300", TTT_VK_CACHE="0")
+            self.need_vulkan(on_demand)
+            self.assertIsNotNone(state(on_demand))
+            self.assertRegex(on_demand.stdout, r"pipelines: 0 made at start .*?, [1-9]\d* made while drawing")
+            self.assertFalse(cache.exists())
+            for eds in ("1", "0"):
+                if eds == "0":
+                    cache.write_bytes(b"interrupted write")
+                for origin in ("built-in states", "the cache file"):
+                    with self.subTest(eds=eds, origin=origin):
+                        r = window_run("vk", "300", TTT_VK_EDS=eds)
+                        self.assertEqual(r.returncode, 0, r.stderr[-500:])
+                        pattern = rf"pipelines: [1-9]\d* made at start from {origin} \(\d+ ms\), 0 made while drawing"
+                        self.assertRegex(r.stdout, pattern)
+                        self.assertTrue(cache.is_file())
+                        self.assertNotIn("no pipeline for program", r.stderr)
+                        self.assertEqual(state(r), state(on_demand))
 
     def test_fight_pictures_and_state_match_gl(self):
         """The scripted fight (title, menus, character select, the fight) with both devices: every dumped picture
