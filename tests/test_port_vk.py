@@ -122,7 +122,9 @@ class Vulkan(unittest.TestCase):
     def test_overlay_draws_through_the_vulkan_device(self):
         """The settings overlay (TTT_OVERLAY_TEST: F1, every page, a key bound, Escape asks Quit?) drawn by the
         overlay renderer on the Vulkan device, which the report names."""
-        r = window_run("vk", "900", TTT_OVERLAY_TEST="1", TTT_CONFIG=str(self.d / "settings.ini"))
+        # The script advances on window frames, not VBlanks. On the headless clock newer pictures
+        # can replace queued ones, leaving fewer than 40 window frames in the first 900 VBlanks.
+        r = window_run("vk", "2551", TTT_OVERLAY_TEST="1", TTT_CONFIG=str(self.d / "settings.ini"))
         self.need_vulkan(r)
         m = re.search(r"ttt: overlay: (\d+) frames drawn \((\w+)\), pages (\d)/9", r.stdout)
         self.assertIsNotNone(m, r.stdout[-2000:])
