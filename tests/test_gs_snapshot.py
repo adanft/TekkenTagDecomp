@@ -80,6 +80,63 @@ static void alpha_batches(void) {
 static void cache_line(void) {
     printf("decodes %u cached %u direct %u\n", sTcStat.decodes, sS[sNs - 1][9] >> 31, sTcStat.direct);
 }
+static void decal_pass(Cmd *c) {
+    tri(c, 0, 0, 8, 0, 0, 8);
+    printf("pass %u\n", (unsigned)sB[sNb - 1].k.pass);
+    flush(FL_STATE);
+}
+static void decal_alpha(int checkMerge) {
+    Cmd c = {0}, u = {0};
+    Draw *d = &c.u.prim.d;
+    uint8_t index = 1;
+    c.type = CMD_TRIANGLE;
+    d->prim = 3; d->ctx = 1; d->fbp = 32; d->fbw = 1; d->fbits = 32;
+    d->scx1 = 63; d->scy1 = 31; d->colclamp = 1; d->zmax = UINT32_MAX;
+    d->zbp = 96; d->zpsm = 0x30; d->zwrite = d->ztest = d->ztst = 1;
+    d->atest = d->afail = 1; d->atst = 5; d->aref = 128;
+    d->tex = d->fst = d->tcc = d->tfx = 1;
+    d->tbp = 1055; d->tbw = 2; d->tpsm = 0x13; d->tbits = 8;  /* two blocks across a page boundary */
+    d->tw = 32; d->th = 16; d->lw = 5; d->lh = 4;
+    sClut[256] = 0x8000; sClut[257] = 0x7F00; sClut[258] = 0xFF00;
+    sClutHash = clut_hash();
+    decal_pass(&c);                            /* all indices zero: >= 128, despite unused entry 1 */
+    if (checkMerge) {
+        /* An opaque strip between two adding blends. The ordinary run can merge, but removing a
+           second pass must not move the neighbouring strips to the two-output program. */
+        d->asel = 0; d->bsel = 2; d->csel = 0; d->dsel = 1;
+        for (int test = 0; test <= 1; test++) {
+            for (int i = 0; i < 3; i++) {
+                d->blend = i != 1;
+                d->atest = test && i == 1;
+                tri(&c, 0, 0, 8, 0, 0, 8);
+                assert(sB[sNb - 1].k.pass == 0);
+            }
+            merge_batches();
+            printf("blend batches %u single %d\n", sNb, !!(sB[0].k.prog & PROG_SINGLE));
+            flush(FL_STATE);
+        }
+        return;
+    }
+    d->aref = 129;
+    decal_pass(&c);                            /* same texture, different threshold */
+    d->aref = 128; d->tfx = 0; d->gouraud = 1;
+    for (int k = 0; k < 3; k++) c.u.prim.v[k].rgba = 0x80808080;
+    decal_pass(&c);                            /* MODULATE: interpolated alpha may be 127 */
+    d->tfx = 1;
+    decal_pass(&c);                            /* back to DECAL, cached */
+    u.type = CMD_UPLOAD;
+    u.u.upload.bitbltbuf = 1055ull << 32 | 2ull << 48 | 0x13ull << 56;
+    u.u.upload.tx = 31; u.u.upload.ty = 15;
+    u.u.upload.tw = u.u.upload.th = u.u.upload.bytes = 1;
+    u.u.upload.data = &index;
+    Hw_Exec(&u);
+    decal_pass(&c);                            /* one texel of alpha 127 in the last block */
+    sClut[257] = 0x8100; sClutHash = clut_hash();
+    decal_pass(&c);                            /* a new CLUT also invalidates the answer */
+    sGpuNewer[33] = 1;
+    sPageGen[33] = ++sGenClock;
+    decal_pass(&c);                            /* CPU can't prove the GPU's indices */
+}
 static void tex_cache(void) {
     Cmd c = {0}, u = {0};
     Draw *d = &c.u.prim.d;
@@ -199,6 +256,8 @@ int main(int argc, char **argv) {
     if (argc > 1) {
         if (!strcmp(argv[1], "texcache")) tex_cache(); else if (!strcmp(argv[1], "variants")) variants();
         else if (!strcmp(argv[1], "clockwrap")) clock_wrap(); else if (!strcmp(argv[1], "flushguard")) flush_guard();
+        else if (!strcmp(argv[1], "decal")) decal_alpha(0);
+        else if (!strcmp(argv[1], "decalmerge")) decal_alpha(1);
         else alpha_batches();
         return 0;
     }
@@ -318,6 +377,16 @@ class SnapshotReads(unittest.TestCase):
 
     def test_the_cache_turns_off(self):
         self.assertEqual(self.cache_off, ["decodes 0 cached 0 direct 0"] * 7)
+
+    def test_decal_alpha_uses_only_known_indices_and_the_current_test(self):
+        self.assertEqual(self.run_mode("decal", "pass "), [f"pass {p}" for p in (0, 2, 2, 0, 2, 0, 2)])
+        self.assertEqual(self.run_mode("decal", "pass ", TTT_GS_TEXCACHE="0"), ["pass 2"] * 7)
+
+    def test_removing_a_decal_pass_does_not_promote_adjacent_blends(self):
+        self.assertEqual(
+            self.run_mode("decalmerge", "blend batches ", TTT_GS_MERGE="1"),
+            ["blend batches 1 single 0", "blend batches 3 single 1"],
+        )
 
     def test_a_batch_has_one_colour_output_when_gl_reads_the_weight_from_the_source_alpha(self):
         # prog: 1 cached (untextured here) | 4 one output; blend: equation (1 add) | the destination's weight << 4

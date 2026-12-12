@@ -338,7 +338,8 @@ static uint32_t sVbBase, sStBase, sStRing; /* where the next flush writes in the
 typedef struct Batch {
     Key k;
     uint32_t first, count;
-    int disjoint;           /* two-pass: its primitives cover different pixels (sShape), so drawn in any order */
+    uint8_t disjoint;  /* two-pass: its primitives cover different pixels (sShape), so drawn in any order */
+    uint8_t keepBlend; /* preserve the merge boundary of a two-pass test removed by the texture cache */
 } Batch;
 #define MAX_BATCHES 32768
 static Batch *sB;
@@ -467,6 +468,7 @@ typedef struct TcSlot {
     int used, placed, direct; /* placed: it has a rectangle; direct: read from GS memory (in pages a target draws) */
     int inRt;               /* in a target's pages (TTT_GS_TEXTARGET): decoded again after each resolve of them */
     int ax, ay, w, h;       /* its rectangle in the atlas */
+    int alpha128;           /* known to have alpha >= 128 at every texel */
 } TcSlot;
 #define TC_SLOTS 4096
 /* TC_SLOTS entries, allocated by Hw_Init: not in the program image, which must stay inside the state hash's window for
@@ -1182,7 +1184,8 @@ static void merge_batches(void) {
     }
     for (i = 1; i < sNb; i++) {
         Batch *a = &sB[j], *b = &sB[i];
-        if (mergeable(&a->k) && mergeable(&b->k) && a->first + a->count == b->first) {
+        /* Removing a second pass can otherwise promote long runs of neighbours to the slower two-output program. */
+        if (!a->keepBlend && !b->keepBlend && mergeable(&a->k) && mergeable(&b->k) && a->first + a->count == b->first) {
             Key x = a->k, y = b->k;
             x.blend = y.blend = 1;
             x.prog &= ~PROG_SINGLE;
@@ -2658,6 +2661,44 @@ static void tc_keys(const Draw *d, TcKeys *q) {
     q->k1 = (uint64_t)q->x0 | (uint64_t)q->y0 << 11 | (uint64_t)q->w << 22 | (uint64_t)q->h << 33;
 }
 
+/* DECAL takes alpha from the texture alone. Bilinear filtering cannot lower it below the smallest tap.
+   Test the draw state on hits too: it isn't part of the texture key. */
+static int decal_ge128(const Draw *d) {
+    return d->tcc && d->tfx == 1 && d->atst == 5 && d->aref == 128;
+}
+
+/* An unused CLUT entry below 128 need not force a second pass. Check at most one page's worth of indices
+   per decode, never waiting for the GPU. Aligned PSMT8 blocks are contiguous in GS memory: the order of
+   the 256 indices inside a block does not matter here. */
+static int tc_alpha128(const Draw *d, int palRow, const TcKeys *q) {
+    const uint16_t *tab;
+    const uint8_t *vram;
+    const uint32_t *pal;
+    uint32_t x, y, i;
+    if (d->tpsm != 0x13 || !d->atest || !decal_ge128(d) || sPalGpu[palRow] || sPalA[palRow][0] >= 128 ||
+        ((q->x0 | q->y0 | q->w | q->h) & 15) || q->w * q->h > 8192) {
+        return 0;
+    }
+    tab = Gs_PageTable(3);
+    vram = (const uint8_t *)Gs_Vram();
+    pal = sPal[palRow];
+    for (y = q->y0; y < q->y0 + q->h; y += 16) {
+        for (x = q->x0; x < q->x0 + q->w; x += 16) {
+            uint32_t page = (y >> 6) * (d->tbw >> 1) + (x >> 7);
+            uint32_t block = (d->tbp + page * 32 + (tab[(y & 63) * 128 + (x & 127)] >> 8)) & 0x3FFF;
+            if (sGpuNewer[block >> 5]) {
+                return 0;
+            }
+            for (i = 0; i < 256; i++) {
+                if (!(pal[vram[block * 256 + i]] & 0x80000000u)) {
+                    return 0;
+                }
+            }
+        }
+    }
+    return 1;
+}
+
 static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q, int rt) {
     uint32_t x0 = q->x0, y0 = q->y0, w = q->w, h = q->h, i, hash;
     uint64_t k0 = q->k0, k1 = q->k1, k2 = 0;
@@ -2721,6 +2762,7 @@ static uint32_t tc_lookup(const Draw *d, int palRow, const TcKeys *q, int rt) {
                 t->h = (int)h;
             }
             if (!t->direct) {
+                t->alpha128 = tc_alpha128(d, palRow, q);
                 if (t->flushes == sFlushes && sNv != 0) {
                     flush(FL_TCREDECODE);
                 }
@@ -3073,6 +3115,7 @@ static void prim(const Cmd *c) {
     const Vtx *v = c->u.prim.v;
     int kind = c->type == CMD_LINE ? 1 : c->type == CMD_POINT ? 2 : 0, nv = c->type == CMD_TRIANGLE ? 3 : c->type == CMD_POINT ? 1 : 2;
     int outcome = 0, newState, rt, zrt = -1, palRow = 0, need = c->type == CMD_SPRITE ? 6 : 3, bx0, bx1, by0, by1;
+    int proven = 0;
     int src = -1, wide = 0, present = 0;
     GpuTex repl = 0;
     uint32_t replS[2] = {0, 0}, tc = 0, alo = 0, ahi = 255;
@@ -3296,6 +3339,10 @@ static void prim(const Cmd *c) {
     }
     if (d->atest) {
         outcome = alpha_outcome(d->atst, d->aref, alo, ahi);
+        if (!outcome && tc && sTcDrawn->alpha128 && decal_ge128(d)) {
+            outcome = 1;
+            proven = 1;
+        }
         if (repl != 0 && d->tcc) {
             outcome = 0; /* the replacement's alpha is not known here: tested per pixel */
         }
@@ -3422,6 +3469,7 @@ static void prim(const Cmd *c) {
             b->first = sNv;
             b->count = 0;
             b->disjoint = 1;
+            b->keepBlend = 0;
             sShapes = 0;
             apart = 1;
         }
@@ -3434,6 +3482,7 @@ static void prim(const Cmd *c) {
                 sShapes++;
             }
         }
+        b->keepBlend |= proven;
         b->count += (uint32_t)need;
     }
     if (newState) {
