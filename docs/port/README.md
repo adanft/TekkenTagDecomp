@@ -769,10 +769,10 @@ throttles the whole slice when hot, so wall times move by 10-20% between runs; C
   M pictures shown`), then the window thread releases the window and its GL context before the program exits.
 - **GL (T30 batch 3).** With `TTT_RENDERER=gl` (default) the window gets an OpenGL 3.3 core context (`SDL_GL_*`,
   loaded from SDL too; GL itself through `SDL_GL_GetProcAddress`) and the window thread is the GS's back end: it runs
-  the commands the GS thread queues and presents each VBlank's picture (letterboxed blit), skipping the presentation
-  of a picture when a newer one is already queued, unless the window got no picture for 1.5 VBlanks (a window thread
-  always behind, as on a 2-core PC once VU1 ran as C, skipped every one and the screen stood still; now it shows one
-  at least every 25 ms). Events are read every 4 ms. When the context or the back end
+  the commands the GS thread queues and presents each VBlank's picture (letterboxed blit). When a newer picture is
+  already queued, GL and Vulkan can omit the window blit to catch up. In normal play they keep recent pictures
+  near the display cadence instead of hiding every other picture when just behind
+  ([frame pacing](video.md#frame-pacing)). Events are read every 4 ms. When the context or the back end
   cannot be made the run says why and uses the software renderer.
 - **Closing (T30 batch 3; T36 asks first, `TTT_NO_QUIT_CONFIRM=1` does not).** Escape (by key code or by the key's
   place) and the close button end the program from the window thread itself: it releases the GL context / renderer and the window, then `_exit(0)`, whatever the game's

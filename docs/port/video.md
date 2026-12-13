@@ -269,7 +269,17 @@ scales).
 
 ## Frame pacing
 
-T38 batch 2. How evenly the window's pictures follow each other in real time with the GL back end.
+How evenly the window's pictures follow each other in real time with OpenGL and Vulkan.
+
+- **Catching up.** When a newer picture is queued, the window thread can omit the final blit, not the GS drawing.
+  Waiting 25 ms between blits in this case used to hide every other picture at 17-20 ms per picture. At normal
+  speed, if the current picture has spent less than two VBlanks in the GS command queue, the window thread
+  presents it once three quarters of a VBlank (about 12.5 ms) have elapsed since the last swap. That leaves time
+  for the display pass and swap. If swaps themselves take about 0.52 ms or more (1/32 of a VBlank, smoothed
+  with a weight of 1/16 for each new sample), extra swaps can grow the queue, so the 25 ms threshold still
+  applies. Older pictures, the headless clock (including netplay), other speeds, low latency and frame skip
+  also keep the 25 ms threshold. Neither threshold makes the window thread sleep or delays a picture when
+  there is no newer one. An incomplete picture from optional frame skip is never presented.
 
 - **The report.** With a window, the `TTT_FRAMES` report's `ttt: gl: pacing` lines (`gs_hw.c`, window thread only;
   nothing on the game's thread but the frame count stored at each VBlank in `gGsFrameAtVb`, `gs_core.c`): from the
