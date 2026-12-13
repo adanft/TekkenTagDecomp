@@ -76,6 +76,8 @@
 #include "gs_shaders_inl.h" /* the programs and their parameters (port/tools/shaders.py) */
 
 void Port_Fatal(int code, const char *msg); /* plat_crash.c: the error report the guardian shows, then the exit */
+int Port_Headless(void);                    /* plat_hw.c: includes netplay's deterministic clock */
+int Port_Speed(void);
 
 /* The port builds with -fno-builtin (the game's own string functions), so every memset / memcpy / memcmp was a call
    through plat_libc.c's wrappers into the C library, a dozen per primitive (key, state record, depth writers): the
@@ -220,6 +222,7 @@ static DispRegs sLastRegs;
 static int sLastRegsValid;
 static uint64_t sShowNs[2]; /* when the last two window pictures' VBlanks were queued (host ns) */
 static uint64_t sBlitNs;    /* when the window last got a picture (host ns, window_blit) */
+static uint64_t sSwapCost;  /* smoothed time in swap (host ns, window thread) */
 static struct { uint32_t presents, early, skipped, n[2]; uint64_t latSum[2], latMax[2]; } sPres; /* [1]: early presents */
 /* T38: frame pacing (docs/port/video.md), from the window picture of VBlank TTT_PACE_FROM (default 600) on: the
    intervals between presents (swap returned) and between the VBlank pictures' queueing on the game's side, as
@@ -4014,6 +4017,7 @@ static void window_blit(int w, int h, uint64_t since) {
         }
         t1 = now_ns();
         sBlitNs = t1;
+        sSwapCost = (15 * sSwapCost + (t1 - t0)) / 16;
         if (sPaceOn && since != 0) {
             pace_add(&sPacePres, t1);
             sSwapSum += t1 - t0;
@@ -4347,16 +4351,25 @@ static void gpu_tick(void) {
     sGpu.next = (i + 1) & 3;
 }
 
+/* Only the window blit can be left out, never the GS work. With a newer picture waiting, the old 25 ms
+   catch-up window hides every other picture at a steady 17-20 ms per picture. For a recent picture in
+   normal play, skip only a burst: leave a quarter of a VBlank for the display pass and swap. Keep catching
+   up if two VBlanks behind or swaps cost half a millisecond or more: extra blocking swaps grow the queue. */
+static int skip_present(uint64_t queued, uint64_t now) {
+    if (!gGsGlSkip || sBlitNs == 0 || now - sBlitNs >= 25000000ull) {
+        return 0;
+    }
+    return now - sBlitNs < VBLANK_NS * 3 / 4 || now - queued >= VBLANK_NS * 2 || sSwapCost >= VBLANK_NS / 32 ||
+           sLowLat || sFs.on > 0 || Port_Headless() || Port_Speed() != 100;
+}
+
 static void show(const Cmd *c) {
     const DispRegs *regs = &c->u.show.regs;
     int w, h;
 
     sField.fresh = 1; /* the next copy's field starts afresh, as the front end's at each VBlank */
     if (c->u.show.window) {
-        /* A newer picture queued: this one is drawn but not shown, so a window thread behind catches up. Not when
-           the window got nothing for 1.5 VBlanks: a window thread always behind (a weak PC once the VU1 programs ran
-           as C) skipped every picture and the screen stood still. */
-        int skip = gGsGlSkip && sBlitNs != 0 && now_ns() - sBlitNs < 25000000ull;
+        int skip = skip_present(c->u.show.ns, now_ns());
         if (sFs.on > 0 && fs_picture(c->u.show.vblank)) {
             skip = 1; /* it holds primitives left out (frame skip) */
         }

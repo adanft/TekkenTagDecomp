@@ -1351,8 +1351,8 @@ static uint32_t sGlCpuMs; /* the window thread's CPU time in ms as of its last c
 int gGsGlSkip;
 
 /* The GL back end's side of the ring (the window thread, plat_window.c): runs the queued commands on gs_hw.c, waiting up
-   to ms milliseconds when there are none (the window thread also reads the input events). A window picture is only
-   shown when no newer one is queued: the back end catches up with the front end instead of presenting every one. */
+   to ms milliseconds when there are none (the window thread also reads the input events). Tell the back end when a
+   newer picture is queued so it can catch up without hiding pictures that are still on time. */
 int Gs_GlPump(int ms) {
     static uint32_t next;
     uint32_t head = ld(&sHead);

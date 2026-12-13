@@ -23,11 +23,14 @@ static unsigned blit_log, draw_log;
 #include "gpu_gl.c"
 #include "gs_hw.c"
 int gPortStateNoGs;
+static int headless, speed = 100, swaps;
+int Port_Headless(void) { return headless; }
+int Port_Speed(void) { return speed; }
 void Port_Fatal(int code, const char *msg) { (void)msg; exit(code); } /* plat_crash.c: the report, then the exit */
 void Gs_AsyncDrain(void) {}
 int Port_WindowGpu(void) { return 1; }
 void Port_WindowDrawableSize(int *w, int *h) { *w = 320; *h = 240; }
-void Port_WindowSwap(void) {}
+void Port_WindowSwap(void) { swaps++; }
 void Port_StateAdd(const char *n, void *p, uint32_t z, int f) {}
 void Port_StateHooks(const char *(*busy)(void), void (*before)(void), void (*after)(void)) {}
 int Port_StateLoading(void) { return 0; }
@@ -246,6 +249,54 @@ static void flush_guard(void) {
     tri(&c, 0, 0, 8, 0, 0, 8);
     printf("flushes %u decodes %u\n", sFlushes - f0, sTcStat.decodes);
 }
+static void presentation(void) {
+    const uint64_t now = 1000000000;
+    const uint64_t recent = now - VBLANK_NS, stale = now - 2 * VBLANK_NS;
+    sFs.on = 0;
+    gGsGlSkip = 1;
+    sBlitNs = 0;
+    assert(!skip_present(recent, now));
+    sBlitNs = now - VBLANK_NS * 3 / 4 + 1;
+    assert(skip_present(recent, now));
+    sBlitNs--;
+    assert(!skip_present(recent, now));
+    sBlitNs = now - 18000000;
+    assert(!skip_present(recent, now));
+    assert(!skip_present(stale + 1, now));
+    assert(skip_present(stale, now));
+    sSwapCost = VBLANK_NS / 32;
+    assert(skip_present(recent, now));
+    sSwapCost--;
+    assert(!skip_present(recent, now));
+    gGsGlSkip = 0;
+    assert(!skip_present(stale, now));
+    gGsGlSkip = 1;
+    headless = 1;
+    assert(skip_present(recent, now));
+    headless = 0;
+    speed = 300;
+    assert(skip_present(recent, now));
+    speed = 100;
+    sLowLat = 1;
+    assert(skip_present(recent, now));
+    sLowLat = 0;
+    sFs.on = 1;
+    assert(skip_present(recent, now));
+    sBlitNs = now - 25000000;
+    assert(!skip_present(stale, now));
+
+    /* Even with the window starved, neither field containing skipped primitives may reach swap. */
+    Cmd c = {.type = CMD_SHOW};
+    c.u.show.window = 1;
+    sBlitNs = 0;
+    sFs.skipping = 1;
+    for (unsigned vb = 1; vb <= 3; vb++) {
+        c.u.show.vblank = vb;
+        show(&c);
+        assert(swaps == (vb == 3));
+    }
+    printf("presentation OK\n");
+}
 static void draw_slots(void) {
     Cmd c = {0}, barrier = {.type = CMD_BARRIER};
     Draw *d = &c.u.prim.d;
@@ -333,6 +384,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[1], "decal")) decal_alpha(0);
         else if (!strcmp(argv[1], "decalmerge")) decal_alpha(1);
         else if (!strcmp(argv[1], "displayrows")) display_rows();
+        else if (!strcmp(argv[1], "presentation")) presentation();
         else if (!strcmp(argv[1], "drawslots")) draw_slots();
         else if (!strcmp(argv[1], "clipped")) clipped_triangles();
         else alpha_batches();
@@ -444,6 +496,9 @@ class SnapshotReads(unittest.TestCase):
 
     def test_draw_slots_survive_barriers_and_ignore_stale_command_bytes(self):
         self.assertEqual(self.run_mode("drawslots", prefix="queued "), ["queued 6", "queued 9"])
+
+    def test_a_newer_picture_only_supersedes_a_recent_one_in_a_burst(self):
+        self.assertEqual(self.run_mode("presentation", prefix="presentation "), ["presentation OK"])
 
     def test_triangles_are_culled_only_if_wholly_outside_the_scissor(self):
         self.assertEqual(self.run_mode("clipped", prefix="queued "), ["queued 0", "queued 9"])
